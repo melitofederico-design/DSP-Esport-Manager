@@ -1,8 +1,12 @@
-import { FormEvent, useState } from "react";
-import { supabase, configMissing } from "../lib/supabase";
+import { FormEvent, useEffect, useState } from "react";
+import { supabase, configMissing, secureStorage, isTauri } from "../lib/supabase";
 import logo from "../assets/dsp-logo-mascotte.jpg";
 
 type Mode = "login" | "forgot" | "verify";
+
+// Dati salvati nel Windows Credential Manager (cifrato da Windows, valido solo per questo utente Windows).
+const KEY_EMAIL = "dsp.login.email";
+const KEY_PW = "dsp.login.password";
 
 function friendly(msg: string): string {
   if (/invalid login/i.test(msg)) return "Email o password non corretti.";
@@ -15,9 +19,45 @@ export default function Login() {
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [savedPw, setSavedPw] = useState("");
+  const [rememberEmail, setRememberEmail] = useState(false);
+  const [rememberPw, setRememberPw] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+
+  // All'apertura: ricompila email (e password, se l'utente l'aveva chiesto)
+  useEffect(() => {
+    (async () => {
+      try {
+        const e = await secureStorage.getItem(KEY_EMAIL);
+        if (e) { setEmail(e); setRememberEmail(true); }
+        if (isTauri) {
+          const p = await secureStorage.getItem(KEY_PW);
+          if (p) { setPassword(p); setSavedPw(p); setRememberPw(true); setRememberEmail(true); }
+        }
+      } catch { /* nessun dato salvato */ }
+    })();
+  }, []);
+
+  async function persistChoices() {
+    try {
+      if (rememberEmail) await secureStorage.setItem(KEY_EMAIL, email.trim());
+      else await secureStorage.removeItem(KEY_EMAIL);
+      if (isTauri && rememberPw) await secureStorage.setItem(KEY_PW, password);
+      else await secureStorage.removeItem(KEY_PW);
+    } catch { /* il login resta valido anche se il salvataggio fallisce */ }
+  }
+
+  async function forgetSaved() {
+    try {
+      await secureStorage.removeItem(KEY_EMAIL);
+      await secureStorage.removeItem(KEY_PW);
+    } catch { /* ignora */ }
+    setEmail(""); setPassword(""); setSavedPw("");
+    setRememberEmail(false); setRememberPw(false);
+    setMsg("Dati salvati rimossi da questo computer.");
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -27,9 +67,11 @@ export default function Login() {
       if (mode === "login") {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
+        await persistChoices();
       } else if (mode === "forgot") {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
         if (error) throw error;
+        setPassword("");
         setMode("verify");
         setMsg("Se l'indirizzo è registrato riceverai un'email con un codice.");
       } else {
@@ -38,6 +80,7 @@ export default function Login() {
         if (vErr) throw vErr;
         const { error: uErr } = await supabase.auth.updateUser({ password });
         if (uErr) throw uErr;
+        try { await secureStorage.removeItem(KEY_PW); } catch { /* la vecchia password salvata non vale più */ }
       }
     } catch (err) {
       setMsg(friendly(err instanceof Error ? err.message : String(err)));
@@ -45,6 +88,8 @@ export default function Login() {
       setBusy(false);
     }
   }
+
+  const hasSaved = rememberEmail || rememberPw || !!savedPw;
 
   return (
     <div className="login-wrap">
@@ -72,6 +117,30 @@ export default function Login() {
             </label>
           </>
         )}
+
+        {mode === "login" && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={rememberEmail}
+                onChange={(e) => { setRememberEmail(e.target.checked); if (!e.target.checked) setRememberPw(false); }} />
+              Ricorda la mia email
+            </label>
+            {isTauri && (
+              <label className="check">
+                <input type="checkbox" checked={rememberPw}
+                  onChange={(e) => { setRememberPw(e.target.checked); if (e.target.checked) setRememberEmail(true); }} />
+                Ricorda anche la password su questo computer
+              </label>
+            )}
+            {rememberPw && (
+              <p className="small-note">
+                La password è salvata in Windows Credential Manager, protetta dal tuo utente Windows.
+                Non usare questa opzione su computer condivisi.
+              </p>
+            )}
+          </>
+        )}
+
         {msg && <p className="alert">{msg}</p>}
         <button className="btn primary" disabled={busy || configMissing}>
           {mode === "login" ? "Accedi" : mode === "forgot" ? "Invia codice" : "Imposta nuova password"}
@@ -79,7 +148,10 @@ export default function Login() {
         {mode === "login" ? (
           <button type="button" className="link" onClick={() => { setMode("forgot"); setMsg(null); }}>Password dimenticata?</button>
         ) : (
-          <button type="button" className="link" onClick={() => { setMode("login"); setMsg(null); }}>Torna al login</button>
+          <button type="button" className="link" onClick={() => { setMode("login"); setPassword(savedPw); setMsg(null); }}>Torna al login</button>
+        )}
+        {mode === "login" && hasSaved && (
+          <button type="button" className="link" onClick={forgetSaved}>Dimentica i dati salvati su questo computer</button>
         )}
       </form>
     </div>

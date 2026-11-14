@@ -55,3 +55,6 @@ th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: upp
 .update-banner { display: flex; align-items: center; justify-content: space-between; background: #3a2015; border: 1px solid var(--accent); border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; }
 .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: grid; place-items: center; padding: 20px; }
 .modal { width: 760px; max-width: 100%; max-height: 90vh; overflow-y: auto; margin: 0; }
+
+.check { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--text); font-size: 13px; cursor: pointer; }
+.small-note { font-size: 12px; color: var(--muted); margin: 0 0 10px; }

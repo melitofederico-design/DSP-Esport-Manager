@@ -5,7 +5,7 @@ export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in
 
 // Nell'app Windows la sessione è salvata in Windows Credential Manager (parte nativa Rust).
 // Solo in sviluppo da browser si usa il localStorage.
-const secureStorage = {
+export const secureStorage = {
   getItem: async (key: string): Promise<string | null> =>
     isTauri ? await invoke<string | null>("secret_get", { key }) : window.localStorage.getItem(key),
   setItem: async (key: string, value: string): Promise<void> => {
@@ -18,8 +18,17 @@ const secureStorage = {
   },
 };
 
-const url = import.meta.env.VITE_SUPABASE_URL;
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+// Se l'indirizzo è stato copiato con pezzi in più (es. /rest/v1/), tiene solo https://xxxx.supabase.co
+function cleanUrl(raw: string | undefined): string {
+  if (!raw) return "";
+  try {
+    return new URL(raw.trim()).origin;
+  } catch {
+    return raw.trim();
+  }
+}
+const url = cleanUrl(import.meta.env.VITE_SUPABASE_URL);
+const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "").trim();
 
 export const configMissing = !url || !key;
 
