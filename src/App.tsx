@@ -7,11 +7,21 @@ import UpdateBanner from "./components/UpdateBanner";
 import Dashboard from "./pages/Dashboard";
 import Users from "./pages/Users";
 import Placeholder from "./pages/Placeholder";
+import Championships from "./pages/Championships";
+import Categories from "./pages/Categories";
+import Teams from "./pages/Teams";
+import Drivers from "./pages/Drivers";
+import Calendar from "./pages/Calendar";
+import { useGame } from "./lib/game";
 import wordmark from "./assets/dsp-logo-testo.jpg";
+
+// Pagine già sviluppate; le altre mostrano "modulo non ancora sviluppato"
+const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar"];
 
 export default function App() {
   const { session, profile, loading, error, can, signOut, reload } = useAuth();
   const [page, setPage] = useState("dashboard");
+  const { games, game, setGameId } = useGame();
 
   if (loading) return <div className="center muted">Caricamento…</div>;
   if (!session) return <Login />;
@@ -48,6 +58,13 @@ export default function App() {
     <div className="app">
       <aside className="sidebar">
         <img src={wordmark} alt="DSP eSport Community" className="side-logo" />
+        {games.length > 0 && (
+          <label className="game-pick">Gioco
+            <select value={game?.id ?? ""} onChange={(e) => setGameId(e.target.value)}>
+              {games.filter((g) => g.active || g.id === game?.id).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+          </label>
+        )}
         <nav>
           <button className={page === "dashboard" ? "active" : ""} onClick={() => setPage("dashboard")}>Dashboard</button>
           {visible.map((m) => (
@@ -67,7 +84,12 @@ export default function App() {
         <UpdateBanner />
         {page === "dashboard" && <Dashboard />}
         {page === "users" && profile.role === "admin" && <Users />}
-        {page !== "dashboard" && page !== "users" && <Placeholder title={title} />}
+        {page === "championships" && can("championships", "view") && <Championships />}
+        {page === "categories" && can("categories", "view") && <Categories />}
+        {page === "teams" && can("teams", "view") && <Teams />}
+        {page === "drivers" && can("drivers", "view") && <Drivers />}
+        {page === "calendar" && can("calendar", "view") && <Calendar />}
+        {!READY.includes(page) && <Placeholder title={title} />}
       </main>
     </div>
   );
