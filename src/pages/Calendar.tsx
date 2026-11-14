@@ -21,10 +21,12 @@ const EVENT_STATUS = [
 export default function Calendar() {
   const { game } = useGame();
   const [tick, setTick] = useState(0);
+  const [categoryId, setCategoryId] = useState("");
   const s = useSeasons();
   const champId = s.season?.championship_id as string | undefined;
   const cats = useRows("categories", "sort_order", (q) => q.eq("championship_id", champId), champId, !!champId);
   const circuits = useRows("circuits", "name", undefined, tick);
+  const cat = cats.rows.some((c) => c.id === categoryId) ? categoryId : "";
 
   return (
     <>
@@ -36,11 +38,18 @@ export default function Calendar() {
             {s.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>
+        <label>Categoria
+          <select value={cat} onChange={(e) => setCategoryId(e.target.value)}>
+            <option value="">Tutte</option>
+            {cats.rows.map((c) => <option key={c.id} value={c.id}>{c.code} (più gli eventi comuni)</option>)}
+          </select>
+        </label>
       </div>
       <CrudPage
         title="Eventi" table="events" module="calendar" orderBy="starts_on" newLabel="Nuovo evento"
-        ready={!!s.seasonId} reloadKey={s.seasonId} scope={(q) => q.eq("season_id", s.seasonId)}
-        defaults={{ season_id: s.seasonId, kind: "race", status: "scheduled", start_time: s.season?.race_start_time ?? undefined }}
+        ready={!!s.seasonId} reloadKey={`${s.seasonId}:${cat}`}
+        scope={(q) => (cat ? q.eq("season_id", s.seasonId).or(`category_id.eq.${cat},category_id.is.null`) : q.eq("season_id", s.seasonId))}
+        defaults={{ season_id: s.seasonId, category_id: cat || undefined, kind: "race", status: "scheduled", start_time: s.season?.race_start_time ?? undefined }}
         fields={[
           { key: "title", label: "Titolo", required: true },
           { key: "kind", label: "Tipo", type: "select", options: KINDS, required: true },

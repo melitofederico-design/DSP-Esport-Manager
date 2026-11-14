@@ -1,5 +1,6 @@
 import { useState } from "react";
 import CrudPage, { Row } from "../components/CrudPage";
+import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { labelOf, nameOf, useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
@@ -11,10 +12,17 @@ const ENTRY_STATUS = [
   { value: "withdrawn", label: "Ritirato" },
 ];
 
+const ENTRY_ROLE = [
+  { value: "official", label: "Pilota ufficiale" },
+  { value: "wild_card", label: "Wild card" },
+];
+
 export default function Drivers() {
   const { game } = useGame();
   const gid = game?.id;
-  const [tab, setTab] = useState<"entries" | "drivers">("entries");
+  const { profile } = useAuth();
+  const isAdmin = profile?.role === "admin";
+  const [tab, setTab] = useState<"entries" | "drivers" | "contacts">("entries");
   const [tick, setTick] = useState(0);
   const [categoryId, setCategoryId] = useState("");
   const s = useSeasons();
@@ -24,6 +32,7 @@ export default function Drivers() {
   const cats = useRows("categories", "sort_order", (q) => q.eq("championship_id", champId), champId, !!champId);
   const cat = cats.rows.some((c) => c.id === categoryId) ? categoryId : "";
   const team = (id: unknown) => teams.rows.find((t) => t.id === id);
+  const driver = (id: unknown) => drivers.rows.find((d) => d.id === id);
 
   function setSeasonIdSafe(id: string) {
     s.setSeasonId(id);
@@ -40,8 +49,10 @@ export default function Drivers() {
       mine.forEach((r) => { if (r.team_id && r.driver_id && r.status === "active") perTeam.set(r.team_id, (perTeam.get(r.team_id) ?? 0) + 1); });
       perTeam.forEach((n, id) => { if (n > 2) out.push(`${c.code}: ${team(id)?.short_name ?? team(id)?.name ?? "team"} ha ${n} piloti attivi.`); });
     });
-    const noTeam = rows.filter((r) => r.driver_id && r.status === "active" && !r.team_id).length;
-    if (noTeam) out.push(`${noTeam} piloti attivi senza team.`);
+    const noTeam = rows.filter((r) => r.driver_id && r.status === "active" && r.role !== "wild_card" && !r.team_id).length;
+    if (noTeam) out.push(`${noTeam} piloti ufficiali attivi senza team.`);
+    const wcTeam = rows.filter((r) => r.driver_id && r.status === "active" && r.role === "wild_card" && r.team_id).length;
+    if (wcTeam) out.push(`${wcTeam} wild card con un team assegnato: se hanno ottenuto il sedile, cambia il titolo in "Pilota ufficiale".`);
     return out;
   }
   function driverWarnings(rows: Row[]): string[] {
@@ -59,6 +70,7 @@ export default function Drivers() {
       <div className="tabs">
         <button className={tab === "entries" ? "active" : ""} onClick={() => setTab("entries")}>Iscrizioni alla stagione</button>
         <button className={tab === "drivers" ? "active" : ""} onClick={() => setTab("drivers")}>Anagrafica piloti</button>
+        {isAdmin && <button className={tab === "contacts" ? "active" : ""} onClick={() => setTab("contacts")}>Contatti (solo amministratori)</button>}
       </div>
 
       {tab === "entries" && (
@@ -81,12 +93,13 @@ export default function Drivers() {
             title="Iscrizioni" table="entries" module="drivers" orderBy="race_number" newLabel="Nuova iscrizione"
             ready={!!s.seasonId} reloadKey={`${s.seasonId}:${cat}`}
             scope={(q) => (cat ? q.eq("season_id", s.seasonId).eq("category_id", cat) : q.eq("season_id", s.seasonId))}
-            defaults={{ season_id: s.seasonId, category_id: cat || undefined, status: "active" }}
+            defaults={{ season_id: s.seasonId, category_id: cat || undefined, status: "active", role: "official" }}
             warnings={entryWarnings}
             fields={[
               { key: "category_id", label: "Categoria", type: "select", options: cats.rows.map((c) => ({ value: c.id, label: `${c.code} – ${c.name}` })), required: true },
               { key: "driver_id", label: "Pilota", type: "select", options: drivers.rows.map((d) => ({ value: d.id, label: d.nickname })), emptyLabel: "— sedile vacante —" },
               { key: "team_id", label: "Team", type: "select", options: teams.rows.map((t) => ({ value: t.id, label: t.name })), emptyLabel: "— nessun team —" },
+              { key: "role", label: "Titolo", type: "select", options: ENTRY_ROLE, required: true, help: "Wild card = pilota ufficiale senza sedile (regolamento 5.4)" },
               { key: "race_number", label: "Numero di gara", type: "number" },
               { key: "status", label: "Stato", type: "select", options: ENTRY_STATUS, required: true },
               { key: "notes", label: "Note", type: "textarea" },
@@ -96,6 +109,7 @@ export default function Drivers() {
               { key: "race_number", label: "N°" },
               { key: "driver_id", label: "Pilota", render: (r) => (r.driver_id ? nameOf(drivers.rows, r.driver_id, "nickname") : <span className="muted">sedile vacante</span>) },
               { key: "team_id", label: "Team", render: (r) => (r.team_id ? <><span className="swatch" style={{ background: team(r.team_id)?.color ?? "transparent" }} /> {team(r.team_id)?.name ?? "?"}</> : "—") },
+              { key: "role", label: "Titolo", render: (r) => (r.driver_id ? (r.role === "wild_card" ? <span className="badge on">Wild card</span> : "Pilota ufficiale") : "—") },
               { key: "pp", label: "PP", render: (r) => drivers.rows.find((d) => d.id === r.driver_id)?.licence_points ?? "—" },
               { key: "status", label: "Stato", render: (r) => labelOf(ENTRY_STATUS, r.status) },
             ]}
@@ -127,6 +141,32 @@ export default function Drivers() {
             { key: "notes", label: "Note", render: (r) => (r.notes ? <span className="clip" title={r.notes}>{r.notes}</span> : "—") },
           ]}
         />
+      )}
+
+      {tab === "contacts" && isAdmin && (
+        <>
+          <p className="small-note">
+            Email e telefoni sono visibili e modificabili solo dagli amministratori: i collaboratori non li vedono, qualunque permesso abbiano.
+            Nel registro operazioni resta scritto chi li modifica, ma non i valori.
+          </p>
+          <CrudPage
+            title="Contatti piloti" table="driver_contacts" module="drivers" orderBy="created_at" newLabel="Nuovo contatto" reloadKey={tick}
+            searchText={(r) => `${driver(r.driver_id)?.nickname ?? ""} ${driver(r.driver_id)?.full_name ?? ""}`}
+            sortRows={(a, b) => String(driver(a.driver_id)?.nickname ?? "").localeCompare(String(driver(b.driver_id)?.nickname ?? ""), "it", { sensitivity: "base" })}
+            fields={[
+              { key: "driver_id", label: "Pilota", type: "select", options: drivers.rows.map((d) => ({ value: d.id, label: d.nickname })), required: true },
+              { key: "email", label: "Email" },
+              { key: "phone", label: "Telefono" },
+              { key: "notes", label: "Note", type: "textarea" },
+            ]}
+            columns={[
+              { key: "driver_id", label: "Pilota", render: (r) => driver(r.driver_id)?.nickname ?? "?" },
+              { key: "full_name", label: "Nome e cognome", render: (r) => driver(r.driver_id)?.full_name ?? "—" },
+              { key: "email", label: "Email" },
+              { key: "phone", label: "Telefono" },
+            ]}
+          />
+        </>
       )}
     </>
   );

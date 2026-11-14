@@ -31,6 +31,8 @@ type Props = {
   onChanged?: () => void;
   reloadKey?: unknown;
   newLabel?: string;
+  searchText?: (row: Row) => string;      // testo aggiuntivo su cui cercare (es. nome collegato)
+  sortRows?: (a: Row, b: Row) => number;  // ordinamento in elenco
 };
 
 // Messaggi comprensibili per gli errori più comuni del database
@@ -136,7 +138,10 @@ export default function CrudPage(p: Props) {
   const canDelete = can(p.module, "delete");
   const warns = p.warnings ? p.warnings(rows) : [];
   const needle = search.trim().toLowerCase();
-  const shown = needle ? rows.filter((r) => JSON.stringify(Object.values(r)).toLowerCase().includes(needle)) : rows;
+  const ordered = p.sortRows ? [...rows].sort(p.sortRows) : rows;
+  const shown = needle
+    ? ordered.filter((r) => (JSON.stringify(Object.values(r)) + " " + (p.searchText ? p.searchText(r) : "")).toLowerCase().includes(needle))
+    : ordered;
   const inModal = !!editing || !!deleting;
 
   return (
