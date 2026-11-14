@@ -1,0 +1,92 @@
+import { useState } from "react";
+import CrudPage from "../components/CrudPage";
+import { useGame } from "../lib/game";
+import { itDate, labelOf, nameOf, useRows } from "../lib/options";
+import { useSeasons } from "../lib/seasons";
+
+const KINDS = [
+  { value: "race", label: "Gara" },
+  { value: "test", label: "Test" },
+  { value: "break", label: "Pausa" },
+  { value: "show", label: "Show / diretta" },
+  { value: "other", label: "Altro" },
+];
+const EVENT_STATUS = [
+  { value: "scheduled", label: "In programma" },
+  { value: "completed", label: "Disputato" },
+  { value: "postponed", label: "Rinviato" },
+  { value: "cancelled", label: "Annullato" },
+];
+
+export default function Calendar() {
+  const { game } = useGame();
+  const [tick, setTick] = useState(0);
+  const [categoryId, setCategoryId] = useState("");
+  const s = useSeasons();
+  const champId = s.season?.championship_id as string | undefined;
+  const cats = useRows("categories", "sort_order", (q) => q.eq("championship_id", champId), champId, !!champId);
+  const circuits = useRows("circuits", "name", undefined, tick);
+  const cat = cats.rows.some((c) => c.id === categoryId) ? categoryId : "";
+
+  return (
+    <>
+      <h2>Calendario ed eventi{game ? ` – ${game.name}` : ""}</h2>
+      <div className="filters">
+        <label>Stagione
+          <select value={s.seasonId} onChange={(e) => s.setSeasonId(e.target.value)}>
+            {s.options.length === 0 && <option value="">— nessuna stagione —</option>}
+            {s.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="pills" role="group" aria-label="Categoria">
+        {cats.rows.map((c) => (
+          <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => setCategoryId(c.id)}>{c.code}</button>
+        ))}
+        <button className={cat === "" ? "active" : ""} aria-pressed={cat === ""} onClick={() => setCategoryId("")}>Tutte</button>
+      </div>
+      <CrudPage
+        title="Eventi" table="events" module="calendar" orderBy="starts_on" newLabel="Nuovo evento"
+        ready={!!s.seasonId} reloadKey={`${s.seasonId}:${cat}`}
+        scope={(q) => (cat ? q.eq("season_id", s.seasonId).or(`category_id.eq.${cat},category_id.is.null`) : q.eq("season_id", s.seasonId))}
+        defaults={{ season_id: s.seasonId, category_id: cat || undefined, kind: "race", status: "scheduled", start_time: s.season?.race_start_time ?? undefined }}
+        fields={[
+          { key: "title", label: "Titolo", required: true },
+          { key: "kind", label: "Tipo", type: "select", options: KINDS, required: true },
+          { key: "round_number", label: "Round (numero)", type: "number" },
+          { key: "has_sprint", label: "Weekend con Sprint Race", type: "checkbox" },
+          { key: "category_id", label: "Categoria", type: "select", options: cats.rows.map((c) => ({ value: c.id, label: `${c.code} – ${c.name}` })), emptyLabel: "Tutte le categorie" },
+          { key: "circuit_id", label: "Circuito", type: "select", options: circuits.rows.map((c) => ({ value: c.id, label: c.name })), emptyLabel: "— nessuno —" },
+          { key: "starts_on", label: "Data (o inizio)", type: "date", required: true },
+          { key: "ends_on", label: "Fine (solo se dura più giorni)", type: "date" },
+          { key: "start_time", label: "Orario (ora italiana)", type: "time" },
+          { key: "status", label: "Stato", type: "select", options: EVENT_STATUS, required: true },
+          { key: "notes", label: "Note", type: "textarea" },
+        ]}
+        columns={[
+          { key: "starts_on", label: "Data", render: (r) => (r.ends_on ? `${itDate(r.starts_on)} – ${itDate(r.ends_on)}` : itDate(r.starts_on)) },
+          { key: "start_time", label: "Ora", render: (r) => (r.start_time ? String(r.start_time).slice(0, 5) : "—") },
+          { key: "round_number", label: "Round", render: (r) => (r.round_number ? <span className="badge">R{r.round_number}</span> : "—") },
+          { key: "title", label: "Evento", render: (r) => <>{r.title}{r.has_sprint && <span className="badge on sprint">Sprint</span>}</> },
+          { key: "circuit_id", label: "Circuito", render: (r) => nameOf(circuits.rows, r.circuit_id) },
+          { key: "kind", label: "Tipo", render: (r) => labelOf(KINDS, r.kind) },
+          { key: "category_id", label: "Categoria", render: (r) => (r.category_id ? <span className="badge on">{nameOf(cats.rows, r.category_id, "code")}</span> : <span className="muted">Tutte</span>) },
+          { key: "status", label: "Stato", render: (r) => labelOf(EVENT_STATUS, r.status) },
+        ]}
+      />
+      <CrudPage
+        title="Circuiti" table="circuits" module="calendar" orderBy="name" newLabel="Nuovo circuito"
+        onChanged={() => setTick((t) => t + 1)}
+        fields={[
+          { key: "name", label: "Nome", required: true },
+          { key: "country", label: "Paese" },
+          { key: "notes", label: "Note", type: "textarea" },
+        ]}
+        columns={[
+          { key: "name", label: "Nome" },
+          { key: "country", label: "Paese" },
+        ]}
+      />
+    </>
+  );
+}
