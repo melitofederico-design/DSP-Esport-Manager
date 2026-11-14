@@ -4,6 +4,8 @@ import type { Row } from "../components/CrudPage";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { parseGap } from "../lib/gap";
+import { bestMatch, type Candidate } from "../lib/match";
+import { readResultImage } from "../lib/ocr";
 import { itDate, useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
@@ -28,6 +30,7 @@ const ADJ = [
 type Line = {
   id?: string; version?: number; driver_id: string; team_id: string; role: string;
   gap_text: string; grid: string; pits: string; game_penalty: string; png_points: string; notes: string;
+  read?: string;      // nome letto nel PNG, se non riconosciuto con sicurezza
 };
 
 const emptyLine = (): Line => ({ driver_id: "", team_id: "", role: "official", gap_text: "", grid: "", pits: "", game_penalty: "", png_points: "", notes: "" });
@@ -45,6 +48,7 @@ export default function Results() {
   const events = useRows("events", "starts_on", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat).eq("kind", "race"), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
   const drivers = useRows("drivers", "nickname");
   const teams = useRows("teams", "name", (q) => q.eq("game_id", gid), gid, !!gid);
+  const aliases = useRows("driver_aliases", "alias");
   const entries = useRows("entries", "race_number", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
 
   const [eventId, setEventId] = useState("");
@@ -58,6 +62,8 @@ export default function Results() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [adjForm, setAdjForm] = useState<Row>({ result_id: "", kind: "time_penalty", seconds: "", points: "", reason: "" });
+  const [ocr, setOcr] = useState<{ done: number; total: number } | null>(null);
+  const [imageUrl, setImageUrl] = useState("");
 
   useEffect(() => {
     if (!events.rows.some((e) => e.id === eventId)) {
@@ -102,7 +108,7 @@ export default function Results() {
     const out: string[] = [];
     const seen = new Set<string>();
     lines.forEach((l, i) => {
-      if (!l.driver_id) { out.push(`Riga ${i + 1}: manca il pilota.`); return; }
+      if (!l.driver_id) { out.push(l.read ? `Riga ${i + 1}: "${l.read}" non riconosciuto, sceglilo dall'elenco o crealo.` : `Riga ${i + 1}: manca il pilota.`); return; }
       if (seen.has(l.driver_id)) out.push(`${driverName(l.driver_id)} compare due volte.`);
       seen.add(l.driver_id);
       if (l.gap_text && !parseGap(l.gap_text, i === 0)) out.push(`Riga ${i + 1}: distacco "${l.gap_text}" non riconosciuto.`);
@@ -114,11 +120,12 @@ export default function Results() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines, entries.rows, drivers.rows]);
 
-  async function createSession() {
-    if (!event) return;
+  async function createSession(prefill = true): Promise<Row | null> {
+    if (!event) return null;
     setBusy(true);
     const { data, error } = await supabase.from("sessions").insert({ event_id: event.id, kind }).select("*").single();
-    if (error) { setBusy(false); return setMsg({ ok: false, text: error.message }); }
+    if (error) { setBusy(false); setMsg({ ok: false, text: error.message }); return null; }
+    if (!prefill) { setBusy(false); setSession(data); setMeta(data); return data; }
     // Precompila con gli iscritti della categoria: si riordinano e si correggono dopo
     const pre = entries.rows.filter((e) => e.driver_id && e.status === "active")
       .map((e, i) => ({ session_id: data.id, finish_order: i + 1, driver_id: e.driver_id, team_id: e.team_id, role: e.role === "wild_card" ? "wild_card" : "official", status: "dnp", gap_text: "DNP" }));
@@ -128,6 +135,87 @@ export default function Results() {
     }
     setBusy(false);
     await load();
+    return data;
+  }
+
+  // Lettura automatica del PNG: compila la tabella, poi si controlla e si salva
+  async function importPng(file: File) {
+    if (!event) return;
+    setMsg(null);
+    let ss = session;
+    if (!ss) { ss = await createSession(false); if (!ss) return; }
+    setImageUrl(URL.createObjectURL(file));
+    setOcr({ done: 0, total: 1 });
+    try {
+      const r = await readResultImage(file, (done, total) => setOcr({ done, total }));
+      const driverCands: Candidate<string>[] = [
+        ...drivers.rows.map((d) => ({ text: d.nickname as string, value: d.id as string })),
+        ...aliases.rows.map((a) => ({ text: a.alias as string, value: a.driver_id as string })),
+      ];
+      const teamCands: Candidate<string>[] = teams.rows.flatMap((t) => [
+        { text: t.name as string, value: t.id as string },
+        ...(t.short_name ? [{ text: t.short_name as string, value: t.id as string }] : []),
+      ]);
+      const out: Line[] = [];
+      const skipped: string[] = [];
+      r.rows.forEach((row, i) => {
+        const name = row.driver.trim();
+        if (!name || /^[-–—_.]+$/.test(name)) return;              // sedile vacante ("-")
+        const d = bestMatch(name, driverCands);
+        const g = parseGap(row.gap, out.length === 0);
+        if (d.score < 0.4 && g?.status === "dnp") { skipped.push(`riga ${i + 1}`); return; }
+        const sure = d.score >= 0.75 && d.score - d.second >= 0.08;
+        const t = bestMatch(row.team, teamCands);
+        const pts = row.points === "" ? null : Number(row.points) + (row.bonus ? Number(row.bonus.replace("+", "")) : 0);
+        out.push({
+          driver_id: sure ? (d.value ?? "") : "",
+          team_id: t.score >= 0.6 ? (t.value ?? "") : "",
+          role: row.wildCard ? "wild_card" : "official",
+          gap_text: row.gap, grid: row.grid, pits: row.pit, game_penalty: row.penalty,
+          png_points: pts === null || isNaN(pts) ? "" : String(pts), notes: "",
+          read: sure ? undefined : name,
+        });
+      });
+      // Pole, giro veloce, pilota del giorno: cercati tra i piloti di questa gara
+      const inRace = new Set(out.map((l) => l.driver_id).filter(Boolean));
+      const footCands = driverCands.filter((c) => inRace.has(c.value));
+      const pick = (n?: string | null) => {
+        if (!n) return "";
+        const m = bestMatch(n, footCands);
+        return m.score >= 0.6 ? (m.value ?? "") : "";
+      };
+      setLines(out);
+      setMeta((m) => ({
+        ...m,
+        pole_driver_id: pick(r.pole?.name), pole_time: r.pole?.time ?? "",
+        fastest_lap_driver_id: kind === "race" ? pick(r.fastestLap?.name) : "", fastest_lap_time: kind === "race" ? r.fastestLap?.time ?? "" : "",
+        driver_of_the_race_id: pick(r.driverOfTheRace),
+        winner_time: out[0]?.gap_text ?? "",
+      }));
+      const unknown = out.filter((l) => !l.driver_id).length;
+      const notes = [
+        `Letto il PNG: ${out.length} piloti.`,
+        unknown ? `${unknown} da scegliere a mano (evidenziati).` : "Tutti i piloti riconosciuti.",
+        r.kind && r.kind !== kind ? `Attenzione: il PNG sembra una ${r.kind === "sprint" ? "Sprint" : "Gara"}, ma hai selezionato ${kind === "sprint" ? "la Sprint" : "la Gara"}.` : "",
+        skipped.length ? `Ignorate righe senza pilota (${skipped.join(", ")}).` : "",
+        "Controlla con l'immagine e poi premi Salva risultato.",
+      ].filter(Boolean).join(" ");
+      setMsg({ ok: !unknown, text: notes });
+    } catch (e) {
+      setMsg({ ok: false, text: `Lettura del PNG non riuscita: ${e instanceof Error ? e.message : String(e)}` });
+    } finally {
+      setOcr(null);
+    }
+  }
+
+  async function newDriverFromRead(i: number) {
+    const l = lines[i];
+    if (!l.read) return;
+    // Creato con il nome letto: si può correggere in Piloti > Anagrafica
+    const { data, error } = await supabase.from("drivers").insert({ nickname: l.read.trim(), notes: "Creato dalla lettura di un PNG dei risultati: controlla il nickname." }).select("id").single();
+    if (error) return setMsg({ ok: false, text: error.message });
+    await drivers.reload();
+    setLine(i, { driver_id: data.id, read: undefined });
   }
 
   function move(i: number, d: -1 | 1) {
@@ -241,12 +329,37 @@ export default function Results() {
 
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
 
+      {event && canEdit && (
+        <div className="card">
+          <div className="row between" style={{ flexWrap: "wrap" }}>
+            <div>
+              <strong>Carica il PNG del risultato</strong>
+              <p className="small-note" style={{ margin: "4px 0 0" }}>
+                L'app legge piloti, team, distacchi, pole e giro veloce. Poi controlli e premi Salva: nulla viene salvato prima.
+              </p>
+            </div>
+            <label className="btn primary" style={{ display: "inline-flex", alignItems: "center", margin: 0, color: "var(--on-accent)" }}>
+              {ocr ? `Lettura… ${Math.round((ocr.done / Math.max(1, ocr.total)) * 100)}%` : "Scegli PNG"}
+              <input type="file" accept="image/png,image/jpeg" style={{ display: "none" }} disabled={!!ocr}
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importPng(f); }} />
+            </label>
+          </div>
+          {ocr && ocr.done === 0 && <p className="small-note">La prima lettura prepara il riconoscimento del testo: può richiedere qualche secondo in più.</p>}
+        </div>
+      )}
+
+      {imageUrl && session && (
+        <details className="card" open>
+          <summary style={{ cursor: "pointer" }}>Immagine caricata (per il controllo)</summary>
+          <img src={imageUrl} alt="PNG del risultato" style={{ width: "100%", marginTop: 10, borderRadius: 8 }} />
+        </details>
+      )}
+
       {event && !session && (
         <div className="card">
           <p>Nessun risultato caricato per {kind === "sprint" ? "la Sprint" : "la Gara"} di {event.title}.</p>
-          <p className="small-note">Il risultato parte con tutti gli iscritti della categoria: li metti nell'ordine d'arrivo e completi i distacchi come nel PNG.
-            La lettura automatica del PNG arriva con il prossimo aggiornamento.</p>
-          {can("results", "create") && <button className="btn primary" disabled={busy} onClick={() => void createSession()}>Crea risultato</button>}
+          <p className="small-note">In alternativa al PNG: parti con tutti gli iscritti della categoria, li metti nell'ordine d'arrivo e completi i distacchi a mano.</p>
+          {can("results", "create") && <button className="btn primary" disabled={busy} onClick={() => void createSession()}>Inserisci a mano</button>}
         </div>
       )}
 
@@ -270,13 +383,19 @@ export default function Results() {
                     <tr key={l.id ?? `n${i}`}>
                       <td><strong>{i + 1}</strong></td>
                       <td>
-                        <select value={l.driver_id} disabled={!canEdit} onChange={(e) => {
+                        <select value={l.driver_id} disabled={!canEdit} style={!l.driver_id ? { borderColor: "var(--danger)" } : undefined} onChange={(e) => {
                           const en = entries.rows.find((x) => x.driver_id === e.target.value);
-                          setLine(i, { driver_id: e.target.value, team_id: l.team_id || en?.team_id || "" });
+                          setLine(i, { driver_id: e.target.value, team_id: l.team_id || en?.team_id || "", read: undefined });
                         }}>
                           <option value="">—</option>
                           {drivers.rows.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}
                         </select>
+                        {l.read && !l.driver_id && (
+                          <div className="small-note" style={{ margin: "4px 0 0" }}>
+                            Letto: <strong>{l.read}</strong>
+                            {can("drivers", "create") && <button className="link" onClick={() => void newDriverFromRead(i)}>crea nuovo pilota</button>}
+                          </div>
+                        )}
                       </td>
                       <td>
                         <select value={l.team_id} disabled={!canEdit} onChange={(e) => setLine(i, { team_id: e.target.value })}>
