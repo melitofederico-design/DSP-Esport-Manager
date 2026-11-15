@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Row } from "../components/CrudPage";
+import AbsencesPanel from "../components/AbsencesPanel";
 import DecisionForm, { describeDecision } from "../components/DecisionForm";
 import { useAuth } from "../lib/auth";
 import { parseCsv, rowKey } from "../lib/csv";
@@ -47,6 +48,7 @@ export default function RaceControl() {
   const [mode, setMode] = useState<"" | "new" | "import">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [tick, setTick] = useState(0);
+  const [tab, setTab] = useState<"reports" | "absences">("reports");
 
   useEffect(() => {
     if (eventId && !events.rows.some((e) => e.id === eventId)) setEventId("");
@@ -123,6 +125,14 @@ export default function RaceControl() {
         {cats.rows.map((c) => <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => { setCategoryId(c.id); setEventId(""); }}>{c.code}</button>)}
       </div>
 
+      <div className="tabs">
+        <button className={tab === "reports" ? "active" : ""} onClick={() => setTab("reports")}>Segnalazioni</button>
+        <button className={tab === "absences" ? "active" : ""} onClick={() => setTab("absences")}>Indisponibilità e assenze</button>
+      </div>
+
+      {tab === "absences" && s.seasonId && cat && <AbsencesPanel seasonId={s.seasonId} categoryId={cat} events={events.rows} drivers={drivers.rows} />}
+
+      {tab === "reports" && <>
       {deadlines.length > 0 && (
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
           {deadlines.map((d) => (
@@ -222,6 +232,7 @@ export default function RaceControl() {
         );
       })}
       {reports.length === 0 && <p className="muted">Nessuna segnalazione {eventId ? "per questa gara" : "in questa categoria"}.</p>}
+      </>}
     </>
   );
 }

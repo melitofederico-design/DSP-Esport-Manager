@@ -1,4 +1,5 @@
 use keyring::Entry;
+use tauri_plugin_dialog::DialogExt;
 
 const SERVICE: &str = "it.dspesport.manager";
 // Windows Credential Manager accetta ~2500 byte per voce: la sessione (più lunga)
@@ -55,12 +56,36 @@ fn secret_get(key: String) -> Result<Option<String>, String> {
     Ok(Some(out))
 }
 
+// Salva un file esportato (Excel, CSV...) dove sceglie l'utente.
+// Il percorso viene SOLO dalla finestra "Salva con nome": l'app non può scrivere altrove.
+#[tauri::command]
+async fn save_file(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result<bool, String> {
+    let ext = std::path::Path::new(&name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_string();
+    let mut dialog = app.dialog().file().set_file_name(&name);
+    if !ext.is_empty() {
+        dialog = dialog.add_filter(ext.to_uppercase(), &[ext.as_str()]);
+    }
+    match dialog.blocking_save_file() {
+        Some(path) => {
+            let path = path.into_path().map_err(|e| e.to_string())?;
+            std::fs::write(&path, data).map_err(|e| e.to_string())?;
+            Ok(true)
+        }
+        None => Ok(false),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .invoke_handler(tauri::generate_handler![secret_get, secret_set, secret_delete])
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![secret_get, secret_set, secret_delete, save_file])
         .run(tauri::generate_context!())
         .expect("errore all'avvio di DSP eSport Manager");
 }
