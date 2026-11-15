@@ -10,6 +10,9 @@ import "@fontsource/inter/600.css";
 import "@fontsource/space-grotesk/600.css";
 import "@fontsource/space-grotesk/700.css";
 import "./styles.css";
+import { applyTheme } from "./lib/theme";
+
+applyTheme();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

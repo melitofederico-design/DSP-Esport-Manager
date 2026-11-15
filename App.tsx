@@ -12,16 +12,22 @@ import Categories from "./pages/Categories";
 import Teams from "./pages/Teams";
 import Drivers from "./pages/Drivers";
 import Calendar from "./pages/Calendar";
+import Results from "./pages/Results";
+import Standings from "./pages/Standings";
+import HallOfFame from "./pages/HallOfFame";
+import Statistics from "./pages/Statistics";
 import { useGame } from "./lib/game";
+import { useTheme } from "./lib/theme";
 import wordmark from "./assets/dsp-logo-testo.jpg";
 
 // Pagine già sviluppate; le altre mostrano "modulo non ancora sviluppato"
-const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar"];
+const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame"];
 
 export default function App() {
   const { session, profile, loading, error, can, signOut, reload } = useAuth();
   const [page, setPage] = useState("dashboard");
   const { games, game, setGameId } = useGame();
+  const [theme, toggleTheme] = useTheme();
 
   if (loading) return <div className="center muted">Caricamento…</div>;
   if (!session) return <Login />;
@@ -70,6 +76,10 @@ export default function App() {
           {visible.map((m) => (
             <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}>{m.label}</button>
           ))}
+          {can("standings", "view") && <>
+            <button className={page === "statistics" ? "active" : ""} onClick={() => setPage("statistics")}>Statistiche</button>
+            <button className={page === "hall_of_fame" ? "active" : ""} onClick={() => setPage("hall_of_fame")}>Hall of Fame</button>
+          </>}
           {profile.role === "admin" && (
             <button className={page === "users" ? "active" : ""} onClick={() => setPage("users")}>Utenti e permessi</button>
           )}
@@ -77,6 +87,7 @@ export default function App() {
         <div className="side-user">
           <div>{profile.display_name || profile.email}</div>
           <small className="muted">{profile.role === "admin" ? "Amministratore" : "Collaboratore"}</small>
+          <button className="btn small theme-toggle" onClick={toggleTheme}>{theme === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"}</button>
           <button className="btn small" onClick={signOut}>Esci</button>
         </div>
       </aside>
@@ -89,6 +100,10 @@ export default function App() {
         {page === "teams" && can("teams", "view") && <Teams />}
         {page === "drivers" && can("drivers", "view") && <Drivers />}
         {page === "calendar" && can("calendar", "view") && <Calendar />}
+        {page === "results" && can("results", "view") && <Results />}
+        {page === "standings" && can("standings", "view") && <Standings />}
+        {page === "statistics" && can("standings", "view") && <Statistics />}
+        {page === "hall_of_fame" && can("standings", "view") && <HallOfFame />}
         {!READY.includes(page) && <Placeholder title={title} />}
       </main>
     </div>
