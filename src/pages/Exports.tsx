@@ -6,7 +6,8 @@ import DriverTag from "../components/DriverTag";
 import wordmark from "../assets/dsp-logo-testo.jpg";
 import { useAuth } from "../lib/auth";
 import { textOn } from "../lib/color";
-import { exportCsv, exportExcel, type Table } from "../lib/exporter";
+import { renderTablePng } from "../lib/discord";
+import { exportCsv, exportExcel, saveBytes, type Table } from "../lib/exporter";
 import { useGame } from "../lib/game";
 import { CATEGORY_LOGOS } from "../lib/logos";
 import { itDate, useRows } from "../lib/options";
@@ -61,6 +62,16 @@ export default function Exports() {
       setMsg({ ok: false, text: `Salvataggio non riuscito: ${e instanceof Error ? e.message : String(e)}` });
     }
   }
+  async function doImage() {
+    if (!table) return;
+    try {
+      const png = new Uint8Array(await (await renderTablePng(table, logo)).arrayBuffer());
+      const ok = await saveBytes(`${table.title.replace(/[\\/:*?"<>|]+/g, "-").trim()}.png`, png);
+      setMsg(ok ? { ok: true, text: "Immagine salvata." } : null);
+    } catch (e) {
+      setMsg({ ok: false, text: `Salvataggio non riuscito: ${e instanceof Error ? e.message : String(e)}` });
+    }
+  }
   function doPrint() {
     setPrinting(true);
     setTimeout(() => { window.print(); setPrinting(false); }, 300);
@@ -101,11 +112,12 @@ export default function Exports() {
         {cats.rows.map((c) => <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => setCategoryId(c.id)}>{c.code}</button>)}
       </div>
       <div className="row" style={{ flexWrap: "wrap", marginBottom: 14 }}>
-        <button className="btn primary" disabled={!table?.rows.length} onClick={() => void doExcel()}>Scarica Excel</button>
+        <button className="btn primary" disabled={!table?.rows.length} onClick={() => void doImage()}>Scarica immagine</button>
+        <button className="btn" disabled={!table?.rows.length} onClick={doPrint}>Salva PDF</button>
+        <button className="btn" disabled={!table?.rows.length} onClick={() => void doExcel()}>Scarica Excel</button>
         <button className="btn" disabled={!table?.rows.length} onClick={() => void doExcel(true)}>Scarica CSV</button>
-        <button className="btn" disabled={!table?.rows.length} onClick={doPrint}>Stampa / salva PDF</button>
       </div>
-      <p className="small-note">Per il PDF scegli "Microsoft Print to PDF" (o "Salva come PDF") come stampante.</p>
+      <p className="small-note">Immagine e PDF sono a colori nello stile DSP. Per il PDF scegli "Salva come PDF" (o "Microsoft Print to PDF") come stampante. Excel e CSV contengono solo i dati.</p>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
 
       {can("exports", "create") && <DiscordPublish table={publicTable} topic={topic} logo={logo} />}

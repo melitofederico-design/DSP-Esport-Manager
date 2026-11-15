@@ -160,20 +160,24 @@ fieldset.topics { grid-column: 1 / -1; border: 1px solid var(--line); border-rad
 fieldset.topics legend { color: var(--muted); font-size: 13px; padding: 0 6px; }
 
 @media print {
-  @page { size: A4; margin: 12mm; }
-  body { background: #fff !important; color: #111 !important; }
+  /* Sempre a colori, nello stile DSP scuro (regola dell'app: niente bianco e nero) */
+  @page { size: A4; margin: 10mm; }
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  html, body { background: #111317 !important; color: #e8eaee !important; }
   #root { display: none !important; }
-  .print-area { display: block; font-family: var(--font); color: #111; }
-  .print-head { display: flex; align-items: center; gap: 16px; border-bottom: 4px solid #ff6a3d; padding-bottom: 10px; margin-bottom: 12px; }
-  .print-head img { height: 54px; border-radius: 6px; }
+  .print-area { display: block; font-family: var(--font); color: #e8eaee; }
+  .print-head { display: flex; align-items: center; gap: 16px; border-top: 4px solid #ff6a3d; padding: 14px 4px 14px; margin-bottom: 12px; }
+  .print-head img { height: 54px; border-radius: 8px; }
   .print-head .print-cat { margin-left: auto; height: 60px; }
-  .print-head h1 { margin: 0; font-family: var(--display); font-size: 22px; text-transform: uppercase; font-style: italic; }
-  .print-head p { margin: 2px 0 0; color: #444; }
-  .print-table { width: 100%; border-collapse: collapse; font-size: 11px; }
-  .print-table th { background: #111; color: #fff; text-align: left; padding: 5px 6px; height: auto; font-size: 10px; text-transform: uppercase; }
-  .print-table td { padding: 4px 6px; height: auto; border-top: 1px solid #ddd; color: #111; }
-  .print-table tr:nth-child(even) td { background: #f4f4f4; }
-  .print-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-weight: 700; background: #e4e7ec; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .print-table th, .print-table tr:nth-child(even) td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .print-foot { margin-top: 10px; font-size: 10px; color: #666; }
+  .print-head h1 { margin: 0; font-family: var(--display); font-size: 24px; color: #ffffff; }
+  .print-head p { margin: 4px 0 0; color: #9aa1ae; }
+  .print-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11.5px; background: #191c22; border-radius: 10px; overflow: hidden; }
+  .print-table th { background: #191c22; color: #9aa1ae; text-align: left; padding: 8px 8px; height: auto; font-size: 10px; text-transform: uppercase; border-bottom: 1px solid #2a2e37; }
+  .print-table td { padding: 6px 8px; height: auto; color: #e8eaee; background: #191c22; }
+  .print-table tr:nth-child(even) td { background: #1f232b; }
+  .print-table td:first-child { font-weight: 600; color: #ffffff; }
+  .print-table thead { display: table-header-group; }
+  .print-table tr { break-inside: avoid; }
+  .print-tag { display: inline-block; padding: 3px 9px; border-radius: 6px; font-weight: 600; background: #262a33; color: #e8eaee; }
+  .print-foot { margin-top: 12px; font-size: 10px; color: #9aa1ae; }
 }

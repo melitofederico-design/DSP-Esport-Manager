@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.7.0** (15/11/2026)
+**Versione attuale: 0.7.1** (15/11/2026)
 
 ---
 
@@ -20,9 +20,9 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Patenti a punti | Saldo automatico (massimo 8, a 0 squalifica e ripartenza da 2), 2 warning = -1 punto, storico movimenti |
 | Assenze | Indisponibilità, conteggio assenze, sanzioni **proposte** allo staff (conferma o scarta) |
 | Statistiche e Hall of Fame | Statistiche per pilota e confronto, albo d'oro dal 2017, vittorie di sempre, record |
-| Esportazioni | Excel, CSV e PDF (stampa A4 con grafica DSP) di classifiche, risultati, calendario, statistiche e decisioni |
+| Esportazioni | Immagine PNG e PDF **a colori** nello stile DSP, Excel e CSV (solo dati) di classifiche, risultati, calendario, statistiche e decisioni |
 | Discord | Pubblicazione nei canali del server DSP (immagine in stile DSP + testo) di classifiche, risultati, calendario, statistiche e decisioni (**senza motivazione**). Quando un risultato diventa ufficiale, risultato e classifiche partono in automatico nei canali scelti |
-| Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura |
+| Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura. Regola: tutto ciò che l'app produce è a colori, mai in bianco e nero |
 
 Regola generale: **gli amministratori possono modificare a mano qualsiasi dato**. I controlli sportivi sono avvisi, mai blocchi, e ogni modifica finisce nel registro operazioni.
 
@@ -83,6 +83,10 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.7.1 – 15/11/2026
+- PDF sempre **a colori** nello stile DSP scuro (prima era pensato per la stampa su carta).
+- Esportazioni: nuovo pulsante **Scarica immagine** (la stessa immagine che va su Discord).
 
 ### 0.7.0 – 15/11/2026
 - **Discord**: canali collegati con webhook (gestiti solo dagli amministratori), pubblicazione da Esportazioni con anteprima dell'immagine, scelta dei canali e testo modificabile.
