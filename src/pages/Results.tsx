@@ -6,6 +6,9 @@ import { useGame } from "../lib/game";
 import { parseGap } from "../lib/gap";
 import { bestMatch, type Candidate } from "../lib/match";
 import { readResultImage } from "../lib/ocr";
+import { defaultMessage, listChannels, publishTable, type Channel } from "../lib/discord";
+import { CATEGORY_LOGOS } from "../lib/logos";
+import { buildTable, type TableKind } from "../lib/tables";
 import { itDate, useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
@@ -64,6 +67,12 @@ export default function Results() {
   const [adjForm, setAdjForm] = useState<Row>({ result_id: "", kind: "time_penalty", seconds: "", points: "", reason: "" });
   const [ocr, setOcr] = useState<{ done: number; total: number } | null>(null);
   const [imageUrl, setImageUrl] = useState("");
+  // Discord: quando il risultato diventa ufficiale si pubblicano risultato e classifiche
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [autoDiscord, setAutoDiscord] = useState(true);
+  useEffect(() => { if (can("exports", "create")) listChannels().then(setChannels).catch(() => setChannels([])); }, [can]);
+  const resultChannels = channels.filter((c) => c.topics.includes("results")).map((c) => c.id);
+  const standingsChannels = channels.filter((c) => c.topics.includes("standings")).map((c) => c.id);
 
   useEffect(() => {
     if (!events.rows.some((e) => e.id === eventId)) {
@@ -274,6 +283,30 @@ export default function Results() {
     const r = await supabase.from("sessions").update({ status: v ? "official" : "provisional" }).eq("id", session.id).select("id");
     if (r.error) return setMsg({ ok: false, text: r.error.message });
     await load();
+    if (v && autoDiscord && (resultChannels.length || standingsChannels.length)) await publishOfficial(session.id as string);
+  }
+
+  async function publishOfficial(sessionId: string) {
+    const catRow = cats.rows.find((c) => c.id === cat);
+    const ctx = { seasonId: s.seasonId, categoryId: cat, catCode: (catRow?.code as string) ?? "", sessionId,
+      label: `${s.options.find((o) => o.value === s.seasonId)?.label ?? ""} · ${catRow?.name ?? ""}` };
+    const logo = catRow?.logo_key ? CATEGORY_LOGOS[catRow.logo_key as string] : undefined;
+    const jobs: [TableKind, string[]][] = [["race", resultChannels], ["drivers", standingsChannels], ["teams", standingsChannels]];
+    const ok: string[] = [], failed: string[] = [];
+    setMsg({ ok: true, text: "Risultato ufficiale. Pubblicazione su Discord in corso…" });
+    for (const [k, chans] of jobs) {
+      if (!chans.length) continue;
+      try {
+        const t = await buildTable(k, ctx);
+        if (!t || !t.rows.length) continue;
+        const r = await publishTable(chans, t, defaultMessage(t), logo);
+        if (r.ok.length) ok.push(t.title);
+        failed.push(...r.failed);
+      } catch (e) { failed.push(e instanceof Error ? e.message : String(e)); }
+    }
+    setMsg(failed.length
+      ? { ok: false, text: `Risultato ufficiale. Discord: pubblicati ${ok.length}, non riusciti: ${failed.join(" · ")}` }
+      : { ok: true, text: `Risultato ufficiale e pubblicato su Discord: ${ok.join(", ")}.` });
   }
 
   async function addAdj() {
@@ -370,7 +403,15 @@ export default function Results() {
           <div className="row between" style={{ flexWrap: "wrap", marginBottom: 12 }}>
             <span className={`badge${official ? " on" : ""}`}>{official ? "Ufficiale" : "Provvisorio"}</span>
             {can("results", "approve") && (
-              <button className="btn" onClick={() => void setOfficial(!official)}>{official ? "Riporta a provvisorio" : "Rendi ufficiale"}</button>
+              <div className="row" style={{ flexWrap: "wrap" }}>
+                {!official && (resultChannels.length > 0 || standingsChannels.length > 0) && (
+                  <label className="check"><input type="checkbox" checked={autoDiscord} onChange={(e) => setAutoDiscord(e.target.checked)} /> Pubblica su Discord risultato e classifiche</label>
+                )}
+                {official && can("exports", "create") && (resultChannels.length > 0 || standingsChannels.length > 0) && (
+                  <button className="btn" onClick={() => void publishOfficial(session.id as string)}>Ripubblica su Discord</button>
+                )}
+                <button className="btn" onClick={() => void setOfficial(!official)}>{official ? "Riporta a provvisorio" : "Rendi ufficiale"}</button>
+              </div>
             )}
           </div>
 

@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.6.0** (15/11/2026)
+**Versione attuale: 0.7.0** (15/11/2026)
 
 ---
 
@@ -20,7 +20,8 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Patenti a punti | Saldo automatico (massimo 8, a 0 squalifica e ripartenza da 2), 2 warning = -1 punto, storico movimenti |
 | Assenze | Indisponibilità, conteggio assenze, sanzioni **proposte** allo staff (conferma o scarta) |
 | Statistiche e Hall of Fame | Statistiche per pilota e confronto, albo d'oro dal 2017, vittorie di sempre, record |
-| Esportazioni | Excel, CSV e PDF (stampa A4 con grafica DSP) di classifiche, risultati, statistiche e decisioni |
+| Esportazioni | Excel, CSV e PDF (stampa A4 con grafica DSP) di classifiche, risultati, calendario, statistiche e decisioni |
+| Discord | Pubblicazione nei canali del server DSP (immagine in stile DSP + testo) di classifiche, risultati, calendario, statistiche e decisioni (**senza motivazione**). Quando un risultato diventa ufficiale, risultato e classifiche partono in automatico nei canali scelti |
 | Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura |
 
 Regola generale: **gli amministratori possono modificare a mano qualsiasi dato**. I controlli sportivi sono avvisi, mai blocchi, e ogni modifica finisce nel registro operazioni.
@@ -52,21 +53,43 @@ Le migrazioni si eseguono **una volta, in ordine**. Ognuna ha (quasi sempre) un 
 | 0009 | `migrations/0009_hall_of_fame.sql` | Hall of Fame e statistiche | – |
 | 0010 | `migrations/0010_race_control.sql` | Race Control, decisioni, patente a punti | `tests/0010_race_control_tests.sql` (21) |
 | 0011 | `migrations/0011_absences.sql` | Indisponibilità e assenze | `tests/0011_absences_tests.sql` (10) |
+| 0012 | `migrations/0012_discord.sql` | Canali Discord e storico pubblicazioni | `tests/0012_discord_tests.sql` (10) |
 
 Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 
 I dati personali (email, telefoni) non stanno nel repository: sono stati caricati una volta con un file a parte.
+
+## Funzioni server (Supabase → Edge Functions)
+
+| Nome | A cosa serve |
+|---|---|
+| `admin-users` | Creazione e gestione utenti (solo amministratori) |
+| `discord-post` | Invio dei messaggi a Discord: legge l'indirizzo del canale sul server, così non passa mai dall'app |
+
+## Collegare un canale Discord
+
+1. Su Discord: impostazioni del canale → **Integrazioni** → **Webhook** → **Nuovo webhook** → **Copia URL webhook**.
+2. Nell'app (da amministratore): **Esportazioni** → in fondo **Canali Discord** → nome del canale, incolla l'indirizzo, spunta cosa pubblicarci → **Aggiungi canale** → **Prova**.
+3. Può pubblicare chi ha il permesso **Esportazioni → Crea**.
 
 ## Sicurezza
 
 - Nell'app c'è solo la chiave **pubblica** di Supabase. La chiave segreta (service_role) non va mai nell'app né su GitHub.
 - Ogni tabella è protetta da RLS: un collaboratore vede e modifica solo i moduli per cui ha il permesso, anche con chiamate dirette al database.
 - I file esportati si salvano solo dove l'utente sceglie con "Salva con nome".
+- Gli indirizzi dei canali Discord li vedono solo gli amministratori, non finiscono nel registro operazioni e l'invio passa dal server. I messaggi non possono menzionare @everyone, @here o ruoli.
 - Il riconoscimento del testo dei PNG gira sul computer: nessuna immagine viene inviata fuori.
 
 ---
 
 ## Versioni
+
+### 0.7.0 – 15/11/2026
+- **Discord**: canali collegati con webhook (gestiti solo dagli amministratori), pubblicazione da Esportazioni con anteprima dell'immagine, scelta dei canali e testo modificabile.
+- **Pubblicazione automatica**: con "Rendi ufficiale" in Risultati partono risultato, classifica piloti e costruttori nei canali impostati (si può togliere la spunta; c'è anche "Ripubblica su Discord").
+- Decisioni dei giudici su Discord **senza motivazione** (e senza le "nessuna azione"), anche per un solo round.
+- Esportazioni: nuovo **Calendario**.
+- Database: migrazione 0012. Funzione server `discord-post`.
 
 ### 0.6.0 – 15/11/2026
 - **Assenze** (Race Control → Indisponibilità e assenze): registrazione delle indisponibilità (regolamento 5.1, entro le 20:00), conteggio automatico delle assenze (Sprint + Gara = 1 assenza), assenze consentite = 30% dei GP (regolamento 1.3), sanzioni suggerite dalla tabella penalità e **proposte allo staff**, che conferma o scarta.
@@ -106,7 +129,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## In programma
-- Pagine pubbliche (classifiche, calendario, risultati, decisioni, Hall of Fame per i piloti)
-- Discord e Twitch (DSP Live TV)
+- Twitch (DSP Live TV)
+- Google Calendar
 - Lingua inglese
 - Le Mans Ultimate: calendario special events, presenze, equipaggi
