@@ -1,0 +1,358 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Row } from "../components/CrudPage";
+import DiscordPublish from "../components/DiscordPublish";
+import { useAuth } from "../lib/auth";
+import type { Table } from "../lib/exporter";
+import { itDate } from "../lib/options";
+import { supabase } from "../lib/supabase";
+import { openLink } from "../lib/twitch";
+
+// Le Mans Ultimate: DSP partecipa alle special events ufficiali (nessun campionato DSP).
+// Eventi inseriti dallo staff, presenze dei piloti, equipaggi da 2-3 piloti.
+
+const STATUS = [
+  { value: "yes", label: "Ci sono", color: "#1f9d55" },
+  { value: "maybe", label: "Forse", color: "#d69e2e" },
+  { value: "no", label: "No", color: "#c53030" },
+];
+const EV_STATUS = [
+  { value: "scheduled", label: "In programma" },
+  { value: "completed", label: "Disputato" },
+  { value: "cancelled", label: "Annullato" },
+];
+// Colori delle classi nell'app (solo grafica)
+export const classColor = (c?: string | null) => {
+  const k = (c ?? "").toLowerCase();
+  if (k.includes("hyper")) return "#d81e2a";
+  if (k.includes("lmp2")) return "#1f6fe0";
+  if (k.includes("lmp3")) return "#7e3ff2";
+  if (k.includes("gt3") || k.includes("gte")) return "#f28c28";
+  return "#5b6170";
+};
+const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+const emptyEvent = (): Row => ({ id: "", name: "", track: "", duration_hours: "", week_start: "", race_day: "", classes: "Hypercar, LMGT3", slots: "", official_url: "", status: "scheduled", notes: "" });
+const weekLabel = (e: Row) => (e.race_day ? itDate(e.race_day) : `settimana del ${itDate(e.week_start)}`);
+
+export default function Endurance() {
+  const { can } = useAuth();
+  const [events, setEvents] = useState<Row[]>([]);
+  const [selId, setSelId] = useState("");
+  const [tab, setTab] = useState<"attendance" | "crews">("attendance");
+  const [drivers, setDrivers] = useState<Row[]>([]);
+  const [att, setAtt] = useState<Row[]>([]);
+  const [crews, setCrews] = useState<Row[]>([]);
+  const [members, setMembers] = useState<Row[]>([]);
+  const [form, setForm] = useState<Row | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [tick, setTick] = useState(0);
+  const refresh = () => setTick((t) => t + 1);
+
+  useEffect(() => {
+    void (async () => {
+      const [{ data: ev }, { data: dr }] = await Promise.all([
+        supabase.from("lmu_events").select("*").order("week_start"),
+        supabase.rpc("lmu_driver_list"),
+      ]);
+      const rows = (ev ?? []) as Row[];
+      setEvents(rows); setDrivers((dr ?? []) as Row[]);
+      setSelId((cur) => {
+        if (cur && rows.some((r) => r.id === cur)) return cur;
+        const today = new Date().toISOString().slice(0, 10);
+        // il prossimo evento non ancora passato (la settimana dura 7 giorni)
+        const next = rows.find((r) => r.status === "scheduled" && new Date(r.week_start).getTime() + 7 * 864e5 >= new Date(today).getTime());
+        return (next ?? rows[rows.length - 1])?.id ?? "";
+      });
+    })();
+  }, [tick]);
+
+  const ev = events.find((e) => e.id === selId);
+  const load = useCallback(async () => {
+    if (!selId) { setAtt([]); setCrews([]); setMembers([]); return; }
+    const [{ data: a }, { data: c }] = await Promise.all([
+      supabase.from("lmu_attendance").select("*").eq("event_id", selId),
+      supabase.from("lmu_crews").select("*").eq("event_id", selId).order("created_at"),
+    ]);
+    const cr = (c ?? []) as Row[];
+    const { data: m } = cr.length ? await supabase.from("lmu_crew_members").select("*").in("crew_id", cr.map((x) => x.id)).order("sort_order") : { data: [] };
+    setAtt((a ?? []) as Row[]); setCrews(cr); setMembers((m ?? []) as Row[]);
+  }, [selId]);
+  useEffect(() => { void load(); }, [load, tick]);
+
+  const nick = useCallback((id: unknown) => (drivers.find((d) => d.id === id)?.nickname as string) ?? "?", [drivers]);
+  const fail = (e: { message: string } | null) => { if (e) { setMsg({ ok: false, text: e.message }); return true; } return false; };
+
+  // ------------------------------------------------------------ eventi
+  async function saveEvent() {
+    if (!form) return;
+    if (!String(form.name).trim() || !form.week_start) return setMsg({ ok: false, text: "Servono almeno nome e settimana." });
+    const url = String(form.official_url ?? "").trim();
+    if (url && !/^https:\/\//.test(url)) return setMsg({ ok: false, text: "Il link deve iniziare con https://" });
+    const row: Row = {
+      name: String(form.name).trim(), track: form.track || null, duration_hours: form.duration_hours === "" ? null : Number(form.duration_hours),
+      week_start: form.week_start, race_day: form.race_day || null, classes: list(String(form.classes ?? "")), slots: list(String(form.slots ?? "")),
+      official_url: url || null, status: form.status, notes: form.notes || null,
+    };
+    const r = form.id ? await supabase.from("lmu_events").update(row).eq("id", form.id) : await supabase.from("lmu_events").insert(row).select("id").single();
+    if (fail(r.error)) return;
+    if (!form.id && r.data) setSelId((r.data as Row).id);
+    setForm(null); setMsg({ ok: true, text: "Evento salvato." }); refresh();
+  }
+  async function deleteEvent() {
+    if (!ev || !window.confirm(`Eliminare "${ev.name}" con presenze ed equipaggi?`)) return;
+    if (fail((await supabase.from("lmu_events").delete().eq("id", ev.id)).error)) return;
+    setSelId(""); refresh();
+  }
+
+  // ------------------------------------------------------------ presenze
+  async function setPresence(driverId: string, status: string) {
+    const cur = att.find((a) => a.driver_id === driverId);
+    const r = cur ? await supabase.from("lmu_attendance").update({ status }).eq("id", cur.id)
+      : await supabase.from("lmu_attendance").insert({ event_id: selId, driver_id: driverId, status, class: ev?.classes?.length === 1 ? ev.classes[0] : null });
+    if (!fail(r.error)) void load();
+  }
+  async function updAtt(a: Row, patch: Row) {
+    if (!fail((await supabase.from("lmu_attendance").update(patch).eq("id", a.id)).error)) void load();
+  }
+  async function delAtt(a: Row) {
+    if (!fail((await supabase.from("lmu_attendance").delete().eq("id", a.id)).error)) void load();
+  }
+
+  // ------------------------------------------------------------ equipaggi
+  async function addCrew() {
+    const n = crews.length + 1;
+    const r = await supabase.from("lmu_crews").insert({ event_id: selId, name: `DSP ${n}`, class: ev?.classes?.[0] ?? null });
+    if (!fail(r.error)) void load();
+  }
+  async function updCrew(c: Row, patch: Row) {
+    if (!fail((await supabase.from("lmu_crews").update(patch).eq("id", c.id)).error)) void load();
+  }
+  async function delCrew(c: Row) {
+    if (!window.confirm(`Eliminare l'equipaggio ${c.name}?`)) return;
+    if (!fail((await supabase.from("lmu_crews").delete().eq("id", c.id)).error)) void load();
+  }
+  async function addMember(c: Row, driverId: string) {
+    if (!driverId) return;
+    const order = members.filter((m) => m.crew_id === c.id).length;
+    if (!fail((await supabase.from("lmu_crew_members").insert({ crew_id: c.id, driver_id: driverId, sort_order: order })).error)) void load();
+  }
+  async function delMember(m: Row) {
+    if (!fail((await supabase.from("lmu_crew_members").delete().eq("id", m.id)).error)) void load();
+  }
+
+  const counts = useMemo(() => Object.fromEntries(STATUS.map((s) => [s.value, att.filter((a) => a.status === s.value).length])), [att]);
+  const sortedAtt = useMemo(() => [...att].sort((a, b) => STATUS.findIndex((s) => s.value === a.status) - STATUS.findIndex((s) => s.value === b.status) || nick(a.driver_id).localeCompare(nick(b.driver_id))), [att, nick]);
+  const notListed = drivers.filter((d) => !att.some((a) => a.driver_id === d.id));
+
+  // Avvisi sugli equipaggi (mai blocchi)
+  const crewWarnings = (c: Row) => {
+    const ms = members.filter((m) => m.crew_id === c.id);
+    const w: string[] = [];
+    if (ms.length < 2 || ms.length > 3) w.push(`${ms.length} pilot${ms.length === 1 ? "a" : "i"}: di solito 2-3`);
+    ms.forEach((m) => {
+      const a = att.find((x) => x.driver_id === m.driver_id);
+      if (!a) w.push(`${nick(m.driver_id)}: presenza non registrata`);
+      else if (a.status === "no") w.push(`${nick(m.driver_id)} ha detto di no`);
+      else if (a.status === "maybe") w.push(`${nick(m.driver_id)} è in forse`);
+      if (a?.class && c.class && a.class !== c.class) w.push(`${nick(m.driver_id)} preferisce ${a.class}`);
+      if (c.slot && a?.slots?.length && !a.slots.includes(c.slot)) w.push(`${nick(m.driver_id)} non ha indicato la fascia ${c.slot}`);
+      const other = members.find((x) => x.driver_id === m.driver_id && x.crew_id !== c.id);
+      if (other) w.push(`${nick(m.driver_id)} è anche in ${crews.find((x) => x.id === other.crew_id)?.name ?? "un altro equipaggio"}`);
+    });
+    return w;
+  };
+
+  // Tabelle per Discord (immagine a colori)
+  const crewTable = useMemo<Table | null>(() => ev ? {
+    title: `Equipaggi DSP · ${ev.name}`, subtitle: `Le Mans Ultimate · ${weekLabel(ev)}${ev.track ? ` · ${ev.track}` : ""}`,
+    columns: ["Equipaggio", "N°", "Classe", "Vettura", "Fascia", "Piloti"], colorCol: 2,
+    rows: crews.map((c) => [c.name, c.car_number ?? "", c.class ?? "", c.car_model ?? "", c.slot ?? "", members.filter((m) => m.crew_id === c.id).map((m) => nick(m.driver_id)).join(" · ")]),
+    colors: crews.map((c) => classColor(c.class)),
+  } : null, [ev, crews, members, nick]);
+  const attTable = useMemo<Table | null>(() => ev ? {
+    title: `Presenze DSP · ${ev.name}`, subtitle: `Le Mans Ultimate · ${weekLabel(ev)} · ${counts.yes} ci sono, ${counts.maybe} forse`,
+    columns: ["Pilota", "Presenza", "Classe", "Fasce"], colorCol: 1,
+    rows: sortedAtt.map((a) => [nick(a.driver_id), STATUS.find((s) => s.value === a.status)?.label ?? "", a.class ?? "", (a.slots ?? []).join(", ")]),
+    colors: sortedAtt.map((a) => STATUS.find((s) => s.value === a.status)?.color ?? null),
+  } : null, [ev, sortedAtt, counts, nick]);
+
+  const canC = can("endurance", "create"), canU = can("endurance", "update"), canD = can("endurance", "delete");
+
+  return (
+    <>
+      <h2>Le Mans Ultimate – special events</h2>
+      {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
+
+      <div className="lmu-events">
+        {events.map((e) => (
+          <button key={e.id} className={`card lmu-event${e.id === selId ? " active" : ""}${e.status !== "scheduled" ? " past" : ""}`} onClick={() => { setSelId(e.id); setForm(null); }}>
+            <strong>{e.name}</strong>
+            <span className="muted small">{weekLabel(e)}{e.duration_hours ? ` · ${Number(e.duration_hours)} ore` : ""}</span>
+            <span className="lmu-classes">{(e.classes ?? []).map((c: string) => <span key={c} className="class-tag" style={{ background: classColor(c) }}>{c}</span>)}</span>
+            {e.status !== "scheduled" && <span className="badge">{EV_STATUS.find((s) => s.value === e.status)?.label}</span>}
+          </button>
+        ))}
+        {canC && <button className="card lmu-event add" onClick={() => setForm(emptyEvent())}>+ Nuovo evento</button>}
+      </div>
+
+      {form && (
+        <div className="form-grid card">
+          <label>Nome *<input value={form.name} placeholder="6 Hours Monza" onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          <label>Circuito<input value={form.track ?? ""} onChange={(e) => setForm({ ...form, track: e.target.value })} /></label>
+          <label>Durata (ore)<input type="number" min={1} step={0.5} value={form.duration_hours ?? ""} onChange={(e) => setForm({ ...form, duration_hours: e.target.value })} /></label>
+          <label>Settimana (w/c) *<input type="date" value={form.week_start ?? ""} onChange={(e) => setForm({ ...form, week_start: e.target.value })} /></label>
+          <label>Giorno della gara (se noto)<input type="date" value={form.race_day ?? ""} onChange={(e) => setForm({ ...form, race_day: e.target.value })} /></label>
+          <label>Stato<select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>{EV_STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
+          <label>Classi (separate da virgola)<input value={form.classes} onChange={(e) => setForm({ ...form, classes: e.target.value })} /></label>
+          <label>Fasce orarie (separate da virgola)<input value={form.slots} placeholder="es. Sab 14:00, Dom 20:00" onChange={(e) => setForm({ ...form, slots: e.target.value })} /></label>
+          <label className="wide">Pagina ufficiale<input value={form.official_url ?? ""} placeholder="https://lemansultimate.com/…" onChange={(e) => setForm({ ...form, official_url: e.target.value })} /></label>
+          <label className="wide">Note<textarea rows={2} value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
+          <div className="row"><button className="btn primary" onClick={() => void saveEvent()}>Salva evento</button><button className="btn" onClick={() => setForm(null)}>Annulla</button></div>
+        </div>
+      )}
+
+      {ev && !form && (
+        <>
+          <div className="card lmu-head">
+            <div>
+              <h3>{ev.name}{ev.track ? ` · ${ev.track}` : ""}</h3>
+              <p className="muted small">{weekLabel(ev)}{ev.duration_hours ? ` · ${Number(ev.duration_hours)} ore` : ""} · {(ev.slots ?? []).length ? `Fasce: ${ev.slots.join(", ")}` : "Orari non ancora pubblicati"}</p>
+              {ev.notes && <p className="small-note">{ev.notes}</p>}
+            </div>
+            <div className="row" style={{ flexWrap: "wrap" }}>
+              {ev.official_url && <button className="btn small" onClick={() => void openLink(ev.official_url)}>Pagina ufficiale</button>}
+              {canU && <button className="btn small" onClick={() => setForm({ ...ev, classes: (ev.classes ?? []).join(", "), slots: (ev.slots ?? []).join(", "), duration_hours: ev.duration_hours ?? "", race_day: ev.race_day ?? "" })}>Modifica evento</button>}
+              {canD && <button className="btn small danger" onClick={() => void deleteEvent()}>Elimina</button>}
+            </div>
+          </div>
+
+          <div className="tabs">
+            <button className={tab === "attendance" ? "active" : ""} onClick={() => setTab("attendance")}>Presenze · {counts.yes} ci sono · {counts.maybe} forse</button>
+            <button className={tab === "crews" ? "active" : ""} onClick={() => setTab("crews")}>Equipaggi · {crews.length}</button>
+          </div>
+
+          {tab === "attendance" && (
+            <section className="crud">
+              {canC && (
+                <div className="card lmu-add">
+                  <span>Aggiungi pilota:</span>
+                  <select id="lmu-add-driver" defaultValue="">
+                    <option value="">— scegli —</option>
+                    {notListed.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}
+                  </select>
+                  {STATUS.map((s) => (
+                    <button key={s.value} className="btn small status-btn" style={{ borderColor: s.color }} onClick={() => {
+                      const el = document.getElementById("lmu-add-driver") as HTMLSelectElement | null;
+                      if (el?.value) { void setPresence(el.value, s.value); el.value = ""; }
+                    }}>{s.label}</button>
+                  ))}
+                  <span className="small-note">Manca un pilota? Aggiungilo prima in Piloti.</span>
+                </div>
+              )}
+              <div className="card table-wrap">
+                <table>
+                  <thead><tr><th>Pilota</th><th>Presenza</th><th>Classe</th><th>Fasce orarie</th><th>Note</th><th></th></tr></thead>
+                  <tbody>
+                    {sortedAtt.map((a) => (
+                      <tr key={a.id}>
+                        <td><strong>{nick(a.driver_id)}</strong></td>
+                        <td className="status-group">
+                          {STATUS.map((s) => (
+                            <button key={s.value} disabled={!canU} className={`status-pill${a.status === s.value ? " on" : ""}`}
+                              style={a.status === s.value ? { background: s.color, borderColor: s.color } : { borderColor: s.color }}
+                              onClick={() => a.status !== s.value && void setPresence(a.driver_id, s.value)}>{s.label}</button>
+                          ))}
+                        </td>
+                        <td>
+                          <select disabled={!canU} value={a.class ?? ""} onChange={(e) => void updAtt(a, { class: e.target.value || null })}>
+                            <option value="">—</option>
+                            {[...new Set([...(ev.classes ?? []), ...(a.class ? [a.class] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
+                          </select>
+                        </td>
+                        <td>
+                          {(ev.slots ?? []).length === 0 ? <span className="muted small">orari non pubblicati</span> : (ev.slots as string[]).map((sl) => (
+                            <label key={sl} className="check inline">
+                              <input type="checkbox" disabled={!canU} checked={(a.slots ?? []).includes(sl)}
+                                onChange={(e) => void updAtt(a, { slots: e.target.checked ? [...(a.slots ?? []), sl] : (a.slots ?? []).filter((x: string) => x !== sl) })} /> {sl}
+                            </label>
+                          ))}
+                        </td>
+                        <td><input disabled={!canU} defaultValue={a.notes ?? ""} onBlur={(e) => e.target.value !== (a.notes ?? "") && void updAtt(a, { notes: e.target.value || null })} /></td>
+                        <td className="actions">{canD && <button className="btn small" onClick={() => void delAtt(a)}>Togli</button>}</td>
+                      </tr>
+                    ))}
+                    {att.length === 0 && <tr><td colSpan={6} className="muted">Nessuna presenza registrata.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              {can("exports", "create") && <DiscordPublish table={attTable} topic="lmu" />}
+            </section>
+          )}
+
+          {tab === "crews" && (
+            <section className="crud">
+              <div className="lmu-crews">
+                {crews.map((c) => {
+                  const ms = members.filter((m) => m.crew_id === c.id);
+                  const warn = crewWarnings(c);
+                  const candidates = [...drivers].filter((d) => !ms.some((m) => m.driver_id === d.id))
+                    .sort((a, b) => {
+                      const ra = STATUS.findIndex((s) => s.value === att.find((x) => x.driver_id === a.id)?.status);
+                      const rb = STATUS.findIndex((s) => s.value === att.find((x) => x.driver_id === b.id)?.status);
+                      return (ra < 0 ? 9 : ra) - (rb < 0 ? 9 : rb) || String(a.nickname).localeCompare(String(b.nickname));
+                    });
+                  return (
+                    <div key={c.id} className="card crew" style={{ borderTopColor: classColor(c.class) }}>
+                      <div className="crew-fields">
+                        <label>Nome<input disabled={!canU} defaultValue={c.name} onBlur={(e) => e.target.value.trim() && e.target.value !== c.name && void updCrew(c, { name: e.target.value.trim() })} /></label>
+                        <label>N°<input disabled={!canU} defaultValue={c.car_number ?? ""} onBlur={(e) => e.target.value !== (c.car_number ?? "") && void updCrew(c, { car_number: e.target.value || null })} /></label>
+                        <label>Classe
+                          <select disabled={!canU} value={c.class ?? ""} onChange={(e) => void updCrew(c, { class: e.target.value || null })}>
+                            <option value="">—</option>
+                            {[...new Set([...(ev.classes ?? []), ...(c.class ? [c.class] : [])])].map((x) => <option key={x} value={x}>{x}</option>)}
+                          </select>
+                        </label>
+                        <label>Vettura<input disabled={!canU} defaultValue={c.car_model ?? ""} onBlur={(e) => e.target.value !== (c.car_model ?? "") && void updCrew(c, { car_model: e.target.value || null })} /></label>
+                        <label>Fascia
+                          <select disabled={!canU} value={c.slot ?? ""} onChange={(e) => void updCrew(c, { slot: e.target.value || null })}>
+                            <option value="">—</option>
+                            {[...new Set([...(ev.slots ?? []), ...(c.slot ? [c.slot] : [])])].map((x) => <option key={x} value={x}>{x}</option>)}
+                          </select>
+                        </label>
+                      </div>
+                      <div className="crew-members">
+                        {ms.map((m) => {
+                          const st = STATUS.find((s) => s.value === att.find((x) => x.driver_id === m.driver_id)?.status);
+                          return (
+                            <span key={m.id} className="member" style={{ borderColor: st?.color ?? "var(--line)" }}>
+                              {nick(m.driver_id)}
+                              {canU && <button title="Togli" onClick={() => void delMember(m)}>×</button>}
+                            </span>
+                          );
+                        })}
+                        {canU && (
+                          <select value="" onChange={(e) => void addMember(c, e.target.value)}>
+                            <option value="">+ pilota</option>
+                            {candidates.map((d) => {
+                              const st = STATUS.find((s) => s.value === att.find((x) => x.driver_id === d.id)?.status);
+                              return <option key={d.id} value={d.id}>{d.nickname}{st ? ` (${st.label.toLowerCase()})` : ""}</option>;
+                            })}
+                          </select>
+                        )}
+                      </div>
+                      {warn.length > 0 && <ul className="crew-warn">{warn.map((w) => <li key={w}>{w}</li>)}</ul>}
+                      {canD && <div className="row"><button className="btn small danger" onClick={() => void delCrew(c)}>Elimina equipaggio</button></div>}
+                    </div>
+                  );
+                })}
+                {canC && <button className="card crew add" onClick={() => void addCrew()}>+ Nuovo equipaggio</button>}
+              </div>
+              {crews.length === 0 && !canC && <p className="muted">Nessun equipaggio.</p>}
+              {can("exports", "create") && <DiscordPublish table={crewTable} topic="lmu" />}
+            </section>
+          )}
+        </>
+      )}
+      {events.length === 0 && !form && <p className="muted">Nessun evento. {canC ? "Aggiungilo con \"+ Nuovo evento\"." : ""}</p>}
+    </>
+  );
+}

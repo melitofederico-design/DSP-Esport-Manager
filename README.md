@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.8.0** (15/11/2026)
+**Versione attuale: 0.9.0** (15/11/2026)
 
 ---
 
@@ -23,6 +23,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Esportazioni | Immagine PNG e PDF **a colori** nello stile DSP, Excel e CSV (solo dati) di classifiche, risultati, calendario, statistiche e decisioni |
 | Discord | Pubblicazione nei canali del server DSP (immagine in stile DSP + testo) di classifiche, risultati, calendario, statistiche e decisioni (**senza motivazione**). Quando un risultato diventa ufficiale, risultato e classifiche partono in automatico nei canali scelti |
 | Twitch (DSP Live TV) | Stato della diretta in Dashboard, avviso automatico su Discord quando parte la diretta, video registrato collegato da solo alla gara nel calendario, titolo della diretta impostato da solo prima della gara. Controllo ogni 2 minuti anche ad app chiusa |
+| Le Mans Ultimate | Special events ufficiali (inseriti dallo staff, con link alla pagina ufficiale), presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
 | Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura. Regola: tutto ciò che l'app produce è a colori, mai in bianco e nero |
 
 Regola generale: **gli amministratori possono modificare a mano qualsiasi dato**. I controlli sportivi sono avvisi, mai blocchi, e ogni modifica finisce nel registro operazioni.
@@ -56,6 +57,7 @@ Le migrazioni si eseguono **una volta, in ordine**. Ognuna ha (quasi sempre) un 
 | 0011 | `migrations/0011_absences.sql` | Indisponibilità e assenze | `tests/0011_absences_tests.sql` (10) |
 | 0012 | `migrations/0012_discord.sql` | Canali Discord e storico pubblicazioni | `tests/0012_discord_tests.sql` (10) |
 | 0013 | `migrations/0013_twitch.sql` | Twitch: impostazioni, stato diretta, link nel calendario, controllo ogni 2 minuti | `tests/0013_twitch_tests.sql` (16) |
+| 0014 | `migrations/0014_lmu.sql` | Le Mans Ultimate: special events Q4 2026, presenze, equipaggi, permesso "Le Mans Ultimate" | `tests/0014_lmu_tests.sql` (16) |
 
 Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 
@@ -94,6 +96,15 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.9.0 – 15/11/2026
+- **Le Mans Ultimate**: pagina degli special events (8 Hours Bahrain, 6 Hours Monza, 6 Hours Silverstone, 6 Hours TBA già inseriti dalla pagina ufficiale), con link alla pagina ufficiale.
+- **Presenze**: ci sono / forse / no, classe preferita e fasce orarie (quando vengono pubblicate).
+- **Equipaggi** da 2-3 piloti, con numero, classe, vettura e fascia; avvisi (mai blocchi) se un pilota ha detto no, è in forse, è in due equipaggi o preferisce un'altra classe.
+- Avviso in Dashboard con presenze ed equipaggi dei prossimi eventi.
+- Pubblicazione su Discord (immagine a colori) di presenze ed equipaggi; nuovo contenuto "Le Mans Ultimate" per i canali.
+- Nuovo permesso **Le Mans Ultimate** per i collaboratori.
+- Database: migrazione 0014.
 
 ### 0.8.0 – 15/11/2026
 - **Twitch – DSP Live TV**: nuova pagina Twitch e riquadro in Dashboard con lo stato della diretta (titolo, spettatori, da quanto è in onda).
@@ -154,4 +165,3 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ## In programma
 - Google Calendar
 - Lingua inglese
-- Le Mans Ultimate: calendario special events, presenze, equipaggi

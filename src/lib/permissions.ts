@@ -12,6 +12,7 @@ export const MODULES = [
   { key: "licenses", label: "Patenti a punti" },
   { key: "regulations", label: "Regolamenti" },
   { key: "exports", label: "Esportazioni" },
+  { key: "endurance", label: "Le Mans Ultimate" },
   { key: "audit", label: "Registro operazioni" },
 ] as const;
 

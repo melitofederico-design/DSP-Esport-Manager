@@ -15,11 +15,14 @@ export default function DiscordPublish({ table, topic, logo }: { table: Table | 
   useEffect(() => { listChannels().then(setChannels).catch(() => setChannels([])); }, []);
   // canali proposti: quelli impostati per questo tipo di contenuto
   useEffect(() => { if (channels) setChosen(channels.filter((c) => c.topics.includes(topic)).map((c) => c.id)); }, [channels, topic]);
-  useEffect(() => { setText(table ? defaultMessage(table) : ""); setMsg(null); }, [table]);
+  // il testo torna quello predefinito solo quando cambia il contenuto scelto (non a ogni aggiornamento della pagina)
+  const key = table ? `${table.title}|${table.subtitle ?? ""}` : "";
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setText(table ? defaultMessage(table) : ""); setMsg(null); }, [key]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   if (channels === null) return null;
-  if (channels.length === 0) return <p className="small-note">Discord: nessun canale collegato. Un amministratore lo aggiunge qui sotto in "Canali Discord".</p>;
+  if (channels.length === 0) return <p className="small-note">Discord: nessun canale collegato. Un amministratore lo aggiunge in Esportazioni → Canali Discord.</p>;
 
   async function showPreview() {
     if (!table) return;

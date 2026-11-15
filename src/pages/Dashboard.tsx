@@ -8,6 +8,27 @@ import { supabase } from "../lib/supabase";
 export default function Dashboard() {
   const { profile, can } = useAuth();
   const [next, setNext] = useState<Row | null>(null);
+  const [lmu, setLmu] = useState<Row[]>([]);
+  useEffect(() => {
+    if (!can("endurance", "view")) return;
+    void (async () => {
+      const from = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+      const { data: ev } = await supabase.from("lmu_events").select("*").eq("status", "scheduled").gte("week_start", from).order("week_start").limit(2);
+      const rows = (ev ?? []) as Row[];
+      if (!rows.length) return setLmu([]);
+      const ids = rows.map((e) => e.id);
+      const [{ data: at }, { data: cr }] = await Promise.all([
+        supabase.from("lmu_attendance").select("event_id, status").in("event_id", ids),
+        supabase.from("lmu_crews").select("event_id").in("event_id", ids),
+      ]);
+      setLmu(rows.map((e) => ({
+        ...e,
+        yes: ((at ?? []) as Row[]).filter((a) => a.event_id === e.id && a.status === "yes").length,
+        maybe: ((at ?? []) as Row[]).filter((a) => a.event_id === e.id && a.status === "maybe").length,
+        crews: ((cr ?? []) as Row[]).filter((c) => c.event_id === e.id).length,
+      })));
+    })();
+  }, [can]);
   useEffect(() => {
     if (!can("calendar", "view")) return;
     supabase.rpc("twitch_next_race").then(({ data }) => setNext(((data ?? []) as Row[])[0] ?? null));
@@ -29,6 +50,14 @@ export default function Dashboard() {
             ) : <p className="muted">Nessuna gara in programma.</p>}
           </div>
         )}
+        {lmu.map((e) => (
+          <div key={e.id} className="card lmu-dash">
+            <span className="muted small">Le Mans Ultimate · special event</span>
+            <h3>{e.name}</h3>
+            <p className="muted small">{e.race_day ? itDate(e.race_day) : `Settimana del ${itDate(e.week_start)}`}{(e.slots ?? []).length ? ` · ${e.slots.join(", ")}` : " · orari non ancora pubblicati"}</p>
+            <p><strong>{e.yes}</strong> ci sono · <strong>{e.maybe}</strong> forse · <strong>{e.crews}</strong> equipaggi</p>
+          </div>
+        ))}
         <div className="card stat"><span className="muted">Ruolo</span><strong>{profile?.role === "admin" ? "Amministratore" : "Collaboratore"}</strong></div>
       </div>
       <div className="card">
