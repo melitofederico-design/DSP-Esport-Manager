@@ -159,6 +159,17 @@ td.actions .btn { margin-left: 6px; }
 fieldset.topics { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 2px; margin: 4px 0 12px; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 fieldset.topics legend { color: var(--muted); font-size: 13px; padding: 0 6px; }
 
+/* Twitch */
+.twitch-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.twitch-card { border-left: 4px solid #9146ff; }
+.twitch-card.is-live { border-left-color: #eb0400; box-shadow: 0 0 0 1px rgba(235, 4, 0, .25); }
+.twitch-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.twitch-head h3 { margin: 0; }
+.twitch-title { font-weight: 600; margin: 8px 0 4px; }
+.badge.live { background: #eb0400; color: #fff; font-weight: 700; letter-spacing: .03em; }
+.device-code { font-family: var(--display); font-size: 34px; font-weight: 700; letter-spacing: .18em; color: var(--accent2); margin: 6px 0; }
+p.small, .muted.small { font-size: 13px; }
+
 @media print {
   /* Sempre a colori, nello stile DSP scuro (regola dell'app: niente bianco e nero) */
   @page { size: A4; margin: 10mm; }

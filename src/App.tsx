@@ -20,12 +20,13 @@ import RaceControl from "./pages/RaceControl";
 import Penalties from "./pages/Penalties";
 import Licenses from "./pages/Licenses";
 import Exports from "./pages/Exports";
+import Twitch from "./pages/Twitch";
 import { useGame } from "./lib/game";
 import { useTheme } from "./lib/theme";
 import wordmark from "./assets/dsp-logo-testo.jpg";
 
 // Pagine già sviluppate; le altre mostrano "modulo non ancora sviluppato"
-const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "licenses", "exports"];
+const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "licenses", "exports", "twitch"];
 
 export default function App() {
   const { session, profile, loading, error, can, signOut, reload } = useAuth();
@@ -84,6 +85,9 @@ export default function App() {
             <button className={page === "statistics" ? "active" : ""} onClick={() => setPage("statistics")}>Statistiche</button>
             <button className={page === "hall_of_fame" ? "active" : ""} onClick={() => setPage("hall_of_fame")}>Hall of Fame</button>
           </>}
+          {can("calendar", "view") && (
+            <button className={page === "twitch" ? "active" : ""} onClick={() => setPage("twitch")}>Twitch</button>
+          )}
           {profile.role === "admin" && (
             <button className={page === "users" ? "active" : ""} onClick={() => setPage("users")}>Utenti e permessi</button>
           )}
@@ -112,6 +116,7 @@ export default function App() {
         {page === "licenses" && can("licenses", "view") && <Licenses />}
         {page === "exports" && can("exports", "view") && <Exports />}
         {page === "hall_of_fame" && can("standings", "view") && <HallOfFame />}
+        {page === "twitch" && can("calendar", "view") && <Twitch />}
         {!READY.includes(page) && <Placeholder title={title} />}
       </main>
     </div>

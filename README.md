@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.7.1** (15/11/2026)
+**Versione attuale: 0.8.0** (15/11/2026)
 
 ---
 
@@ -22,6 +22,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Statistiche e Hall of Fame | Statistiche per pilota e confronto, albo d'oro dal 2017, vittorie di sempre, record |
 | Esportazioni | Immagine PNG e PDF **a colori** nello stile DSP, Excel e CSV (solo dati) di classifiche, risultati, calendario, statistiche e decisioni |
 | Discord | Pubblicazione nei canali del server DSP (immagine in stile DSP + testo) di classifiche, risultati, calendario, statistiche e decisioni (**senza motivazione**). Quando un risultato diventa ufficiale, risultato e classifiche partono in automatico nei canali scelti |
+| Twitch (DSP Live TV) | Stato della diretta in Dashboard, avviso automatico su Discord quando parte la diretta, video registrato collegato da solo alla gara nel calendario, titolo della diretta impostato da solo prima della gara. Controllo ogni 2 minuti anche ad app chiusa |
 | Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura. Regola: tutto ciò che l'app produce è a colori, mai in bianco e nero |
 
 Regola generale: **gli amministratori possono modificare a mano qualsiasi dato**. I controlli sportivi sono avvisi, mai blocchi, e ogni modifica finisce nel registro operazioni.
@@ -54,6 +55,7 @@ Le migrazioni si eseguono **una volta, in ordine**. Ognuna ha (quasi sempre) un 
 | 0010 | `migrations/0010_race_control.sql` | Race Control, decisioni, patente a punti | `tests/0010_race_control_tests.sql` (21) |
 | 0011 | `migrations/0011_absences.sql` | Indisponibilità e assenze | `tests/0011_absences_tests.sql` (10) |
 | 0012 | `migrations/0012_discord.sql` | Canali Discord e storico pubblicazioni | `tests/0012_discord_tests.sql` (10) |
+| 0013 | `migrations/0013_twitch.sql` | Twitch: impostazioni, stato diretta, link nel calendario, controllo ogni 2 minuti | `tests/0013_twitch_tests.sql` (16) |
 
 Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 
@@ -65,6 +67,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 |---|---|
 | `admin-users` | Creazione e gestione utenti (solo amministratori) |
 | `discord-post` | Invio dei messaggi a Discord: legge l'indirizzo del canale sul server, così non passa mai dall'app |
+| `twitch` | Controllo della diretta (chiamata dal database ogni 2 minuti), avviso su Discord, video nel calendario, titolo della diretta. Richiede i secrets `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` |
 
 ## Collegare un canale Discord
 
@@ -72,17 +75,33 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 2. Nell'app (da amministratore): **Esportazioni** → in fondo **Canali Discord** → nome del canale, incolla l'indirizzo, spunta cosa pubblicarci → **Aggiungi canale** → **Prova**.
 3. Può pubblicare chi ha il permesso **Esportazioni → Crea**.
 
+## Collegare Twitch (DSP Live TV)
+
+1. Su https://dev.twitch.tv/console → **Registra la tua applicazione**: nome a piacere, URL di reindirizzamento `http://localhost`, categoria "Application Integration", tipo client **Riservato**. Copiare **ID client** e generare un **Segreto client**.
+2. Su Supabase → **Edge Functions → Secrets**: aggiungere `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` (mai nell'app, mai su GitHub, mai in chat).
+3. Nell'app (da amministratore) → **Twitch**: scrivere il canale e salvare. Per il titolo automatico: **Collega account Twitch** con l'account del canale.
+4. Per l'avviso di diretta: in **Esportazioni → Canali Discord** spuntare "Dirette Twitch" sul canale scelto.
+
 ## Sicurezza
 
 - Nell'app c'è solo la chiave **pubblica** di Supabase. La chiave segreta (service_role) non va mai nell'app né su GitHub.
 - Ogni tabella è protetta da RLS: un collaboratore vede e modifica solo i moduli per cui ha il permesso, anche con chiamate dirette al database.
 - I file esportati si salvano solo dove l'utente sceglie con "Salva con nome".
+- Le chiavi di Twitch stanno solo nei secrets di Supabase; l'autorizzazione dell'account Twitch è salvata in una tabella che l'app non può leggere.
 - Gli indirizzi dei canali Discord li vedono solo gli amministratori, non finiscono nel registro operazioni e l'invio passa dal server. I messaggi non possono menzionare @everyone, @here o ruoli.
 - Il riconoscimento del testo dei PNG gira sul computer: nessuna immagine viene inviata fuori.
 
 ---
 
 ## Versioni
+
+### 0.8.0 – 15/11/2026
+- **Twitch – DSP Live TV**: nuova pagina Twitch e riquadro in Dashboard con lo stato della diretta (titolo, spettatori, da quanto è in onda).
+- Avviso automatico su Discord quando parte la diretta (canali con "Dirette Twitch"), una sola volta per diretta.
+- Calendario: pulsanti "● Diretta" e "▶ Video"; il video registrato si collega da solo alla gara a fine diretta (si può sempre correggere a mano).
+- Titolo della diretta impostato da solo prima della gara, con modello modificabile; pulsante "Imposta il titolo adesso".
+- I link si aprono nel browser del computer.
+- Database: migrazione 0013. Funzione server `twitch`.
 
 ### 0.7.1 – 15/11/2026
 - PDF sempre **a colori** nello stile DSP scuro (prima era pensato per la stampa su carta).
@@ -133,7 +152,6 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## In programma
-- Twitch (DSP Live TV)
 - Google Calendar
 - Lingua inglese
 - Le Mans Ultimate: calendario special events, presenze, equipaggi

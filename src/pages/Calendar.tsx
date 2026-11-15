@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import CrudPage from "../components/CrudPage";
 import { useGame } from "../lib/game";
 import { itDate, labelOf, nameOf, useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
+import { supabase } from "../lib/supabase";
+import { openLink } from "../lib/twitch";
 
 const KINDS = [
   { value: "race", label: "Gara" },
@@ -26,6 +28,8 @@ export default function Calendar() {
   const champId = s.season?.championship_id as string | undefined;
   const cats = useRows("categories", "sort_order", (q) => q.eq("championship_id", champId), champId, !!champId);
   const circuits = useRows("circuits", "name", undefined, tick);
+  const [twitchLogin, setTwitchLogin] = useState("");
+  useEffect(() => { supabase.from("twitch_settings").select("channel_login").eq("id", 1).maybeSingle().then(({ data }) => setTwitchLogin((data?.channel_login as string) ?? "")); }, []);
   const cat = cats.rows.some((c) => c.id === categoryId) ? categoryId : "";
 
   return (
@@ -61,6 +65,8 @@ export default function Calendar() {
           { key: "ends_on", label: "Fine (solo se dura più giorni)", type: "date" },
           { key: "start_time", label: "Orario (ora italiana)", type: "time" },
           { key: "status", label: "Stato", type: "select", options: EVENT_STATUS, required: true },
+          { key: "stream_url", label: "Link diretta (vuoto = canale DSP Live TV)", help: "Inizia con https://" },
+          { key: "vod_url", label: "Link video registrato", help: "Si compila da solo a fine diretta; si può correggere" },
           { key: "notes", label: "Note", type: "textarea" },
         ]}
         columns={[
@@ -72,6 +78,11 @@ export default function Calendar() {
           { key: "kind", label: "Tipo", render: (r) => labelOf(KINDS, r.kind) },
           { key: "category_id", label: "Categoria", render: (r) => (r.category_id ? <span className="badge on">{nameOf(cats.rows, r.category_id, "code")}</span> : <span className="muted">Tutte</span>) },
           { key: "status", label: "Stato", render: (r) => labelOf(EVENT_STATUS, r.status) },
+          { key: "vod_url", label: "Twitch", render: (r) => (
+            r.vod_url ? <button className="btn small" onClick={() => void openLink(r.vod_url)}>▶ Video</button>
+            : r.kind === "race" && r.status === "scheduled" && (r.stream_url || twitchLogin)
+              ? <button className="btn small" onClick={() => void openLink(r.stream_url || `https://www.twitch.tv/${twitchLogin}`)}>● Diretta</button>
+              : "—") },
         ]}
       />
       <CrudPage

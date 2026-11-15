@@ -1,0 +1,156 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Row } from "../components/CrudPage";
+import TwitchStatus from "../components/TwitchStatus";
+import { useAuth } from "../lib/auth";
+import { itDate } from "../lib/options";
+import { supabase } from "../lib/supabase";
+import { fillTitle, openLink, twitch, type RaceInfo } from "../lib/twitch";
+
+const PLACEHOLDERS = "{campionato} {categoria} {nome_categoria} {round} {gp} {circuito} {data}";
+
+export default function Twitch() {
+  const { profile, can } = useAuth();
+  const isAdmin = profile?.role === "admin";
+  const [s, setS] = useState<Row | null>(null);
+  const [f, setF] = useState<Row | null>(null);
+  const [next, setNext] = useState<(RaceInfo & Row) | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [device, setDevice] = useState<{ user_code: string; verification_uri: string } | null>(null);
+  const poll = useRef<number | null>(null);
+
+  const load = useCallback(async () => {
+    const [{ data: se }, { data: nr }] = await Promise.all([
+      supabase.from("twitch_settings").select("*").eq("id", 1).maybeSingle(),
+      supabase.rpc("twitch_next_race"),
+    ]);
+    setS(se as Row | null); setF(se as Row | null);
+    setNext(((nr ?? []) as Row[])[0] ?? null);
+  }, []);
+  useEffect(() => { void load(); return () => { if (poll.current) window.clearInterval(poll.current); }; }, [load]);
+
+  async function save() {
+    if (!f) return;
+    const login = String(f.channel_login ?? "").trim().replace(/^https?:\/\/(www\.)?twitch\.tv\//i, "").replace(/\/.*$/, "");
+    if (login && !/^[a-zA-Z0-9_]{3,25}$/.test(login)) return setMsg({ ok: false, text: "Nome del canale non valido: scrivi solo il nome (es. dsplivetv) o il link twitch.tv/…" });
+    const minutes = Number(f.title_minutes_before);
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 600) return setMsg({ ok: false, text: "Minuti prima della gara: da 0 a 600." });
+    setBusy(true);
+    const { error } = await supabase.from("twitch_settings").update({
+      channel_login: login || null, auto_live: !!f.auto_live, auto_vod: !!f.auto_vod, auto_title: !!f.auto_title,
+      live_message: f.live_message, title_template: f.title_template, title_minutes_before: minutes,
+    }).eq("id", 1);
+    setBusy(false);
+    if (error) return setMsg({ ok: false, text: error.message });
+    setMsg({ ok: true, text: "Impostazioni salvate." }); void load();
+  }
+
+  async function connect() {
+    setMsg(null); setBusy(true);
+    try {
+      const d = await twitch<{ user_code: string; verification_uri: string; interval: number; expires_in: number }>("device_start");
+      setDevice(d);
+      await openLink(d.verification_uri);
+      if (poll.current) window.clearInterval(poll.current);
+      const stopAt = Date.now() + d.expires_in * 1000;
+      poll.current = window.setInterval(async () => {
+        if (Date.now() > stopAt) { window.clearInterval(poll.current!); setDevice(null); setMsg({ ok: false, text: "Codice scaduto: riprova." }); return; }
+        try {
+          const r = await twitch<{ status: string; login?: string; error?: string }>("device_poll");
+          if (r.status === "pending") return;
+          window.clearInterval(poll.current!); setDevice(null);
+          if (r.status === "ok") { setMsg({ ok: true, text: `Account Twitch collegato: ${r.login}.` }); void load(); }
+          else setMsg({ ok: false, text: r.status === "expired" ? "Codice scaduto: riprova." : r.error ?? "Collegamento non riuscito." });
+        } catch (e) { window.clearInterval(poll.current!); setDevice(null); setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+      }, Math.max(5, d.interval) * 1000);
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+    setBusy(false);
+  }
+  async function disconnect() {
+    if (!window.confirm("Scollegare l'account Twitch? Il titolo automatico si ferma.")) return;
+    try { await twitch("disconnect"); setMsg({ ok: true, text: "Account scollegato." }); void load(); }
+    catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+  }
+  async function titleNow() {
+    if (!next || !s) return;
+    const title = fillTitle(s.title_template, next);
+    setBusy(true);
+    try { await twitch("set_title", { title, event_id: next.event_id }); setMsg({ ok: true, text: `Titolo della diretta impostato: ${title}` }); void load(); }
+    catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+    setBusy(false);
+  }
+
+  const preview = next && (f ?? s) ? fillTitle(String((f ?? s)!.title_template ?? ""), next) : "";
+
+  return (
+    <>
+      <h2>Twitch – DSP Live TV</h2>
+      {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
+      <div className="grid twitch-grid">
+        <TwitchStatus />
+        <div className="card">
+          <h3>Prossima gara</h3>
+          {next ? (
+            <>
+              <p><strong>{next.categoria} · R{next.round_number} {next.gp}</strong></p>
+              <p className="muted small">{itDate(next.starts_on)}{next.start_time ? ` · ${String(next.start_time).slice(0, 5)}` : ""}{next.circuito ? ` · ${next.circuito}` : ""}</p>
+              <p className="small-note">Titolo della diretta:</p>
+              <p className="twitch-title">{preview || "—"}</p>
+              <p className="small-note">
+                {next.title_set_at ? `Titolo già impostato il ${new Date(next.title_set_at).toLocaleString("it-IT")}.`
+                  : s?.auto_title && s?.connected_login ? `Verrà impostato da solo ${s.title_minutes_before} minuti prima della partenza.`
+                  : "Titolo automatico non attivo."}
+              </p>
+              {can("calendar", "update") && s?.connected_login && (
+                <button className="btn small" disabled={busy || !preview} onClick={() => void titleNow()}>Imposta il titolo adesso</button>
+              )}
+            </>
+          ) : <p className="muted">Nessuna gara in programma.</p>}
+        </div>
+      </div>
+
+      {isAdmin && f && (
+        <section className="crud">
+          <h3>Impostazioni (solo amministratori)</h3>
+          <div className="form-grid card">
+            <label>Canale Twitch<input value={f.channel_login ?? ""} placeholder="es. dsplivetv oppure https://www.twitch.tv/…" onChange={(e) => setF({ ...f, channel_login: e.target.value })} /></label>
+            <label>Minuti prima della gara per il titolo<input type="number" min={0} max={600} value={f.title_minutes_before} onChange={(e) => setF({ ...f, title_minutes_before: e.target.value })} /></label>
+            <fieldset className="topics">
+              <legend>In automatico</legend>
+              <label className="check"><input type="checkbox" checked={!!f.auto_live} onChange={(e) => setF({ ...f, auto_live: e.target.checked })} /> Avviso su Discord quando parte la diretta</label>
+              <label className="check"><input type="checkbox" checked={!!f.auto_vod} onChange={(e) => setF({ ...f, auto_vod: e.target.checked })} /> Video registrato nel calendario a fine diretta</label>
+              <label className="check"><input type="checkbox" checked={!!f.auto_title} onChange={(e) => setF({ ...f, auto_title: e.target.checked })} /> Titolo della diretta prima della gara</label>
+            </fieldset>
+            <label className="wide">Messaggio su Discord ({"{titolo} {gioco} {link}"})<textarea rows={3} value={f.live_message ?? ""} onChange={(e) => setF({ ...f, live_message: e.target.value })} /></label>
+            <label className="wide">Modello del titolo ({PLACEHOLDERS})<input value={f.title_template ?? ""} maxLength={200} onChange={(e) => setF({ ...f, title_template: e.target.value })} /></label>
+            {preview && <p className="small-note wide">Esempio con la prossima gara: <strong>{preview}</strong></p>}
+            <div className="row"><button className="btn primary" disabled={busy} onClick={() => void save()}>Salva impostazioni</button></div>
+          </div>
+          <p className="small-note">L'avviso va nei canali Discord con la spunta "Dirette Twitch" (Esportazioni → Canali Discord).</p>
+
+          <h3>Account Twitch per il titolo</h3>
+          <div className="card">
+            {s?.connected_login ? (
+              <div className="row" style={{ flexWrap: "wrap", alignItems: "center" }}>
+                <span className="badge on">Collegato: {s.connected_login}</span>
+                <span className="muted small">dal {new Date(s.connected_at).toLocaleString("it-IT")}</span>
+                <button className="btn small" onClick={() => void disconnect()}>Scollega</button>
+              </div>
+            ) : device ? (
+              <>
+                <p>Si è aperta la pagina di Twitch. Accedi con l'<strong>account del canale</strong> e, se te lo chiede, inserisci questo codice:</p>
+                <p className="device-code">{device.user_code}</p>
+                <p className="small-note">In attesa dell'autorizzazione… <button className="btn small" onClick={() => void openLink(device.verification_uri)}>Riapri la pagina</button></p>
+              </>
+            ) : (
+              <>
+                <p className="muted">Per cambiare il titolo serve l'autorizzazione dell'account proprietario del canale (Twitch non lo permette ad altri account). Per avviso e video non serve.</p>
+                <button className="btn primary" disabled={busy} onClick={() => void connect()}>Collega account Twitch</button>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
