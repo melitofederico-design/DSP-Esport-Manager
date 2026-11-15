@@ -46,7 +46,7 @@ export default function AbsencesPanel({ seasonId, categoryId, events, drivers }:
     if (error) setMsg({ ok: false, text: error.message }); else setTick((t) => t + 1);
   }
   async function decide(p: Row, confirm: boolean) {
-    const row = confirm
+    const row: Row = confirm
       ? { season_id: seasonId, category_id: categoryId, event_id: p.event_id, driver_id: p.driver_id, outcome: p.kind === "staff_review" ? "no_action" : "sanction",
           licence_points: p.licence_points, back_of_grid_next: !!p.back_of_grid_next, standings_points: p.standings_points,
           reason: p.description, source_key: p.source_key }
