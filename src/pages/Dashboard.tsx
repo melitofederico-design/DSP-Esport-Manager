@@ -7,7 +7,7 @@ export default function Dashboard() {
       <h2>Ciao{profile?.display_name ? `, ${profile.display_name}` : ""}</h2>
       <div className="grid">
         <div className="card stat"><span className="muted">Ruolo</span><strong>{profile?.role === "admin" ? "Amministratore" : "Collaboratore"}</strong></div>
-        <div className="card stat"><span className="muted">Versione</span><strong>Fase 3 – Risultati e classifiche</strong></div>
+        <div className="card stat"><span className="muted">Versione</span><strong>Fase 4 – Race Control</strong></div>
       </div>
       <div className="card">
         <h3>Stato del gestionale</h3>

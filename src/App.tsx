@@ -16,12 +16,15 @@ import Results from "./pages/Results";
 import Standings from "./pages/Standings";
 import HallOfFame from "./pages/HallOfFame";
 import Statistics from "./pages/Statistics";
+import RaceControl from "./pages/RaceControl";
+import Penalties from "./pages/Penalties";
+import Licenses from "./pages/Licenses";
 import { useGame } from "./lib/game";
 import { useTheme } from "./lib/theme";
 import wordmark from "./assets/dsp-logo-testo.jpg";
 
 // Pagine già sviluppate; le altre mostrano "modulo non ancora sviluppato"
-const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame"];
+const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "licenses"];
 
 export default function App() {
   const { session, profile, loading, error, can, signOut, reload } = useAuth();
@@ -103,6 +106,9 @@ export default function App() {
         {page === "results" && can("results", "view") && <Results />}
         {page === "standings" && can("standings", "view") && <Standings />}
         {page === "statistics" && can("standings", "view") && <Statistics />}
+        {page === "race_control" && can("race_control", "view") && <RaceControl />}
+        {page === "penalties" && can("penalties", "view") && <Penalties />}
+        {page === "licenses" && can("licenses", "view") && <Licenses />}
         {page === "hall_of_fame" && can("standings", "view") && <HallOfFame />}
         {!READY.includes(page) && <Placeholder title={title} />}
       </main>

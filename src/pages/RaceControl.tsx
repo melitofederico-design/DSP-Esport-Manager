@@ -1,0 +1,429 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Row } from "../components/CrudPage";
+import DecisionForm, { describeDecision } from "../components/DecisionForm";
+import { useAuth } from "../lib/auth";
+import { parseCsv, rowKey } from "../lib/csv";
+import { useGame } from "../lib/game";
+import { bestMatch, type Candidate } from "../lib/match";
+import { itDate, useRows } from "../lib/options";
+import { useSeasons } from "../lib/seasons";
+import { supabase } from "../lib/supabase";
+
+const KIND = [
+  { value: "race", label: "Gara" }, { value: "sprint", label: "Sprint" },
+  { value: "qualifying", label: "Qualifica" }, { value: "other", label: "Altro" },
+];
+const STATUS: Record<string, string> = { open: "Da decidere", decided: "Decisa", dismissed: "Archiviata" };
+
+// Scadenze del regolamento 7.3: giorno della gara + N giorni, alle 23:59
+function deadline(raceDate: string, days: number): Date {
+  const d = new Date(`${raceDate}T23:59:59`);
+  d.setDate(d.getDate() + days);
+  return d;
+}
+const fmt = (d: Date) => d.toLocaleString("it-IT", { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+export default function RaceControl() {
+  const { can } = useAuth();
+  const { game } = useGame();
+  const s = useSeasons();
+  const champId = s.season?.championship_id as string | undefined;
+  const cats = useRows("categories", "sort_order", (q) => q.eq("championship_id", champId), champId, !!champId);
+  const [categoryId, setCategoryId] = useState("");
+  const catRow = cats.rows.find((c) => c.id === categoryId) ?? cats.rows[0];
+  const cat = (catRow?.id as string) ?? "";
+  const events = useRows("events", "starts_on", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat).eq("kind", "race"), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
+  const drivers = useRows("drivers", "nickname");
+  const aliases = useRows("driver_aliases", "alias");
+  const eventIds = events.rows.map((e) => e.id as string);
+  const sessions = useRows("sessions", "created_at", (q) => q.in("event_id", eventIds), eventIds.join(","), eventIds.length > 0);
+
+  const [eventId, setEventId] = useState("");
+  const event = events.rows.find((e) => e.id === eventId) ?? null;
+  const [reports, setReports] = useState<Row[]>([]);
+  const [defenses, setDefenses] = useState<Row[]>([]);
+  const [decisions, setDecisions] = useState<Row[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [mode, setMode] = useState<"" | "new" | "import">("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (eventId && !events.rows.some((e) => e.id === eventId)) setEventId("");
+  }, [events.rows, eventId]);
+
+  const load = useCallback(async () => {
+    if (!eventIds.length) { setReports([]); setDefenses([]); setDecisions([]); return; }
+    let q = supabase.from("incident_reports").select("*").in("event_id", eventIds);
+    if (eventId) q = q.eq("event_id", eventId);
+    const { data: rs } = await q.order("submitted_at");
+    const list = (rs ?? []) as Row[];
+    setReports(list);
+    const ids = list.map((r) => r.id);
+    if (ids.length) {
+      const [{ data: df }, { data: dc }] = await Promise.all([
+        supabase.from("report_defenses").select("*").in("report_id", ids).order("submitted_at"),
+        supabase.from("decisions").select("*").in("report_id", ids).order("decided_at"),
+      ]);
+      setDefenses((df ?? []) as Row[]);
+      setDecisions((dc ?? []) as Row[]);
+    } else { setDefenses([]); setDecisions([]); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventIds.join(","), eventId, tick]);
+  useEffect(() => { void load(); }, [load]);
+
+  const nick = (id: unknown) => drivers.rows.find((d) => d.id === id)?.nickname as string | undefined;
+  const evOf = (id: unknown) => events.rows.find((e) => e.id === id);
+  const sessionOptions = useMemo(() => sessions.rows
+    .map((x) => ({ x, e: evOf(x.event_id) }))
+    .sort((a, b) => String(a.e?.starts_on).localeCompare(String(b.e?.starts_on)) || (a.x.kind === "sprint" ? -1 : 1))
+    .map(({ x, e }) => ({ id: x.id as string, label: `R${e?.round_number ?? "?"} · ${e?.title ?? ""} · ${x.kind === "sprint" ? "Sprint" : "Gara"}` })),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [sessions.rows, events.rows]);
+
+  const driverCands: Candidate<string>[] = useMemo(() => [
+    ...drivers.rows.map((d) => ({ text: d.nickname as string, value: d.id as string })),
+    ...aliases.rows.map((a) => ({ text: a.alias as string, value: a.driver_id as string })),
+  ], [drivers.rows, aliases.rows]);
+
+  async function setStatus(r: Row, status: string) {
+    const { error } = await supabase.from("incident_reports").update({ status }).eq("id", r.id);
+    if (error) setMsg({ ok: false, text: error.message }); else setTick((t) => t + 1);
+  }
+  async function toggleDecision(d: Row) {
+    const { error } = await supabase.from("decisions").update({ status: d.status === "active" ? "cancelled" : "active" }).eq("id", d.id);
+    if (error) setMsg({ ok: false, text: error.message }); else setTick((t) => t + 1);
+  }
+
+  const deadlines = event && catRow ? [
+    { label: "Segnalazioni", at: deadline(event.starts_on, catRow.report_deadline_days ?? 1) },
+    { label: "Difese", at: deadline(event.starts_on, catRow.defense_deadline_days ?? 2) },
+    { label: "Responso dei giudici", at: deadline(event.starts_on, catRow.verdict_deadline_days ?? 3) },
+  ] : [];
+  const now = new Date();
+  const openCount = reports.filter((r) => r.status === "open").length;
+
+  return (
+    <>
+      <h2>Race Control{game ? ` – ${game.name}` : ""}</h2>
+      <div className="filters">
+        <label>Stagione
+          <select value={s.seasonId} onChange={(e) => s.setSeasonId(e.target.value)}>
+            {s.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
+        <label>Gara
+          <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
+            <option value="">Tutte le gare</option>
+            {events.rows.map((e) => <option key={e.id} value={e.id}>R{e.round_number ?? "?"} · {e.title} · {itDate(e.starts_on)}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="pills" role="group" aria-label="Categoria">
+        {cats.rows.map((c) => <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => { setCategoryId(c.id); setEventId(""); }}>{c.code}</button>)}
+      </div>
+
+      {deadlines.length > 0 && (
+        <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+          {deadlines.map((d) => (
+            <div key={d.label} className="card stat">
+              <span className="muted">{d.label} entro</span>
+              <strong>{fmt(d.at)}</strong>
+              <span className={`badge${now > d.at ? "" : " on"}`}>{now > d.at ? "Chiuso" : "Aperto"}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
+
+      <div className="row between" style={{ flexWrap: "wrap", marginBottom: 12 }}>
+        <h3 style={{ margin: 0 }}>Segnalazioni <span className="muted count">{reports.length}{openCount ? ` · ${openCount} da decidere` : ""}</span></h3>
+        {can("race_control", "create") && (
+          <div className="row">
+            <button className="btn" onClick={() => setMode(mode === "import" ? "" : "import")}>Importa dal modulo (CSV)</button>
+            <button className="btn primary" disabled={!events.rows.length} onClick={() => setMode(mode === "new" ? "" : "new")}>+ Nuova segnalazione</button>
+          </div>
+        )}
+      </div>
+
+      {mode === "new" && (
+        <ReportForm events={events.rows} drivers={drivers.rows} defaultEvent={eventId}
+          onCancel={() => setMode("")} onSaved={() => { setMode(""); setTick((t) => t + 1); }} />
+      )}
+      {mode === "import" && (
+        <ImportPanel events={events.rows} driverCands={driverCands} reports={reports}
+          onDone={(text) => { setMode(""); setMsg({ ok: true, text }); setTick((t) => t + 1); }} />
+      )}
+
+      {reports.map((r) => {
+        const ev = evOf(r.event_id);
+        const involved = [r.reporter_driver_id, ...(r.involved_driver_ids ?? [])].filter(Boolean).map((id: string) => drivers.rows.find((d) => d.id === id)).filter(Boolean) as Row[];
+        const defs = defenses.filter((d) => d.report_id === r.id);
+        const decs = decisions.filter((d) => d.report_id === r.id);
+        const isOpen = open === r.id;
+        return (
+          <div key={r.id} className="card">
+            <div className="row between" style={{ flexWrap: "wrap", cursor: "pointer" }} onClick={() => setOpen(isOpen ? null : r.id)}>
+              <div>
+                <strong>{r.code}</strong> <span className="muted">· R{ev?.round_number} {ev?.title} · {KIND.find((k) => k.value === r.session_kind)?.label} · giro {r.lap || "?"}, curva {r.corner || "?"}</span>
+                <div style={{ marginTop: 4 }}>
+                  {nick(r.reporter_driver_id) ?? r.reporter_name ?? "?"} segnala{" "}
+                  <strong>{(r.involved_driver_ids ?? []).map((id: string) => nick(id)).filter(Boolean).join(", ") || r.involved_names || "?"}</strong>
+                </div>
+              </div>
+              <span className={`badge${r.status === "open" ? " on" : ""}`}>{STATUS[r.status]}{decs.length ? ` · ${decs.length} decisioni` : ""}{defs.length ? ` · ${defs.length} difese` : ""}</span>
+            </div>
+            {isOpen && (
+              <div style={{ marginTop: 12 }}>
+                <p style={{ whiteSpace: "pre-wrap" }}>{r.description || <span className="muted">Nessuna descrizione.</span>}</p>
+                {(r.media_urls ?? []).length > 0 && <Media urls={r.media_urls} />}
+                {r.involved_names && (r.involved_driver_ids ?? []).length === 0 && <p className="warn">Piloti scritti nel modulo ma non riconosciuti: "{r.involved_names}". Modifica la segnalazione per sceglierli.</p>}
+
+                <h3>Difese</h3>
+                {defs.map((d) => (
+                  <div key={d.id} className="card" style={{ background: "var(--panel)" }}>
+                    <strong>{nick(d.driver_id) ?? d.author_name ?? "?"}</strong> <span className="muted">· {new Date(d.submitted_at).toLocaleString("it-IT")}</span>
+                    <p style={{ whiteSpace: "pre-wrap", margin: "6px 0 0" }}>{d.text}</p>
+                    {(d.media_urls ?? []).length > 0 && <Media urls={d.media_urls} />}
+                  </div>
+                ))}
+                {defs.length === 0 && <p className="muted">Nessuna difesa.</p>}
+                {can("race_control", "create") && <DefenseForm reportId={r.id} drivers={involved.length ? involved : drivers.rows} onSaved={() => setTick((t) => t + 1)} />}
+
+                <h3 style={{ marginTop: 16 }}>Decisioni</h3>
+                {decs.map((d) => (
+                  <div key={d.id} className="row between" style={{ padding: "8px 0", borderTop: "1px solid var(--line)", flexWrap: "wrap" }}>
+                    <div>
+                      <strong>{nick(d.driver_id)}</strong>: {describeDecision(d)}
+                      {d.reason && <div className="small-note" style={{ margin: 0 }}>{d.reason}</div>}
+                    </div>
+                    <div className="row">
+                      <span className={`badge${d.status === "active" ? " on" : ""}`}>{d.status === "active" ? "Attiva" : "Annullata"}</span>
+                      {can("penalties", "update") && <button className="btn small" onClick={() => void toggleDecision(d)}>{d.status === "active" ? "Annulla" : "Riattiva"}</button>}
+                    </div>
+                  </div>
+                ))}
+                {can("penalties", "create") && s.seasonId && (
+                  <DecisionForm seasonId={s.seasonId} categoryId={cat} eventId={r.event_id} reportId={r.id}
+                    drivers={involved} allDrivers={drivers.rows} sessions={sessionOptions}
+                    defaultSessionId={sessions.rows.find((x) => x.event_id === r.event_id && x.kind === (r.session_kind === "sprint" ? "sprint" : "race"))?.id}
+                    onSaved={() => setTick((t) => t + 1)} />
+                )}
+                {can("race_control", "update") && (
+                  <div className="row end">
+                    {r.status !== "dismissed" && <button className="btn" onClick={() => void setStatus(r, "dismissed")}>Archivia senza decisione</button>}
+                    {r.status !== "open" && <button className="btn" onClick={() => void setStatus(r, "open")}>Riapri</button>}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {reports.length === 0 && <p className="muted">Nessuna segnalazione {eventId ? "per questa gara" : "in questa categoria"}.</p>}
+    </>
+  );
+}
+
+// Link a clip e immagini: mostrati come testo copiabile (si aprono nel browser)
+function Media({ urls }: { urls: string[] }) {
+  const [copied, setCopied] = useState("");
+  return (
+    <div style={{ margin: "6px 0" }}>
+      {urls.map((u) => (
+        <div key={u} className="row" style={{ gap: 6 }}>
+          <code className="clip" style={{ maxWidth: 520 }}>{u}</code>
+          <button className="btn small" onClick={() => { void navigator.clipboard?.writeText(u); setCopied(u); }}>{copied === u ? "Copiato" : "Copia link"}</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DefenseForm({ reportId, drivers, onSaved }: { reportId: string; drivers: Row[]; onSaved: () => void }) {
+  const [f, setF] = useState<Row>({ driver_id: "", text: "", media: "" });
+  const [show, setShow] = useState(false);
+  const [err, setErr] = useState("");
+  if (!show) return <button className="btn small" onClick={() => setShow(true)}>+ Aggiungi difesa</button>;
+  async function save() {
+    if (!f.text.trim()) return setErr("Scrivi la versione del pilota.");
+    const { error } = await supabase.from("report_defenses").insert({
+      report_id: reportId, driver_id: f.driver_id || null, text: f.text,
+      media_urls: String(f.media).split(/\s+/).filter((x) => x.startsWith("http")),
+    });
+    if (error) return setErr(error.message);
+    setShow(false); setF({ driver_id: "", text: "", media: "" }); onSaved();
+  }
+  return (
+    <div className="form-grid card" style={{ background: "var(--panel)" }}>
+      <label>Pilota<select value={f.driver_id} onChange={(e) => setF({ ...f, driver_id: e.target.value })}><option value="">—</option>{drivers.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}</select></label>
+      <label>Link clip/immagini (uno per riga)<textarea rows={2} value={f.media} onChange={(e) => setF({ ...f, media: e.target.value })} /></label>
+      <label className="wide">Versione dei fatti<textarea rows={3} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} /></label>
+      {err && <p className="alert wide">{err}</p>}
+      <div className="row end wide"><button className="btn" onClick={() => setShow(false)}>Annulla</button><button className="btn primary" onClick={() => void save()}>Salva difesa</button></div>
+    </div>
+  );
+}
+
+function ReportForm({ events, drivers, defaultEvent, onCancel, onSaved }: { events: Row[]; drivers: Row[]; defaultEvent: string; onCancel: () => void; onSaved: () => void }) {
+  const [f, setF] = useState<Row>({ event_id: defaultEvent || (events[events.length - 1]?.id ?? ""), session_kind: "race", reporter_driver_id: "", involved: [] as string[], lap: "", corner: "", description: "", media: "" });
+  const [err, setErr] = useState("");
+  const toggle = (id: string) => setF({ ...f, involved: f.involved.includes(id) ? f.involved.filter((x: string) => x !== id) : [...f.involved, id] });
+  async function save() {
+    if (!f.event_id) return setErr("Scegli la gara.");
+    if (!f.involved.length) return setErr("Scegli almeno un pilota segnalato.");
+    const { error } = await supabase.from("incident_reports").insert({
+      event_id: f.event_id, session_kind: f.session_kind, reporter_driver_id: f.reporter_driver_id || null,
+      involved_driver_ids: f.involved, lap: f.lap || null, corner: f.corner || null, description: f.description || null,
+      media_urls: String(f.media).split(/\s+/).filter((x) => x.startsWith("http")),
+    });
+    if (error) return setErr(error.message);
+    onSaved();
+  }
+  return (
+    <div className="card">
+      <h3>Nuova segnalazione</h3>
+      <div className="form-grid">
+        <label>Gara *<select value={f.event_id} onChange={(e) => setF({ ...f, event_id: e.target.value })}>{events.map((e) => <option key={e.id} value={e.id}>R{e.round_number} · {e.title}</option>)}</select></label>
+        <label>Sessione<select value={f.session_kind} onChange={(e) => setF({ ...f, session_kind: e.target.value })}>{KIND.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}</select></label>
+        <label>Segnalato da<select value={f.reporter_driver_id} onChange={(e) => setF({ ...f, reporter_driver_id: e.target.value })}><option value="">—</option>{drivers.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}</select></label>
+        <div className="row"><label style={{ flex: 1 }}>Giro<input value={f.lap} onChange={(e) => setF({ ...f, lap: e.target.value })} /></label><label style={{ flex: 1 }}>Curva<input value={f.corner} onChange={(e) => setF({ ...f, corner: e.target.value })} /></label></div>
+        <div className="wide">
+          <span className="muted" style={{ fontSize: 13 }}>Piloti segnalati *</span>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", maxHeight: 160, overflowY: "auto", marginTop: 6 }}>
+            {drivers.map((d) => <label key={d.id} className="check" style={{ margin: 0 }}><input type="checkbox" checked={f.involved.includes(d.id)} onChange={() => toggle(d.id)} />{d.nickname}</label>)}
+          </div>
+        </div>
+        <label className="wide">Descrizione<textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
+        <label className="wide">Link clip/immagini (uno per riga)<textarea rows={2} value={f.media} onChange={(e) => setF({ ...f, media: e.target.value })} /></label>
+      </div>
+      {err && <p className="alert">{err}</p>}
+      <div className="row end"><button className="btn" onClick={onCancel}>Annulla</button><button className="btn primary" onClick={() => void save()}>Salva segnalazione</button></div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Importazione delle risposte del modulo (file CSV esportato)
+// ---------------------------------------------------------------------------
+type Field = "type" | "id" | "round" | "reporter" | "involved" | "lap" | "corner" | "description" | "media" | "date";
+const FIELDS: { key: Field; label: string; guess: RegExp }[] = [
+  { key: "type", label: "Tipo (segnalazione o risposta)", guess: /tipo|risposta|type/i },
+  { key: "id", label: "Codice ID segnalazione", guess: /\bid\b|codice/i },
+  { key: "round", label: "Round", guess: /round|gara|gp/i },
+  { key: "reporter", label: "Chi segnala", guess: /nome|nickname|segnalat[oa] da|pilota che|tuo/i },
+  { key: "involved", label: "Piloti coinvolti", guess: /coinvolt|piloti|segnalat[oi]\b/i },
+  { key: "lap", label: "Giro", guess: /giro|lap/i },
+  { key: "corner", label: "Curva", guess: /curva|corner|turn/i },
+  { key: "description", label: "Descrizione / versione dei fatti", guess: /descri|versione|fatti|accaduto/i },
+  { key: "media", label: "Clip / immagini", guess: /clip|video|link|immagin|file|media/i },
+  { key: "date", label: "Data e ora invio", guess: /informazioni cronologiche|timestamp|data|ora/i },
+];
+
+function ImportPanel({ events, driverCands, reports, onDone }: { events: Row[]; driverCands: Candidate<string>[]; reports: Row[]; onDone: (text: string) => void }) {
+  const [rows, setRows] = useState<string[][]>([]);
+  const [map, setMap] = useState<Partial<Record<Field, number>>>({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const header = rows[0] ?? [];
+
+  async function onFile(file: File) {
+    setErr("");
+    const r = parseCsv(await file.text());
+    if (r.length < 2) return setErr("Il file non contiene risposte.");
+    setRows(r);
+    const m: Partial<Record<Field, number>> = {};
+    const used = new Set<number>();
+    for (const f of FIELDS) {
+      const i = r[0].findIndex((h, k) => !used.has(k) && f.guess.test(h));
+      if (i >= 0) { m[f.key] = i; used.add(i); }
+    }
+    setMap(m);
+  }
+
+  const get = (row: string[], f: Field) => (map[f] === undefined ? "" : (row[map[f]!] ?? "").trim());
+  const findDriver = (name: string) => {
+    if (!name) return null;
+    const m = bestMatch(name, driverCands);
+    return m.score >= 0.75 && m.score - m.second >= 0.08 ? m.value : null;
+  };
+  const parseDate = (t: string) => {
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[ ,T]*(\d{1,2})?:?(\d{2})?:?(\d{2})?/.exec(t);
+    if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)).toISOString();
+    const d = new Date(t);
+    return isNaN(d.getTime()) ? null : d.toISOString();
+  };
+
+  async function run() {
+    setBusy(true); setErr("");
+    const data = rows.slice(1);
+    const newReports: Row[] = [], newDefenses: Row[] = [], skipped: string[] = [];
+    const codes = new Map(reports.map((r) => [String(r.code).toLowerCase(), r.id]));
+    data.forEach((row, i) => {
+      const type = get(row, "type").toLowerCase();
+      const id = get(row, "id");
+      const media = get(row, "media").split(/[\s,;]+/).filter((x) => x.startsWith("http"));
+      const date = parseDate(get(row, "date"));
+      const isDefense = /rispost|difes/.test(type) || (!!id && codes.has(id.toLowerCase()) && !get(row, "round"));
+      if (isDefense) {
+        const rep = codes.get(id.toLowerCase());
+        if (!rep) { skipped.push(`riga ${i + 2}: risposta con codice "${id}" non trovato`); return; }
+        newDefenses.push({ report_id: rep, driver_id: findDriver(get(row, "reporter")), author_name: get(row, "reporter") || null,
+          text: get(row, "description") || null, media_urls: media, source: "import", import_key: rowKey(row),
+          ...(date ? { submitted_at: date } : {}) });
+        return;
+      }
+      const rnd = parseInt(get(row, "round").replace(/\D/g, ""), 10);
+      const ev = events.find((e) => e.round_number === rnd);
+      if (!ev) { skipped.push(`riga ${i + 2}: round "${get(row, "round")}" non trovato in questa categoria`); return; }
+      const names = get(row, "involved");
+      const involved = names.split(/[,;/\n]+| e /).map((x) => findDriver(x.trim())).filter(Boolean) as string[];
+      newReports.push({ event_id: ev.id, code: id || null, reporter_name: get(row, "reporter") || null,
+        reporter_driver_id: findDriver(get(row, "reporter")), involved_names: names || null, involved_driver_ids: [...new Set(involved)],
+        lap: get(row, "lap") || null, corner: get(row, "corner") || null, description: get(row, "description") || null,
+        media_urls: media, source: "import", import_key: rowKey(row), ...(date ? { submitted_at: date } : {}) });
+    });
+    let addedR = 0, addedD = 0;
+    if (newReports.length) {
+      const { data: ins, error } = await supabase.from("incident_reports").upsert(newReports, { onConflict: "import_key", ignoreDuplicates: true }).select("id");
+      if (error) { setBusy(false); return setErr(error.message); }
+      addedR = ins?.length ?? 0;
+    }
+    if (newDefenses.length) {
+      const { data: ins, error } = await supabase.from("report_defenses").upsert(newDefenses, { onConflict: "import_key", ignoreDuplicates: true }).select("id");
+      if (error) { setBusy(false); return setErr(error.message); }
+      addedD = ins?.length ?? 0;
+    }
+    setBusy(false);
+    onDone(`Importate ${addedR} segnalazioni e ${addedD} difese (le righe già importate vengono saltate).${skipped.length ? " Saltate: " + skipped.join("; ") + "." : ""}`);
+  }
+
+  return (
+    <div className="card">
+      <h3>Importa dal modulo di segnalazione</h3>
+      <p className="small-note">Esporta le risposte del modulo in formato CSV (in Google Moduli: Risposte → foglio collegato → File → Scarica → CSV) e caricalo qui.
+        Puoi reimportare lo stesso file più volte: le risposte già presenti vengono saltate.</p>
+      <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void onFile(f); }} />
+      {rows.length > 1 && (
+        <>
+          <p className="small-note">{rows.length - 1} risposte trovate. Controlla a quale colonna corrisponde ogni dato:</p>
+          <div className="form-grid">
+            {FIELDS.map((f) => (
+              <label key={f.key}>{f.label}
+                <select value={map[f.key] ?? ""} onChange={(e) => setMap({ ...map, [f.key]: e.target.value === "" ? undefined : Number(e.target.value) })}>
+                  <option value="">— non presente —</option>
+                  {header.map((h, i) => <option key={i} value={i}>{h || `Colonna ${i + 1}`}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+          <p className="small-note">Le risposte senza round ma con un codice ID già presente vengono importate come difese.</p>
+          {err && <p className="alert">{err}</p>}
+          <div className="row end"><button className="btn primary" disabled={busy || map.round === undefined} onClick={() => void run()}>{busy ? "Importazione…" : "Importa"}</button></div>
+        </>
+      )}
+      {err && rows.length <= 1 && <p className="alert">{err}</p>}
+    </div>
+  );
+}

@@ -1,0 +1,112 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Row } from "../components/CrudPage";
+import DecisionForm, { describeDecision } from "../components/DecisionForm";
+import { useAuth } from "../lib/auth";
+import { useGame } from "../lib/game";
+import { useRows } from "../lib/options";
+import { useSeasons } from "../lib/seasons";
+import { supabase } from "../lib/supabase";
+
+// Tutte le decisioni dei giudici della stagione, anche quelle senza segnalazione (es. assenze)
+export default function Penalties() {
+  const { can } = useAuth();
+  const { game } = useGame();
+  const s = useSeasons();
+  const champId = s.season?.championship_id as string | undefined;
+  const cats = useRows("categories", "sort_order", (q) => q.eq("championship_id", champId), champId, !!champId);
+  const [categoryId, setCategoryId] = useState("");
+  const cat = cats.rows.some((c) => c.id === categoryId) ? categoryId : (cats.rows[0]?.id as string | undefined) ?? "";
+  const events = useRows("events", "starts_on", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat).eq("kind", "race"), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
+  const eventIds = events.rows.map((e) => e.id as string);
+  const sessions = useRows("sessions", "created_at", (q) => q.in("event_id", eventIds), eventIds.join(","), eventIds.length > 0);
+  const drivers = useRows("drivers", "nickname");
+  const reports = useRows("incident_reports", "code", (q) => q.in("event_id", eventIds), eventIds.join(","), eventIds.length > 0);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [showAll, setShowAll] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [eventId, setEventId] = useState("");
+  const [msg, setMsg] = useState("");
+  const [tick, setTick] = useState(0);
+
+  const load = useCallback(async () => {
+    if (!s.seasonId || !cat) { setRows([]); return; }
+    const { data, error } = await supabase.from("decisions").select("*").eq("season_id", s.seasonId).eq("category_id", cat).order("decided_at", { ascending: false });
+    if (error) setMsg(error.message);
+    setRows((data ?? []) as Row[]);
+  }, [s.seasonId, cat, tick]);
+  useEffect(() => { void load(); }, [load]);
+
+  const nick = (id: unknown) => drivers.rows.find((d) => d.id === id)?.nickname ?? "?";
+  const ev = (id: unknown) => events.rows.find((e) => e.id === id);
+  const sessionOptions = useMemo(() => sessions.rows.map((x) => {
+    const e = ev(x.event_id);
+    return { id: x.id as string, label: `R${e?.round_number ?? "?"} · ${e?.title ?? ""} · ${x.kind === "sprint" ? "Sprint" : "Gara"}`, sort: `${e?.starts_on}${x.kind === "sprint" ? "0" : "1"}` };
+  }).sort((a, b) => a.sort.localeCompare(b.sort)),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [sessions.rows, events.rows]);
+  const shown = showAll ? rows : rows.filter((r) => r.status === "active");
+
+  async function toggle(d: Row) {
+    const { error } = await supabase.from("decisions").update({ status: d.status === "active" ? "cancelled" : "active" }).eq("id", d.id);
+    if (error) setMsg(error.message); else setTick((t) => t + 1);
+  }
+
+  return (
+    <>
+      <h2>Penalità{game ? ` – ${game.name}` : ""}</h2>
+      <div className="filters">
+        <label>Stagione
+          <select value={s.seasonId} onChange={(e) => s.setSeasonId(e.target.value)}>
+            {s.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
+        <label className="check" style={{ alignSelf: "center" }}><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />Mostra anche le annullate</label>
+      </div>
+      <div className="pills" role="group" aria-label="Categoria">
+        {cats.rows.map((c) => <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => setCategoryId(c.id)}>{c.code}</button>)}
+      </div>
+      <p className="small-note">Ogni decisione aggiorna da sola risultato, classifica e patente. Annullarla le riporta com'erano; resta comunque nello storico.</p>
+      {msg && <p className="alert">{msg}</p>}
+
+      {can("penalties", "create") && (
+        <div style={{ marginBottom: 14 }}>
+          {!adding
+            ? <button className="btn primary" onClick={() => setAdding(true)}>+ Decisione senza segnalazione</button>
+            : (
+              <div className="card">
+                <label>Gara di riferimento (facoltativa)
+                  <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
+                    <option value="">— nessuna (es. punti tolti per assenze) —</option>
+                    {events.rows.map((e) => <option key={e.id} value={e.id}>R{e.round_number} · {e.title}</option>)}
+                  </select>
+                </label>
+                <DecisionForm seasonId={s.seasonId} categoryId={cat} eventId={eventId || undefined} drivers={[]} allDrivers={drivers.rows}
+                  sessions={sessionOptions} onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); setTick((t) => t + 1); }} />
+              </div>
+            )}
+        </div>
+      )}
+
+      <div className="card table-wrap">
+        <table>
+          <thead><tr><th>Data</th><th>Gara</th><th>Segnalazione</th><th>Pilota</th><th>Decisione</th><th>Motivo</th><th>Stato</th><th></th></tr></thead>
+          <tbody>
+            {shown.map((d) => (
+              <tr key={d.id} style={d.status === "cancelled" ? { opacity: 0.55 } : undefined}>
+                <td>{new Date(d.decided_at).toLocaleDateString("it-IT")}</td>
+                <td>{d.event_id ? `R${ev(d.event_id)?.round_number ?? "?"}` : "—"}</td>
+                <td>{reports.rows.find((r) => r.id === d.report_id)?.code ?? "—"}</td>
+                <td><strong>{nick(d.driver_id)}</strong></td>
+                <td>{describeDecision(d)}</td>
+                <td className="clip" title={d.reason ?? ""}>{d.reason ?? "—"}</td>
+                <td><span className={`badge${d.status === "active" ? " on" : ""}`}>{d.status === "active" ? "Attiva" : "Annullata"}</span></td>
+                <td className="actions">{can("penalties", "update") && <button className="btn small" onClick={() => void toggle(d)}>{d.status === "active" ? "Annulla" : "Riattiva"}</button>}</td>
+              </tr>
+            ))}
+            {shown.length === 0 && <tr><td colSpan={8} className="muted">Nessuna decisione.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}

@@ -133,7 +133,7 @@ export default function Drivers() {
             { key: "nickname", label: "Nickname", required: true },
             { key: "full_name", label: "Nome e cognome" },
             { key: "platform", label: "Piattaforma", type: "select", options: PLATFORMS },
-            { key: "licence_points", label: "Punti patente (PP)", type: "number", help: "Regolamento: 5 iniziali, massimo 8" },
+            { key: "licence_points", label: "Punti patente (PP)", type: "number", help: "Cambiarlo qui crea una rettifica nella pagina Patenti a punti" },
             { key: "discord_username", label: "Utente Discord" },
             { key: "registration_ref", label: "N. registrazione modulo" },
             { key: "registered_nickname", label: "Nickname scritto nel modulo" },
