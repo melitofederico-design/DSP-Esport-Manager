@@ -309,9 +309,17 @@ export default function Results() {
           </select>
         </label>
         <label>Gara
-          <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
-            {events.rows.length === 0 && <option value="">— nessuna gara —</option>}
-            {events.rows.map((e) => <option key={e.id} value={e.id}>R{e.round_number ?? "?"} · {e.title} · {itDate(e.starts_on)}</option>)}
+          <select value={`${eventId}|${kind}`} onChange={(e) => {
+            const [id, k] = e.target.value.split("|");
+            setEventId(id); setKind(k === "sprint" ? "sprint" : "race"); setImageUrl("");
+          }}>
+            {events.rows.length === 0 && <option value="|race">— nessuna gara —</option>}
+            {events.rows.flatMap((e) => {
+              const base = `R${e.round_number ?? "?"} · ${e.title} · ${itDate(e.starts_on)}`;
+              return e.has_sprint
+                ? [<option key={`${e.id}s`} value={`${e.id}|sprint`}>{base} · Sprint</option>, <option key={`${e.id}r`} value={`${e.id}|race`}>{base} · Gara</option>]
+                : [<option key={e.id} value={`${e.id}|race`}>{base}</option>];
+            })}
           </select>
         </label>
       </div>
@@ -320,12 +328,6 @@ export default function Results() {
           <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => setCategoryId(c.id)}>{c.code}</button>
         ))}
       </div>
-      {event?.has_sprint && (
-        <div className="tabs">
-          <button className={kind === "sprint" ? "active" : ""} onClick={() => setKind("sprint")}>Sprint</button>
-          <button className={kind === "race" ? "active" : ""} onClick={() => setKind("race")}>Gara</button>
-        </div>
-      )}
 
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
 
