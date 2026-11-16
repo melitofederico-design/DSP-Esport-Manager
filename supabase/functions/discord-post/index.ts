@@ -35,9 +35,10 @@ Deno.serve(async (req) => {
     const channelId = String(form.get("channel_id") ?? "");
     const title = String(form.get("title") ?? "").slice(0, 200);
     const content = String(form.get("content") ?? "").slice(0, 1900);
-    const file = form.get("file");
+    // una o più immagini (massimo 10 per messaggio, come Discord)
+    const files = form.getAll("file").filter((f): f is File => f instanceof File).slice(0, 10);
     if (!channelId) return json(400, { error: "Canale mancante" });
-    if (file instanceof File && file.size > MAX_FILE) return json(400, { error: "Immagine troppo grande per Discord" });
+    if (files.some((f) => f.size > MAX_FILE)) return json(400, { error: "Immagine troppo grande per Discord" });
 
     // 3) Indirizzo del canale (solo lato server)
     const admin = createClient(url, service, { auth: { persistSession: false }, db: { schema: "dsp" } });
@@ -50,9 +51,9 @@ Deno.serve(async (req) => {
       username: "DSP eSport Manager",
       content,
       allowed_mentions: { parse: [] },
-      ...(file instanceof File ? { attachments: [{ id: 0, filename: file.name || "dsp.png" }] } : {}),
+      ...(files.length ? { attachments: files.map((f, i) => ({ id: i, filename: f.name || `dsp_${i + 1}.png` })) } : {}),
     }));
-    if (file instanceof File) out.append("files[0]", file, file.name || "dsp.png");
+    files.forEach((f, i) => out.append(`files[${i}]`, f, f.name || `dsp_${i + 1}.png`));
     const res = await fetch(`${ch.webhook_url}?wait=true`, { method: "POST", body: out });
     const ok = res.ok;
     const error = ok ? null : `Discord ha risposto ${res.status}: ${(await res.text()).slice(0, 300)}`;

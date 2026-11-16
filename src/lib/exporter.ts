@@ -7,8 +7,10 @@ export type Table = {
   subtitle?: string;
   columns: string[];
   rows: (string | number | null)[][];
-  colorCol?: number;            // colonna da mostrare sul colore della vettura
+  colorCol?: number;            // colonna da mostrare sul colore della vettura (pilota o team)
   colors?: (string | null)[];   // colore per riga
+  teamCol?: number;             // colonna del team: segno colorato del team (stesso colore)
+  posCol?: number;              // colonna della posizione: podio oro / argento / bronzo
 };
 
 // Salva i byte di un file: nell'app con la finestra "Salva con nome", nel browser come download
@@ -38,4 +40,21 @@ export async function exportCsv(t: Table): Promise<boolean> {
   const esc = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const text = "﻿" + [t.columns, ...t.rows].map((r) => r.map(esc).join(";")).join("\r\n");
   return saveBytes(`${safe(t.title)}.csv`, new TextEncoder().encode(text));
+}
+
+// Più tabelle in un unico file Excel: un foglio per tabella
+export async function exportExcelMulti(tables: Table[], fileTitle: string): Promise<boolean> {
+  const wb = XLSX.utils.book_new();
+  const used = new Set<string>();
+  tables.forEach((t, i) => {
+    const aoa = [[t.title], ...(t.subtitle ? [[t.subtitle]] : []), [], t.columns, ...t.rows.map((r) => r.map((c) => (c === null ? "" : c)))];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = t.columns.map((c, j) => ({ wch: Math.max(c.length, ...t.rows.map((r) => String(r[j] ?? "").length)) + 2 }));
+    let name = safe(t.title).slice(0, 28) || `Foglio${i + 1}`;
+    while (used.has(name)) name = `${name.slice(0, 26)}_${i}`;
+    used.add(name);
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  });
+  const out = XLSX.write(wb, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
+  return saveBytes(`${safe(fileTitle)}.xlsx`, new Uint8Array(out));
 }

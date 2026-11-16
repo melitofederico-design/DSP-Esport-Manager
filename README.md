@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.12.1** (16/11/2026)
+**Versione attuale: 0.13.0** (16/11/2026)
 
 ---
 
@@ -21,7 +21,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Patenti a punti | Saldo automatico (massimo 8, a 0 squalifica e ripartenza da 2), 2 warning = -1 punto, storico movimenti |
 | Assenze | Indisponibilità, conteggio assenze, sanzioni **proposte** allo staff (conferma o scarta) |
 | Statistiche e Hall of Fame | Statistiche per pilota e confronto, albo d'oro dal 2017, vittorie di sempre, record |
-| Esportazioni | Immagine PNG e PDF **a colori** nello stile DSP, Excel e CSV (solo dati) di classifiche, risultati, calendario, statistiche e decisioni |
+| Esportazioni | Classifiche e risultati di gara con la **stessa grafica** (podio oro/argento/bronzo, pilota sul colore della vettura, segno colorato del team). "Gara + classifiche" esporta insieme risultato, classifica piloti e costruttori. Immagine PNG e PDF a colori, Excel e CSV (solo dati); anche calendario, statistiche e decisioni |
 | Discord | Pubblicazione nei canali del server DSP (immagine in stile DSP + testo) di classifiche, risultati, calendario, statistiche e decisioni (**senza motivazione**). Quando un risultato diventa ufficiale, risultato e classifiche partono in automatico nei canali scelti |
 | Google Calendar | Indirizzi di calendario (iCal) da aggiungere una volta a Google Calendar, iPhone o Outlook: F1, F2, Le Mans Ultimate o tutto. Si aggiornano da soli (gare in ora italiana, circuito, link alla diretta e al video) |
 | Twitch (DSP Live TV) | Stato della diretta in Dashboard, avviso automatico su Discord quando parte la diretta, video registrato collegato da solo alla gara nel calendario, titolo della diretta impostato da solo prima della gara. Controllo ogni 2 minuti anche ad app chiusa |
@@ -103,6 +103,11 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.13.0 – 16/11/2026
+- **Esportazioni coordinate**: classifiche e risultati di gara con la stessa grafica (podio oro / argento / bronzo, pilota sul colore della vettura, segno colorato del team), uguale in app, immagine, PDF e Discord.
+- Nuovo **Gara + classifiche**: risultato del round + classifica piloti + classifica costruttori in un colpo solo (un'immagine unica, un PDF con una pagina per tabella, un Excel con un foglio per tabella, un messaggio Discord con le tre immagini).
+- Funzione server `discord-post`: più immagini nello stesso messaggio.
 
 ### 0.12.1 – 16/11/2026
 - La voce "Risultati" ora si chiama **Risultati di gara** (anche nei permessi). La vedono gli amministratori e i collaboratori con il permesso.

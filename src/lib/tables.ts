@@ -6,10 +6,11 @@ import { supabase } from "./supabase";
 
 // Tabelle pronte da esportare (Excel/CSV/PDF) o da pubblicare su Discord.
 // Leggono da sole i dati che servono, così si possono usare da qualunque pagina.
-export type TableKind = "drivers" | "teams" | "race" | "stats" | "penalties" | "calendar";
+export type TableKind = "drivers" | "teams" | "race" | "stats" | "penalties" | "calendar" | "pack";
 export const TABLE_KINDS: { value: TableKind; label: string; topic: Topic }[] = [
   { value: "drivers", label: "Classifica piloti", topic: "standings" },
   { value: "teams", label: "Classifica costruttori", topic: "standings" },
+  { value: "pack", label: "Gara + classifiche (tutto insieme)", topic: "results" },
   { value: "race", label: "Risultato di una gara", topic: "results" },
   { value: "calendar", label: "Calendario", topic: "calendar" },
   { value: "stats", label: "Statistiche piloti", topic: "stats" },
@@ -45,7 +46,7 @@ export const sessionLabel = (x: Row, events: Row[]) => {
 };
 
 export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | null> {
-  if (!c.seasonId || !c.categoryId) return null;
+  if (!c.seasonId || !c.categoryId || kind === "pack") return null;
   const [{ data: tm }, { data: dr }, { data: en }, { data: ev }] = await Promise.all([
     supabase.from("teams").select("id, name, color"),
     supabase.from("drivers").select("id, nickname"),
@@ -61,14 +62,14 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
   if (kind === "drivers") {
     const { data } = await supabase.rpc("driver_standings", { p_season: c.seasonId, p_category: c.categoryId });
     const rows = ((data ?? []) as Row[]).filter((r) => r.listed);
-    return { title: `Classifica piloti ${c.catCode}`, subtitle: c.label, columns: ["Pos.", "Pilota", "N°", "Team", "Vittorie", "Gare", "Punti"], colorCol: 1,
+    return { title: `Classifica piloti ${c.catCode}`, subtitle: c.label, columns: ["Pos.", "Pilota", "N°", "Team", "Vittorie", "Gare", "Punti"], colorCol: 1, teamCol: 3, posCol: 0,
       rows: rows.map((r) => [r.rank_position, r.nickname, r.race_number, team(r.team_id)?.name ?? "", r.wins, r.starts, r.points]),
       colors: rows.map((r) => team(r.team_id)?.color ?? null) };
   }
   if (kind === "teams") {
     const { data } = await supabase.rpc("team_standings", { p_season: c.seasonId, p_category: c.categoryId });
     const rows = (data ?? []) as Row[];
-    return { title: `Classifica costruttori ${c.catCode}`, subtitle: c.label, columns: ["Pos.", "Team", "Punti"], colorCol: 1,
+    return { title: `Classifica costruttori ${c.catCode}`, subtitle: c.label, columns: ["Pos.", "Team", "Punti"], colorCol: 1, posCol: 0,
       rows: rows.map((r) => [r.rank_position, r.name, r.points]), colors: rows.map((r) => r.color ?? null) };
   }
   if (kind === "race") {
@@ -88,7 +89,7 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
     const rows = (data ?? []) as Row[];
     const raw = (id: unknown) => ((res ?? []) as Row[]).find((r) => r.id === id);
     return { title: `Risultato ${c.catCode} ${sessionLabel(x, races)}`, subtitle: `${c.label}${x.status === "official" ? "" : " · PROVVISORIO"}`,
-      columns: ["Pos.", "Pilota", "Team", "Griglia", "Pit", "Distacco", "Pen. giudici", "Punti"], colorCol: 1,
+      columns: ["Pos.", "Pilota", "Team", "Griglia", "Pit", "Distacco", "Pen. giudici", "Punti"], colorCol: 1, teamCol: 2, posCol: 0,
       rows: rows.map((r) => [r.final_position ?? RES_STATUS[r.status] ?? "", nick(r.driver_id), team(r.team_id)?.name ?? "", raw(r.result_id)?.grid ?? "", raw(r.result_id)?.pits ?? "",
         r.status === "classified" ? raw(r.result_id)?.gap_text ?? "" : RES_STATUS[r.status], r.penalty_seconds ? `+${r.penalty_seconds}s` : "", r.points]),
       colors: rows.map((r) => team(r.team_id)?.color ?? null) };
@@ -123,4 +124,11 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
     : { title: `Decisioni dei giudici ${c.catCode}${roundTitle}`, subtitle: c.label, colorCol: 2, columns: ["Data", "Round", "Pilota", "Decisione", "Motivazione"],
         rows: rows.map((d) => [new Date(d.decided_at).toLocaleDateString("it-IT"), round(d), nick(d.driver_id), describeDecision(d), d.reason ?? ""]),
         colors: rows.map((d) => carColor(d.driver_id)) };
+}
+
+// Una o più tabelle: "Gara + classifiche" = risultato del round, classifica piloti, classifica costruttori
+export async function buildTables(kind: TableKind, c: TableCtx): Promise<Table[]> {
+  if (kind !== "pack") { const t = await buildTable(kind, c); return t ? [t] : []; }
+  const out = await Promise.all([buildTable("race", c), buildTable("drivers", c), buildTable("teams", c)]);
+  return out.filter((t): t is Table => !!t);
 }

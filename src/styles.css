@@ -226,6 +226,12 @@ label.check.inline { display: inline-flex; margin-right: 10px; }
 .lmu-dash { border-left: 4px solid #d81e2a; }
 .lmu-dash h3 { margin: 4px 0; }
 
+/* Podio e team: uguali in tutte le tabelle esportate */
+.podium { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 800; font-size: 13px; }
+.team-mark { display: inline-flex; align-items: center; gap: 8px; }
+.team-bar { display: inline-block; width: 4px; height: 18px; border-radius: 2px; }
+.export-section h3 { margin: 18px 0 8px; }
+
 @media print {
   /* Sempre a colori, nello stile DSP scuro (regola dell'app: niente bianco e nero) */
   @page { size: A4; margin: 10mm; }
@@ -247,4 +253,6 @@ label.check.inline { display: inline-flex; margin-right: 10px; }
   .print-table tr { break-inside: avoid; }
   .print-tag { display: inline-block; padding: 3px 9px; border-radius: 6px; font-weight: 600; background: #262a33; color: #e8eaee; }
   .print-foot { margin-top: 12px; font-size: 10px; color: #9aa1ae; }
+  .print-page { break-before: page; page-break-before: always; }
+  .print-table .podium { width: 22px; height: 22px; font-size: 11px; }
 }
