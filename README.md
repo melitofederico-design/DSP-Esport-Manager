@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.13.0** (16/11/2026)
+**Versione attuale: 0.13.1** (16/11/2026)
 
 ---
 
@@ -103,6 +103,9 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.13.1 – 16/11/2026
+- Dashboard di Le Mans Ultimate: anche qui il riquadro della diretta Twitch (DSP Live TV), come in F1.
 
 ### 0.13.0 – 16/11/2026
 - **Esportazioni coordinate**: classifiche e risultati di gara con la stessa grafica (podio oro / argento / bronzo, pilota sul colore della vettura, segno colorato del team), uguale in app, immagine, PDF e Discord.

@@ -41,7 +41,7 @@ export default function Dashboard() {
     <>
       <h2>Ciao{profile?.display_name ? `, ${profile.display_name}` : ""}</h2>
       <div className="grid twitch-grid">
-        {!isLmu && <TwitchStatus compact />}
+        <TwitchStatus compact />
         {!isLmu && can("calendar", "view") && (
           <div className="card">
             <h3>Prossima gara</h3>
