@@ -190,3 +190,4 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ## In programma
 - Google Calendar
 - Lingua inglese
+.
