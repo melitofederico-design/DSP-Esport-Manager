@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import CrudPage, { Row } from "../components/CrudPage";
 import DriverTag from "../components/DriverTag";
 import { useAuth } from "../lib/auth";
@@ -18,12 +18,19 @@ const ENTRY_ROLE = [
   { value: "wild_card", label: "Wild card" },
 ];
 
-export default function Drivers() {
-  const { game } = useGame();
+// registry = Anagrafica iscritti (tutti, sezione Generale); altrimenti i piloti del gioco scelto
+export default function Drivers({ registry = false }: { registry?: boolean }) {
+  const { game, games } = useGame();
   const gid = game?.id;
+  const code = game?.code ?? "";
+  const isLmu = code === "lmu";
+  const showAll = registry;
+  const gameName = (c: string) => games.find((g) => g.code === c)?.name ?? c;
   const { profile } = useAuth();
   const isAdmin = profile?.role === "admin";
-  const [tab, setTab] = useState<"entries" | "drivers" | "contacts">("entries");
+  const [tab, setTab] = useState<"entries" | "drivers" | "contacts">(registry || isLmu ? "drivers" : "entries");
+  // Le Mans Ultimate non ha stagioni (niente iscrizioni); l'anagrafica generale non ha iscrizioni
+  useEffect(() => { if ((isLmu || registry) && tab === "entries") setTab("drivers"); }, [isLmu, registry, tab]);
   const [tick, setTick] = useState(0);
   const [categoryId, setCategoryId] = useState("");
   const s = useSeasons();
@@ -62,16 +69,18 @@ export default function Drivers() {
     if (pending) out.push(`${pending} piloti con abbinamento al modulo iscrizioni da confermare: scrivi PROBABILE nella ricerca per vederli. Correggi il nome se serve e cancella la nota.`);
     const odd = rows.filter((r) => r.licence_points !== null && (r.licence_points < 0 || r.licence_points > 8)).length;
     if (odd) out.push(`${odd} piloti con punti patente fuori dall'intervallo 0–8.`);
+    const noGame = rows.filter((r) => !(r.games ?? []).length).length;
+    if (noGame) out.push(`${noGame} piloti senza gioco: non compaiono né in F1 né in Le Mans Ultimate finché non scegli il gioco nella scheda.`);
     return out;
   }
 
   return (
     <>
-      <h2>Piloti{game ? ` – ${game.name}` : ""}</h2>
+      <h2>{registry ? "Anagrafica iscritti DSP" : `Piloti${game ? ` – ${game.name}` : ""}`}</h2>
       <div className="tabs">
-        <button className={tab === "entries" ? "active" : ""} onClick={() => setTab("entries")}>Iscrizioni alla stagione</button>
-        <button className={tab === "drivers" ? "active" : ""} onClick={() => setTab("drivers")}>Anagrafica piloti</button>
-        {isAdmin && <button className={tab === "contacts" ? "active" : ""} onClick={() => setTab("contacts")}>Contatti (solo amministratori)</button>}
+        {!isLmu && !registry && <button className={tab === "entries" ? "active" : ""} onClick={() => setTab("entries")}>Iscrizioni alla stagione</button>}
+        <button className={tab === "drivers" ? "active" : ""} onClick={() => setTab("drivers")}>{registry ? "Tutti gli iscritti" : `Piloti ${game?.name ?? ""}`}</button>
+        {registry && isAdmin && <button className={tab === "contacts" ? "active" : ""} onClick={() => setTab("contacts")}>Contatti (solo amministratori)</button>}
       </div>
 
       {tab === "entries" && (
@@ -126,14 +135,20 @@ export default function Drivers() {
       )}
 
       {tab === "drivers" && (
+        <>
+        <p className="small-note">{registry
+          ? "Tutti gli iscritti DSP, di qualunque gioco: ogni persona è una sola scheda. Nella scheda scegli a quali giochi partecipa."
+          : `Solo chi gioca a ${game?.name ?? "questo gioco"}. Per aggiungere qui un iscritto già presente, spunta il gioco nella sua scheda (anche da Anagrafica iscritti).`}</p>
         <CrudPage
-          title="Anagrafica piloti" table="drivers" module="drivers" orderBy="nickname" newLabel="Nuovo pilota"
-          defaults={{ active: true, licence_points: 5 }} warnings={driverWarnings} onChanged={() => setTick((t) => t + 1)}
+          title={registry ? "Iscritti" : `Piloti ${game?.name ?? ""}`} table="drivers" module="drivers" orderBy="nickname" newLabel="Nuovo pilota"
+          scope={(q) => (showAll || !code ? q : q.contains("games", [code]))} reloadKey={`${code}|${showAll}|${tick}`}
+          defaults={{ active: true, licence_points: isLmu || registry ? null : 5, games: !registry && code ? [code] : [] }} warnings={driverWarnings} onChanged={() => setTick((t) => t + 1)}
           fields={[
             { key: "nickname", label: "Nickname", required: true },
+            { key: "games", label: "Giochi", type: "multi", options: games.map((g) => ({ value: g.code, label: g.name })), help: "Si aggiungono anche da soli: iscrizione a una stagione F1, presenza o equipaggio Le Mans Ultimate." },
             { key: "full_name", label: "Nome e cognome" },
             { key: "platform", label: "Piattaforma", type: "select", options: PLATFORMS },
-            { key: "licence_points", label: "Punti patente (PP)", type: "number", help: "Regolamento: 5 iniziali, massimo 8" },
+            { key: "licence_points", label: "Punti patente (PP)", type: "number", help: "Cambiarlo qui crea una rettifica nella pagina Patenti a punti" },
             { key: "discord_username", label: "Utente Discord" },
             { key: "registration_ref", label: "N. registrazione modulo" },
             { key: "registered_nickname", label: "Nickname scritto nel modulo" },
@@ -143,15 +158,18 @@ export default function Drivers() {
           columns={[
             { key: "nickname", label: "Nickname" },
             { key: "full_name", label: "Nome e cognome" },
+            { key: "games", label: "Giochi", render: (r) => (r.games ?? []).length
+              ? <span className="game-chips">{(r.games as string[]).map((c) => <span key={c} className={`game-chip g-${c}`}>{gameName(c)}</span>)}</span> : <span className="badge off">nessuno</span> },
             { key: "platform", label: "Piattaforma" },
-            { key: "licence_points", label: "PP" },
+            ...(isLmu || registry ? [] : [{ key: "licence_points", label: "PP" }]),
             { key: "active", label: "Attivo", render: (r) => (r.active ? "Sì" : "No") },
             { key: "notes", label: "Note", render: (r) => (r.notes ? <span className="clip" title={r.notes}>{r.notes}</span> : "—") },
           ]}
         />
+        </>
       )}
 
-      {tab === "contacts" && isAdmin && (
+      {tab === "contacts" && registry && isAdmin && (
         <>
           <p className="small-note">
             Email e telefoni sono visibili e modificabili solo dagli amministratori: i collaboratori non li vedono, qualunque permesso abbiano.

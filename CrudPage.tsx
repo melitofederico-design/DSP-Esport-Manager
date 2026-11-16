@@ -8,7 +8,7 @@ export type Option = { value: string; label: string };
 export type Field = {
   key: string;
   label: string;
-  type?: "text" | "number" | "date" | "time" | "checkbox" | "textarea" | "select" | "color";
+  type?: "text" | "number" | "date" | "time" | "checkbox" | "textarea" | "select" | "color" | "multi";  // multi = più scelte (elenco)
   required?: boolean;
   options?: Option[];
   emptyLabel?: string;       // testo della scelta vuota nei menu (es. "— nessuno —")
@@ -47,7 +47,7 @@ const toForm = (fields: Field[], row: Row): Row => {
   const f: Row = {};
   fields.forEach((x) => {
     const v = row[x.key];
-    f[x.key] = x.type === "checkbox" ? !!v : v === null || v === undefined ? "" : x.type === "time" ? String(v).slice(0, 5) : String(v);
+    f[x.key] = x.type === "multi" ? (Array.isArray(v) ? [...v] : []) : x.type === "checkbox" ? !!v : v === null || v === undefined ? "" : x.type === "time" ? String(v).slice(0, 5) : String(v);
   });
   return f;
 };
@@ -55,7 +55,8 @@ const toRow = (fields: Field[], form: Row): Row => {
   const r: Row = {};
   fields.forEach((x) => {
     const v = form[x.key];
-    if (x.type === "checkbox") r[x.key] = !!v;
+    if (x.type === "multi") r[x.key] = Array.isArray(v) ? v : [];
+    else if (x.type === "checkbox") r[x.key] = !!v;
     else if (v === "" || v === null || v === undefined) r[x.key] = null;
     else if (x.type === "number") r[x.key] = Number(v);
     else r[x.key] = typeof v === "string" ? v.trim() : v;
@@ -182,6 +183,21 @@ export default function CrudPage(p: Props) {
             {profile?.role === "admin" && editing.id && <p className="small-note">Come amministratore puoi modificare ogni campo. La modifica viene annotata nel registro operazioni.</p>}
             <div className="form-grid">
               {p.fields.map((f) => (
+                f.type === "multi" ? (
+                  <fieldset key={f.key} className="topics">
+                    <legend>{f.label}{f.required ? " *" : ""}</legend>
+                    {(f.options ?? []).map((o) => {
+                      const cur: string[] = Array.isArray(form[f.key]) ? form[f.key] : [];
+                      return (
+                        <label key={o.value} className="check">
+                          <input type="checkbox" checked={cur.includes(o.value)}
+                            onChange={(e) => setForm({ ...form, [f.key]: e.target.checked ? [...cur, o.value] : cur.filter((x) => x !== o.value) })} /> {o.label}
+                        </label>
+                      );
+                    })}
+                    {f.help && <small className="muted">{f.help}</small>}
+                  </fieldset>
+                ) :
                 <label key={f.key} className={f.type === "textarea" ? "wide" : f.type === "checkbox" ? "check" : ""}>
                   {f.type === "checkbox" ? (
                     <><input type="checkbox" checked={!!form[f.key]} onChange={(e) => setForm({ ...form, [f.key]: e.target.checked })} />{f.label}</>

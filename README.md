@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.9.0** (15/11/2026)
+**Versione attuale: 0.11.0** (16/11/2026)
 
 ---
 
@@ -11,6 +11,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Area | Funzioni |
 |---|---|
 | Accesso e utenti | Login con "ricorda accesso", massimo 5 amministratori, collaboratori con permessi per modulo (vedi / crea / modifica / elimina / approva), registro operazioni non modificabile |
+| Anagrafica iscritti | Sezione **Generale**: tutti gli iscritti DSP (una scheda per persona), con i giochi a cui partecipano (F1, Le Mans Ultimate o entrambi) e i contatti riservati agli amministratori. In ogni gioco, la voce **Piloti** mostra solo chi gioca a quel gioco |
 | Gestionale sportivo | Giochi (F1, Le Mans Ultimate), campionati, stagioni, categorie con logo, team con colori, anagrafica piloti, iscrizioni (Pilota ufficiale / Wild card), calendario con circuiti |
 | Contatti piloti | Email e telefono visibili **solo agli amministratori** |
 | Risultati | Lettura automatica del PNG dei risultati (Gara e Sprint) dentro l'app, controllo e conferma; risultati provvisori / ufficiali |
@@ -23,7 +24,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Esportazioni | Immagine PNG e PDF **a colori** nello stile DSP, Excel e CSV (solo dati) di classifiche, risultati, calendario, statistiche e decisioni |
 | Discord | Pubblicazione nei canali del server DSP (immagine in stile DSP + testo) di classifiche, risultati, calendario, statistiche e decisioni (**senza motivazione**). Quando un risultato diventa ufficiale, risultato e classifiche partono in automatico nei canali scelti |
 | Twitch (DSP Live TV) | Stato della diretta in Dashboard, avviso automatico su Discord quando parte la diretta, video registrato collegato da solo alla gara nel calendario, titolo della diretta impostato da solo prima della gara. Controllo ogni 2 minuti anche ad app chiusa |
-| Le Mans Ultimate | Special events ufficiali (inseriti dallo staff, con link alla pagina ufficiale), presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
+| Le Mans Ultimate | Special events ufficiali letti ogni giorno dalla pagina ufficiale (nuovi eventi e "TBA" aggiornati da soli, mai sopra le modifiche dello staff), chiusi da soli a fine settimana, evento "In corso" e "Prossimo" evidenziati, presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
 | Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura. Regola: tutto ciò che l'app produce è a colori, mai in bianco e nero |
 
 Regola generale: **gli amministratori possono modificare a mano qualsiasi dato**. I controlli sportivi sono avvisi, mai blocchi, e ogni modifica finisce nel registro operazioni.
@@ -58,6 +59,8 @@ Le migrazioni si eseguono **una volta, in ordine**. Ognuna ha (quasi sempre) un 
 | 0012 | `migrations/0012_discord.sql` | Canali Discord e storico pubblicazioni | `tests/0012_discord_tests.sql` (10) |
 | 0013 | `migrations/0013_twitch.sql` | Twitch: impostazioni, stato diretta, link nel calendario, controllo ogni 2 minuti | `tests/0013_twitch_tests.sql` (16) |
 | 0014 | `migrations/0014_lmu.sql` | Le Mans Ultimate: special events Q4 2026, presenze, equipaggi, permesso "Le Mans Ultimate" | `tests/0014_lmu_tests.sql` (16) |
+| 0015 | `migrations/0015_driver_games.sql` | Giochi dei piloti (F1 / Le Mans Ultimate / entrambi) | `tests/0015_driver_games_tests.sql` (8) |
+| 0016 | `migrations/0016_auto_events.sql` | Eventi che si aggiornano da soli: special events dalla pagina ufficiale e chiusi a fine settimana, gare F1 "Disputato" col risultato ufficiale | `tests/0016_auto_events_tests.sql` (11) |
 
 Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 
@@ -69,6 +72,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 |---|---|
 | `admin-users` | Creazione e gestione utenti (solo amministratori) |
 | `discord-post` | Invio dei messaggi a Discord: legge l'indirizzo del canale sul server, così non passa mai dall'app |
+| `lmu-sync` | Legge ogni giorno la pagina ufficiale degli special events di Le Mans Ultimate (e cerca da sola quella del trimestre successivo) e aggiorna gli eventi |
 | `twitch` | Controllo della diretta (chiamata dal database ogni 2 minuti), avviso su Discord, video nel calendario, titolo della diretta. Richiede i secrets `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` |
 
 ## Collegare un canale Discord
@@ -96,6 +100,27 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.11.0 – 16/11/2026
+- **Special events che si aggiornano da soli**: ogni giorno il server legge la pagina ufficiale di Le Mans Ultimate, aggiunge gli eventi nuovi e aggiorna quelli cambiati (es. "TBA" che diventa un circuito). Cerca da solo anche la pagina del trimestre successivo. Non tocca mai gli eventi modificati dallo staff e non reinserisce quelli eliminati.
+- Finita la settimana (dopo la domenica, o dopo il giorno della gara se segnato) l'evento diventa **Disputato** da solo; se lo staff lo rimette In programma, resta così.
+- Le schede mostrano **● In corso** e **Prossimo**; la pagina si apre sull'evento in corso o sul prossimo e si aggiorna da sola ogni 5 minuti e quando si torna sull'app. Pulsante "Controlla adesso".
+- F1: quando il risultato della Gara diventa ufficiale, la gara nel calendario passa da sola a **Disputato** (e "Prossima gara" passa alla successiva).
+- Database: migrazione 0016. Funzione server `lmu-sync`.
+
+### 0.10.0 – 16/11/2026
+- **Anagrafica iscritti** (sezione Generale): tutti gli iscritti DSP di ogni gioco, una scheda per persona, con la scelta dei giochi (F1, Le Mans Ultimate o entrambi). Qui stanno anche i contatti riservati agli amministratori.
+- **Piloti per gioco**: in F1 la voce Piloti mostra solo i piloti F1 (con le iscrizioni alla stagione); in Le Mans Ultimate solo i piloti LMU.
+- Il gioco si aggiunge anche da solo: iscrizione a una stagione F1 → F1; presenza o equipaggio LMU → Le Mans Ultimate. Non viene mai tolto da solo.
+- Special events: nelle tendine prima i piloti LMU, poi gli altri iscritti DSP.
+- I 54 piloti già presenti partono con F1.
+- Database: migrazione 0015.
+
+### 0.9.1 – 16/11/2026
+- **Menu in base al gioco**: con F1 si vedono solo le voci della F1 (campionati, risultati, classifiche, Race Control, Twitch...); con Le Mans Ultimate solo "Special events". Sempre visibili: Dashboard e, sotto "Generale", Registro operazioni e Utenti e permessi.
+- Cambiando gioco, se la pagina aperta è dell'altro gioco si torna alla Dashboard.
+- Dashboard: con F1 diretta Twitch e prossima gara; con Le Mans Ultimate i prossimi special events.
+- Special events: si può creare un pilota nuovo direttamente dalle presenze (serve il permesso Piloti → Crea).
 
 ### 0.9.0 – 15/11/2026
 - **Le Mans Ultimate**: pagina degli special events (8 Hours Bahrain, 6 Hours Monza, 6 Hours Silverstone, 6 Hours TBA già inseriti dalla pagina ufficiale), con link alla pagina ufficiale.
