@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.12.0** (16/11/2026)
+**Versione attuale: 0.12.1** (16/11/2026)
 
 ---
 
@@ -14,7 +14,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Anagrafica iscritti | Sezione **Generale**: tutti gli iscritti DSP (una scheda per persona), con i giochi a cui partecipano (F1, Le Mans Ultimate o entrambi) e i contatti riservati agli amministratori. In ogni gioco, la voce **Piloti** mostra solo chi gioca a quel gioco |
 | Gestionale sportivo | Giochi (F1, Le Mans Ultimate), campionati, stagioni, categorie con logo, team con colori, anagrafica piloti, iscrizioni (Pilota ufficiale / Wild card), calendario con circuiti |
 | Contatti piloti | Email e telefono visibili **solo agli amministratori** |
-| Risultati | Lettura automatica del PNG dei risultati (Gara e Sprint) dentro l'app, controllo e conferma; risultati provvisori / ufficiali |
+| Risultati di gara | Solo staff (amministratori e collaboratori con il permesso). Lettura automatica del PNG dei risultati (Gara e Sprint) dentro l'app, controllo e conferma; risultati provvisori / ufficiali |
 | Classifiche | Piloti e costruttori calcolate dal database (regolamento 1.6 e 6.2), wild card e sostituti secondo il 5.4.2 |
 | Race Control | Segnalazioni (a mano o importate dal CSV del modulo), difese, scadenze del regolamento 7.3, decisioni dei giudici |
 | Penalità | Secondi, posizioni, squalifica, punti patente, warning, reprimende, ultima posizione, punti in classifica; annullabili |
@@ -103,6 +103,9 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.12.1 – 16/11/2026
+- La voce "Risultati" ora si chiama **Risultati di gara** (anche nei permessi). La vedono gli amministratori e i collaboratori con il permesso.
 
 ### 0.12.0 – 16/11/2026
 - **Google Calendar**: in Calendario ed eventi (F1) e in Special events (Le Mans Ultimate) c'è "Aggiungi a Google Calendar" con un indirizzo per categoria (F1, F2, Le Mans Ultimate) e uno con tutto. Si aggiunge una volta (anche su iPhone e Outlook) e si aggiorna da solo.

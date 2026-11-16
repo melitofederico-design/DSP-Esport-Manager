@@ -4,7 +4,7 @@ export const MODULES = [
   { key: "drivers", label: "Piloti" },
   { key: "teams", label: "Team" },
   { key: "calendar", label: "Calendario ed eventi" },
-  { key: "results", label: "Risultati" },
+  { key: "results", label: "Risultati di gara" },
   { key: "standings", label: "Classifiche" },
   { key: "race_control", label: "Race Control" },
   { key: "penalties", label: "Penalità" },

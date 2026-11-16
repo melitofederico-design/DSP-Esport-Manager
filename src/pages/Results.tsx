@@ -334,7 +334,7 @@ export default function Results() {
 
   return (
     <>
-      <h2>Risultati{game ? ` – ${game.name}` : ""}</h2>
+      <h2>Risultati di gara{game ? ` – ${game.name}` : ""}</h2>
       <div className="filters">
         <label>Stagione
           <select value={s.seasonId} onChange={(e) => s.setSeasonId(e.target.value)}>
