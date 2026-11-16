@@ -31,10 +31,22 @@ export const classColor = (c?: string | null) => {
 };
 const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 const emptyEvent = (): Row => ({ id: "", name: "", track: "", duration_hours: "", week_start: "", race_day: "", classes: "Hypercar, LMGT3", slots: "", official_url: "", status: "scheduled", notes: "" });
+// Oggi in ora italiana (AAAA-MM-GG) e fine dell'evento: la domenica della sua settimana, o il giorno della gara
+const todayRome = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(new Date());
+const endOf = (e: Row) => {
+  if (e.race_day) return e.race_day as string;
+  const d = new Date(`${e.week_start}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + ((7 - (d.getUTCDay() || 7)) % 7));
+  return d.toISOString().slice(0, 10);
+};
+// In corso / prossimo / passato (il database chiude da solo gli eventi finiti)
+const phaseOf = (e: Row, today: string): "live" | "next" | "past" =>
+  e.status !== "scheduled" || endOf(e) < today ? "past" : e.week_start <= today ? "live" : "next";
 const weekLabel = (e: Row) => (e.race_day ? itDate(e.race_day) : `settimana del ${itDate(e.week_start)}`);
 
 export default function Endurance() {
-  const { can } = useAuth();
+  const { can, profile } = useAuth();
+  const isAdmin = profile?.role === "admin";
   const [events, setEvents] = useState<Row[]>([]);
   const [selId, setSelId] = useState("");
   const [tab, setTab] = useState<"attendance" | "crews">("attendance");
@@ -46,21 +58,34 @@ export default function Endurance() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [tick, setTick] = useState(0);
   const refresh = () => setTick((t) => t + 1);
+  const [showPast, setShowPast] = useState(false);
+  const [settings, setSettings] = useState<Row | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [newUrl, setNewUrl] = useState("");
+
+  // La pagina si aggiorna da sola: ogni 5 minuti e quando si torna sull'app
+  useEffect(() => {
+    const t = window.setInterval(() => refresh(), 5 * 60_000);
+    const onFocus = () => refresh();
+    window.addEventListener("focus", onFocus);
+    return () => { window.clearInterval(t); window.removeEventListener("focus", onFocus); };
+  }, []);
 
   useEffect(() => {
     void (async () => {
-      const [{ data: ev }, { data: dr }] = await Promise.all([
+      const [{ data: ev }, { data: dr }, { data: st }] = await Promise.all([
         supabase.from("lmu_events").select("*").order("week_start"),
         supabase.rpc("lmu_driver_list"),
+        supabase.from("lmu_settings").select("*").eq("id", 1).maybeSingle(),
       ]);
       const rows = (ev ?? []) as Row[];
-      setEvents(rows); setDrivers((dr ?? []) as Row[]);
+      setEvents(rows); setDrivers((dr ?? []) as Row[]); setSettings(st as Row | null);
       setSelId((cur) => {
         if (cur && rows.some((r) => r.id === cur)) return cur;
-        const today = new Date().toISOString().slice(0, 10);
-        // il prossimo evento non ancora passato (la settimana dura 7 giorni)
-        const next = rows.find((r) => r.status === "scheduled" && new Date(r.week_start).getTime() + 7 * 864e5 >= new Date(today).getTime());
-        return (next ?? rows[rows.length - 1])?.id ?? "";
+        // si apre sull'evento in corso, altrimenti sul prossimo
+        const today = todayRome();
+        const pick = rows.find((r) => phaseOf(r, today) === "live") ?? rows.find((r) => phaseOf(r, today) === "next");
+        return (pick ?? rows[rows.length - 1])?.id ?? "";
       });
     })();
   }, [tick]);
@@ -103,6 +128,31 @@ export default function Endurance() {
     setSelId(""); refresh();
   }
 
+  // ------------------------------------------------------------ aggiornamento dalla pagina ufficiale
+  async function syncNow() {
+    setSyncing(true); setMsg(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("lmu-sync", { body: { action: "sync" } });
+      if (error) {
+        let text = error.message;
+        try { const ctx = (error as { context?: Response }).context; if (ctx) text = ((await ctx.json()) as { error?: string }).error ?? text; } catch { /* generico */ }
+        throw new Error(text);
+      }
+      setMsg({ ok: true, text: `Controllo fatto: ${((data as { report?: string[] })?.report ?? []).join(" · ")}` });
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+    setSyncing(false); refresh();
+  }
+  async function saveSettings(patch: Row) {
+    if (!fail((await supabase.from("lmu_settings").update(patch).eq("id", 1)).error)) refresh();
+  }
+  function addSource() {
+    const u = newUrl.trim();
+    if (!/^https:\/\/(www\.)?lemansultimate\.com\//.test(u)) return setMsg({ ok: false, text: "Incolla un indirizzo della pagina ufficiale (https://lemansultimate.com/…)." });
+    const cur: string[] = settings?.source_urls ?? [];
+    if (!cur.includes(u)) void saveSettings({ source_urls: [...cur, u] });
+    setNewUrl("");
+  }
+
   // ------------------------------------------------------------ presenze
   async function setPresence(driverId: string, status: string) {
     const cur = att.find((a) => a.driver_id === driverId);
@@ -115,6 +165,20 @@ export default function Endurance() {
   }
   async function delAtt(a: Row) {
     if (!fail((await supabase.from("lmu_attendance").delete().eq("id", a.id)).error)) void load();
+  }
+
+  // Nuovo pilota direttamente da qui (anagrafica comune a tutti i giochi)
+  async function newDriver() {
+    const el = document.getElementById("lmu-new-nick") as HTMLInputElement | null;
+    const nickname = el?.value.trim() ?? "";
+    if (!nickname) return setMsg({ ok: false, text: "Scrivi il nickname del pilota." });
+    if (drivers.some((d) => String(d.nickname).toLowerCase() === nickname.toLowerCase()))
+      return setMsg({ ok: false, text: `${nickname} è già in elenco: sceglilo dalla tendina.` });
+    const r = await supabase.from("drivers").insert({ nickname, games: ["lmu"] }).select("id").single();
+    if (fail(r.error)) return;
+    if (el) el.value = "";
+    setMsg({ ok: true, text: `Pilota ${nickname} creato: ora puoi segnare la presenza.` });
+    refresh();
   }
 
   // ------------------------------------------------------------ equipaggi
@@ -176,6 +240,8 @@ export default function Endurance() {
   } : null, [ev, sortedAtt, counts, nick]);
 
   const canC = can("endurance", "create"), canU = can("endurance", "update"), canD = can("endurance", "delete");
+  const today = todayRome();
+  const firstNext = events.find((e) => phaseOf(e, today) === "next")?.id;
 
   return (
     <>
@@ -183,16 +249,34 @@ export default function Endurance() {
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
 
       <div className="lmu-events">
-        {events.map((e) => (
-          <button key={e.id} className={`card lmu-event${e.id === selId ? " active" : ""}${e.status !== "scheduled" ? " past" : ""}`} onClick={() => { setSelId(e.id); setForm(null); }}>
-            <strong>{e.name}</strong>
+        {events.filter((e) => showPast || phaseOf(e, today) !== "past" || e.id === selId).map((e) => {
+          const ph = phaseOf(e, today);
+          return (
+          <button key={e.id} className={`card lmu-event phase-${ph}${e.id === selId ? " active" : ""}${ph === "past" ? " past" : ""}`} onClick={() => { setSelId(e.id); setForm(null); }}>
+            <span className="lmu-event-top">
+              <strong>{e.name}</strong>
+              {ph === "live" && <span className="phase-badge phase-live">● In corso</span>}
+              {ph === "next" && e.id === firstNext && <span className="phase-badge phase-next">Prossimo</span>}
+            </span>
+            {e.source === "official" ? <span className="src-tag" title="Preso dalla pagina ufficiale e aggiornato da solo">ufficiale</span> : <span className="src-tag manual" title="Aggiunto dallo staff">staff</span>}
             <span className="muted small">{weekLabel(e)}{e.duration_hours ? ` · ${Number(e.duration_hours)} ore` : ""}</span>
             <span className="lmu-classes">{(e.classes ?? []).map((c: string) => <span key={c} className="class-tag" style={{ background: classColor(c) }}>{c}</span>)}</span>
-            {e.status !== "scheduled" && <span className="badge">{EV_STATUS.find((s) => s.value === e.status)?.label}</span>}
+            {ph === "past" && <span className="badge">{e.status === "scheduled" ? "Disputato" : EV_STATUS.find((s) => s.value === e.status)?.label}</span>}
           </button>
-        ))}
+          );
+        })}
         {canC && <button className="card lmu-event add" onClick={() => setForm(emptyEvent())}>+ Nuovo evento</button>}
       </div>
+      <div className="row lmu-toolbar" style={{ flexWrap: "wrap", alignItems: "center" }}>
+        {events.some((e) => phaseOf(e, today) === "past") && (
+          <label className="check"><input type="checkbox" checked={showPast} onChange={(e) => setShowPast(e.target.checked)} /> Mostra eventi passati ({events.filter((e) => phaseOf(e, today) === "past").length})</label>
+        )}
+        <span className="muted small">
+          Aggiornamento automatico dalla pagina ufficiale: {settings?.auto_import === false ? "spento" : settings?.last_import_at ? `ultimo controllo ${new Date(settings.last_import_at).toLocaleString("it-IT")}` : "attivo, primo controllo in corso"}
+        </span>
+        {canC && <button className="btn small" disabled={syncing} onClick={() => void syncNow()}>{syncing ? "Controllo…" : "Controlla adesso"}</button>}
+      </div>
+      {settings?.last_import_result && <p className="small-note">Ultimo esito: {settings.last_import_result}</p>}
 
       {form && (
         <div className="form-grid card">
@@ -237,7 +321,12 @@ export default function Endurance() {
                   <span>Aggiungi pilota:</span>
                   <select id="lmu-add-driver" defaultValue="">
                     <option value="">— scegli —</option>
-                    {notListed.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}
+                    <optgroup label="Piloti Le Mans Ultimate">
+                      {notListed.filter((d) => d.plays_lmu).map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}
+                    </optgroup>
+                    <optgroup label="Altri iscritti DSP (diventano piloti LMU)">
+                      {notListed.filter((d) => !d.plays_lmu).map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}
+                    </optgroup>
                   </select>
                   {STATUS.map((s) => (
                     <button key={s.value} className="btn small status-btn" style={{ borderColor: s.color }} onClick={() => {
@@ -245,7 +334,12 @@ export default function Endurance() {
                       if (el?.value) { void setPresence(el.value, s.value); el.value = ""; }
                     }}>{s.label}</button>
                   ))}
-                  <span className="small-note">Manca un pilota? Aggiungilo prima in Piloti.</span>
+                  {can("drivers", "create") && (
+                    <span className="lmu-new-driver">
+                      <input id="lmu-new-nick" placeholder="Nuovo iscritto: nickname" />
+                      <button className="btn small" onClick={() => void newDriver()}>Crea pilota</button>
+                    </span>
+                  )}
                 </div>
               )}
               <div className="card table-wrap">
@@ -332,10 +426,14 @@ export default function Endurance() {
                         {canU && (
                           <select value="" onChange={(e) => void addMember(c, e.target.value)}>
                             <option value="">+ pilota</option>
-                            {candidates.map((d) => {
-                              const st = STATUS.find((s) => s.value === att.find((x) => x.driver_id === d.id)?.status);
-                              return <option key={d.id} value={d.id}>{d.nickname}{st ? ` (${st.label.toLowerCase()})` : ""}</option>;
-                            })}
+                            {[["Piloti Le Mans Ultimate", true], ["Altri iscritti DSP", false]].map(([label, lmu]) => (
+                              <optgroup key={String(label)} label={String(label)}>
+                                {candidates.filter((d) => !!d.plays_lmu === lmu).map((d) => {
+                                  const st = STATUS.find((s) => s.value === att.find((x) => x.driver_id === d.id)?.status);
+                                  return <option key={d.id} value={d.id}>{d.nickname}{st ? ` (${st.label.toLowerCase()})` : ""}</option>;
+                                })}
+                              </optgroup>
+                            ))}
                           </select>
                         )}
                       </div>
@@ -353,6 +451,27 @@ export default function Endurance() {
         </>
       )}
       {events.length === 0 && !form && <p className="muted">Nessun evento. {canC ? "Aggiungilo con \"+ Nuovo evento\"." : ""}</p>}
+
+      {isAdmin && settings && (
+        <section className="crud">
+          <h3>Aggiornamento automatico (solo amministratori)</h3>
+          <div className="card">
+            <label className="check"><input type="checkbox" checked={!!settings.auto_import} onChange={(e) => void saveSettings({ auto_import: e.target.checked })} /> Ogni giorno leggi la pagina ufficiale e aggiungi i nuovi special events</label>
+            <p className="small-note">Gli eventi finiti passano da soli a "Disputato". Un evento modificato a mano dallo staff non viene più cambiato dall'aggiornamento; uno eliminato non viene reinserito. Le pagine dei trimestri successivi vengono cercate da sole.</p>
+            <p className="small-note">Pagine controllate:</p>
+            <ul className="small-note">
+              {(settings.source_urls ?? []).map((u: string) => (
+                <li key={u}><button className="link" onClick={() => void openLink(u)}>{u}</button>{" "}
+                  <button className="btn small" onClick={() => void saveSettings({ source_urls: (settings.source_urls as string[]).filter((x) => x !== u) })}>Togli</button></li>
+              ))}
+            </ul>
+            <div className="row" style={{ flexWrap: "wrap" }}>
+              <input style={{ flex: 1, minWidth: 260 }} value={newUrl} placeholder="https://lemansultimate.com/special-events-calendar-…" onChange={(e) => setNewUrl(e.target.value)} />
+              <button className="btn small" onClick={addSource}>Aggiungi pagina</button>
+            </div>
+          </div>
+        </section>
+      )}
     </>
   );
 }

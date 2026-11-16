@@ -2,11 +2,14 @@ import { useEffect, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import TwitchStatus from "../components/TwitchStatus";
 import { useAuth } from "../lib/auth";
+import { useGame } from "../lib/game";
 import { itDate } from "../lib/options";
 import { supabase } from "../lib/supabase";
 
 export default function Dashboard() {
   const { profile, can } = useAuth();
+  const { game } = useGame();
+  const isLmu = game?.code === "lmu";
   const [next, setNext] = useState<Row | null>(null);
   const [lmu, setLmu] = useState<Row[]>([]);
   useEffect(() => {
@@ -38,8 +41,8 @@ export default function Dashboard() {
     <>
       <h2>Ciao{profile?.display_name ? `, ${profile.display_name}` : ""}</h2>
       <div className="grid twitch-grid">
-        <TwitchStatus compact />
-        {can("calendar", "view") && (
+        {!isLmu && <TwitchStatus compact />}
+        {!isLmu && can("calendar", "view") && (
           <div className="card">
             <h3>Prossima gara</h3>
             {next ? (
@@ -50,7 +53,8 @@ export default function Dashboard() {
             ) : <p className="muted">Nessuna gara in programma.</p>}
           </div>
         )}
-        {lmu.map((e) => (
+        {isLmu && lmu.length === 0 && <div className="card"><h3>Special events</h3><p className="muted">Nessun evento in programma.</p></div>}
+        {isLmu && lmu.map((e) => (
           <div key={e.id} className="card lmu-dash">
             <span className="muted small">Le Mans Ultimate · special event</span>
             <h3>{e.name}</h3>
@@ -64,7 +68,8 @@ export default function Dashboard() {
         <h3>Promemoria</h3>
         <p className="muted">
           Gli amministratori possono modificare a mano qualsiasi dato; ogni modifica resta nel registro operazioni.
-          Quando un risultato diventa ufficiale, risultato e classifiche partono da soli sui canali Discord impostati.
+          {isLmu ? "Presenze ed equipaggi si pubblicano su Discord dalla pagina Special events."
+            : "Quando un risultato diventa ufficiale, risultato e classifiche partono da soli sui canali Discord impostati."}
         </p>
       </div>
     </>
