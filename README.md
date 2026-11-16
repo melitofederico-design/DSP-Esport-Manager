@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.11.0** (16/11/2026)
+**Versione attuale: 0.12.0** (16/11/2026)
 
 ---
 
@@ -23,6 +23,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Statistiche e Hall of Fame | Statistiche per pilota e confronto, albo d'oro dal 2017, vittorie di sempre, record |
 | Esportazioni | Immagine PNG e PDF **a colori** nello stile DSP, Excel e CSV (solo dati) di classifiche, risultati, calendario, statistiche e decisioni |
 | Discord | Pubblicazione nei canali del server DSP (immagine in stile DSP + testo) di classifiche, risultati, calendario, statistiche e decisioni (**senza motivazione**). Quando un risultato diventa ufficiale, risultato e classifiche partono in automatico nei canali scelti |
+| Google Calendar | Indirizzi di calendario (iCal) da aggiungere una volta a Google Calendar, iPhone o Outlook: F1, F2, Le Mans Ultimate o tutto. Si aggiornano da soli (gare in ora italiana, circuito, link alla diretta e al video) |
 | Twitch (DSP Live TV) | Stato della diretta in Dashboard, avviso automatico su Discord quando parte la diretta, video registrato collegato da solo alla gara nel calendario, titolo della diretta impostato da solo prima della gara. Controllo ogni 2 minuti anche ad app chiusa |
 | Le Mans Ultimate | Special events ufficiali letti ogni giorno dalla pagina ufficiale (nuovi eventi e "TBA" aggiornati da soli, mai sopra le modifiche dello staff), chiusi da soli a fine settimana, evento "In corso" e "Prossimo" evidenziati, presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
 | Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura. Regola: tutto ciò che l'app produce è a colori, mai in bianco e nero |
@@ -61,6 +62,7 @@ Le migrazioni si eseguono **una volta, in ordine**. Ognuna ha (quasi sempre) un 
 | 0014 | `migrations/0014_lmu.sql` | Le Mans Ultimate: special events Q4 2026, presenze, equipaggi, permesso "Le Mans Ultimate" | `tests/0014_lmu_tests.sql` (16) |
 | 0015 | `migrations/0015_driver_games.sql` | Giochi dei piloti (F1 / Le Mans Ultimate / entrambi) | `tests/0015_driver_games_tests.sql` (8) |
 | 0016 | `migrations/0016_auto_events.sql` | Eventi che si aggiornano da soli: special events dalla pagina ufficiale e chiusi a fine settimana, gare F1 "Disputato" col risultato ufficiale | `tests/0016_auto_events_tests.sql` (11) |
+| 0017 | `migrations/0017_calendar_feed.sql` | Calendario per Google Calendar (iCal) | `tests/0017_calendar_feed_tests.sql` (11) |
 
 Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 
@@ -72,6 +74,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 |---|---|
 | `admin-users` | Creazione e gestione utenti (solo amministratori) |
 | `discord-post` | Invio dei messaggi a Discord: legge l'indirizzo del canale sul server, così non passa mai dall'app |
+| `calendario` | Calendario iCal per Google Calendar (indirizzo pubblico con codice; un amministratore può cambiarlo o disattivarlo) |
 | `lmu-sync` | Legge ogni giorno la pagina ufficiale degli special events di Le Mans Ultimate (e cerca da sola quella del trimestre successivo) e aggiorna gli eventi |
 | `twitch` | Controllo della diretta (chiamata dal database ogni 2 minuti), avviso su Discord, video nel calendario, titolo della diretta. Richiede i secrets `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` |
 
@@ -100,6 +103,12 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.12.0 – 16/11/2026
+- **Google Calendar**: in Calendario ed eventi (F1) e in Special events (Le Mans Ultimate) c'è "Aggiungi a Google Calendar" con un indirizzo per categoria (F1, F2, Le Mans Ultimate) e uno con tutto. Si aggiunge una volta (anche su iPhone e Outlook) e si aggiorna da solo.
+- Gare con orario in ora italiana (durata indicativa 2 ore), circuito, Sprint, link alla diretta DSP Live TV e, a gara finita, al video; test, pause e show; special events da venerdì a domenica finché non c'è il giorno della gara.
+- Gli amministratori possono cambiare il codice degli indirizzi (i vecchi smettono di funzionare) o disattivarli.
+- Database: migrazione 0017. Funzione server `calendario`.
 
 ### 0.11.0 – 16/11/2026
 - **Special events che si aggiornano da soli**: ogni giorno il server legge la pagina ufficiale di Le Mans Ultimate, aggiunge gli eventi nuovi e aggiorna quelli cambiati (es. "TBA" che diventa un circuito). Cerca da solo anche la pagina del trimestre successivo. Non tocca mai gli eventi modificati dallo staff e non reinserisce quelli eliminati.
@@ -188,5 +197,4 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## In programma
-- Google Calendar
 - Lingua inglese

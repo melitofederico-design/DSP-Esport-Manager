@@ -31,6 +31,7 @@ const url = cleanUrl(import.meta.env.VITE_SUPABASE_URL);
 const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "").trim();
 
 export const configMissing = !url || !key;
+export const supabaseUrl = url;
 
 // Solo chiave PUBBLICA. La chiave segreta non è mai nell'app.
 export const supabase = createClient<any, "dsp">(url || "http://invalid.local", key || "missing", {

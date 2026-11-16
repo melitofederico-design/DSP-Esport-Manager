@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import CalendarFeed from "../components/CalendarFeed";
 import CrudPage from "../components/CrudPage";
 import { useGame } from "../lib/game";
 import { itDate, labelOf, nameOf, useRows } from "../lib/options";
@@ -49,6 +50,7 @@ export default function Calendar() {
         ))}
         <button className={cat === "" ? "active" : ""} aria-pressed={cat === ""} onClick={() => setCategoryId("")}>Tutte</button>
       </div>
+      <CalendarFeed scopes={[...cats.rows.map((c) => ({ code: String(c.code).toLowerCase(), label: `Solo ${c.code}` })), { code: "tutto", label: "Tutto DSP (F1, F2 e Le Mans Ultimate)" }]} />
       <CrudPage
         title="Eventi" table="events" module="calendar" orderBy="starts_on" newLabel="Nuovo evento"
         ready={!!s.seasonId} reloadKey={`${s.seasonId}:${cat}`}

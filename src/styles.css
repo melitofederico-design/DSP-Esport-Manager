@@ -215,6 +215,14 @@ label.check.inline { display: inline-flex; margin-right: 10px; }
 .game-chip { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; color: #fff; background: #5b6170; white-space: nowrap; }
 .game-chip.g-f1 { background: #e10600; }
 .game-chip.g-lmu { background: #1f6fe0; }
+.cal-feed { margin-bottom: 16px; border-left: 4px solid #4285f4; }
+.cal-feed-head { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 0; }
+.cal-feed-head > span:nth-child(2) { flex: 1; }
+.cal-icon { font-size: 20px; }
+.cal-feed-list { display: grid; gap: 10px; margin: 14px 0 8px; }
+.cal-feed-row { display: grid; grid-template-columns: minmax(180px, 240px) 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; background: var(--bg); border-radius: 10px; }
+.cal-feed-row code { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) { .cal-feed-row { grid-template-columns: 1fr; } }
 .lmu-dash { border-left: 4px solid #d81e2a; }
 .lmu-dash h3 { margin: 4px 0; }
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Row } from "../components/CrudPage";
+import CalendarFeed from "../components/CalendarFeed";
 import DiscordPublish from "../components/DiscordPublish";
 import { useAuth } from "../lib/auth";
 import type { Table } from "../lib/exporter";
@@ -277,6 +278,7 @@ export default function Endurance() {
         {canC && <button className="btn small" disabled={syncing} onClick={() => void syncNow()}>{syncing ? "Controllo…" : "Controlla adesso"}</button>}
       </div>
       {settings?.last_import_result && <p className="small-note">Ultimo esito: {settings.last_import_result}</p>}
+      <CalendarFeed scopes={[{ code: "lmu", label: "Solo Le Mans Ultimate" }, { code: "tutto", label: "Tutto DSP (F1, F2 e Le Mans Ultimate)" }]} />
 
       {form && (
         <div className="form-grid card">
