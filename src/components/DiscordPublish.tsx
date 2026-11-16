@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { defaultMessage, listChannels, publishTables, renderTablesPng, type Channel } from "../lib/discord";
 import type { Table } from "../lib/exporter";
 import type { Topic } from "../lib/tables";
+import { tr } from "../lib/i18n";
 
 // Pubblica la tabella mostrata (come immagine + testo) nei canali Discord scelti.
 // Con più tabelle (es. "Gara + classifiche") esce un solo messaggio con un'immagine per tabella.
@@ -20,7 +21,7 @@ export default function DiscordPublish({ table, tables, topic, logo }: { table?:
   useEffect(() => { if (channels) setChosen(channels.filter((c) => c.topics.includes(topic)).map((c) => c.id)); }, [channels, topic]);
   // il testo torna quello predefinito solo quando cambia il contenuto scelto (non a ogni aggiornamento della pagina)
   const key = list.map((t) => `${t.title}|${t.subtitle ?? ""}`).join("§");
-  const message = () => (list.length > 1 ? `**${list.map((t) => t.title).join(" · ")}**${list[0].subtitle ? `\n${list[0].subtitle}` : ""}` : list[0] ? defaultMessage(list[0]) : "");
+  const message = () => (list.length > 1 ? `**${list.map((t) => tr(t.title)).join(" · ")}**${list[0].subtitle ? `\n${tr(list[0].subtitle)}` : ""}` : list[0] ? defaultMessage(list[0]) : "");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setText(message()); setMsg(null); }, [key]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);

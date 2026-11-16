@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import * as XLSX from "xlsx";
 import { isTauri } from "./supabase";
+import { trTable } from "./i18n";
 
 export type Table = {
   title: string;
@@ -26,7 +27,8 @@ export async function saveBytes(name: string, bytes: Uint8Array): Promise<boolea
 
 const safe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim();
 
-export async function exportExcel(t: Table): Promise<boolean> {
+export async function exportExcel(t0: Table): Promise<boolean> {
+  const t = trTable(t0);
   const aoa = [[t.title], ...(t.subtitle ? [[t.subtitle]] : []), [], t.columns, ...t.rows.map((r) => r.map((c) => (c === null ? "" : c)))];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws["!cols"] = t.columns.map((c, i) => ({ wch: Math.max(c.length, ...t.rows.map((r) => String(r[i] ?? "").length)) + 2 }));
@@ -36,14 +38,16 @@ export async function exportExcel(t: Table): Promise<boolean> {
   return saveBytes(`${safe(t.title)}.xlsx`, new Uint8Array(out));
 }
 
-export async function exportCsv(t: Table): Promise<boolean> {
+export async function exportCsv(t0: Table): Promise<boolean> {
+  const t = trTable(t0);
   const esc = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const text = "﻿" + [t.columns, ...t.rows].map((r) => r.map(esc).join(";")).join("\r\n");
   return saveBytes(`${safe(t.title)}.csv`, new TextEncoder().encode(text));
 }
 
 // Più tabelle in un unico file Excel: un foglio per tabella
-export async function exportExcelMulti(tables: Table[], fileTitle: string): Promise<boolean> {
+export async function exportExcelMulti(tables0: Table[], fileTitle: string): Promise<boolean> {
+  const tables = tables0.map((x) => trTable(x));
   const wb = XLSX.utils.book_new();
   const used = new Set<string>();
   tables.forEach((t, i) => {

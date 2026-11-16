@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.14.0** (16/11/2026)
+**Versione attuale: 0.15.0** (16/11/2026)
 
 ---
 
@@ -26,6 +26,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Google Calendar | Indirizzi di calendario (iCal) da aggiungere una volta a Google Calendar, iPhone o Outlook: F1, F2, Le Mans Ultimate o tutto. Si aggiornano da soli (gare in ora italiana, circuito, link alla diretta e al video) |
 | Twitch (DSP Live TV) | Stato della diretta in Dashboard, avviso automatico su Discord quando parte la diretta, video registrato collegato da solo alla gara nel calendario, titolo della diretta impostato da solo prima della gara. Controllo ogni 2 minuti anche ad app chiusa |
 | Le Mans Ultimate | Special events ufficiali letti ogni giorno dalla pagina ufficiale (nuovi eventi e "TBA" aggiornati da soli, mai sopra le modifiche dello staff), chiusi da soli a fine settimana, evento "In corso" e "Prossimo" evidenziati, presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
+| Lingua | Italiano o inglese, scelta da ogni utente (in basso a sinistra o nella schermata di accesso) e salvata nel profilo. Si traduce l'interfaccia, comprese immagini, PDF ed Excel esportati; i dati (nomi, note, decisioni, regolamenti) restano come sono |
 | Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura. Regola: tutto ciò che l'app produce è a colori, mai in bianco e nero |
 
 Regola generale: **gli amministratori possono modificare a mano qualsiasi dato**. I controlli sportivi sono avvisi, mai blocchi, e ogni modifica finisce nel registro operazioni.
@@ -70,6 +71,7 @@ Le migrazioni si eseguono **una volta, in ordine**. Ognuna ha (quasi sempre) un 
 | 0016 | `migrations/0016_auto_events.sql` | Eventi che si aggiornano da soli: special events dalla pagina ufficiale e chiusi a fine settimana, gare F1 "Disputato" col risultato ufficiale | `tests/0016_auto_events_tests.sql` (11) |
 | 0017 | `migrations/0017_calendar_feed.sql` | Calendario per Google Calendar (iCal) | `tests/0017_calendar_feed_tests.sql` (11) |
 | 0018 | `migrations/0018_app_releases.sql` | Versioni pubblicate dell'app e spazio privato "aggiornamenti" | – |
+| 0019 | `migrations/0019_profile_language.sql` | Lingua scelta da ogni utente | – |
 
 Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 
@@ -111,6 +113,12 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.15.0 – 16/11/2026
+- **Lingua inglese**: selettore 🌐 Italiano / English in basso a sinistra (e nella schermata di accesso). La scelta resta salvata nel profilo e vale su ogni computer.
+- Tradotti menu, pagine, pulsanti, messaggi, finestre di conferma e anche immagini, PDF ed Excel esportati. I dati inseriti dallo staff (nomi, note, decisioni, regolamenti) non vengono tradotti.
+- Le traduzioni stanno in `src/lib/i18n-en.ts`: per correggerne una basta cambiare la frase inglese.
+- Database: migrazione 0019.
 
 ### 0.14.0 – 16/11/2026
 - **Cerca aggiornamenti**: in basso a sinistra la versione installata e il pulsante per cercare una versione nuova; l'app controlla anche da sola all'avvio e mostra un avviso in alto.
@@ -222,4 +230,5 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## In programma
-- Lingua inglese
+- Lettura automatica dello screenshot dei risultati fatto dal gioco (serve un esempio reale)
+- Area piloti: registrazione e accesso dei piloti (da decidere con DSP)

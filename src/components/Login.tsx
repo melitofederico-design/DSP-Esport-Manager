@@ -1,3 +1,4 @@
+import LanguagePicker from "./LanguagePicker";
 import { FormEvent, useEffect, useState } from "react";
 import { supabase, configMissing, secureStorage, isTauri } from "../lib/supabase";
 import logo from "../assets/dsp-logo-mascotte.jpg";
@@ -96,6 +97,7 @@ export default function Login() {
       <form className="card login" onSubmit={submit}>
         <img className="login-logo" src={logo} alt="DSP eSport Community" />
         <h1>DSP eSport Manager</h1>
+        <LanguagePicker />
         {configMissing && (
           <p className="alert">Configurazione mancante: URL e chiave pubblica di Supabase non impostati nell'app.</p>
         )}

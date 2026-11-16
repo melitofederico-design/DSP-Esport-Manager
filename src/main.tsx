@@ -11,8 +11,10 @@ import "@fontsource/space-grotesk/600.css";
 import "@fontsource/space-grotesk/700.css";
 import "./styles.css";
 import { applyTheme } from "./lib/theme";
+import { startTranslator } from "./lib/i18n";
 
 applyTheme();
+startTranslator();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

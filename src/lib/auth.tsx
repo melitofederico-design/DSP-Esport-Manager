@@ -9,6 +9,7 @@ export type Profile = {
   role: "admin" | "guest";
   active: boolean;
   must_change_password: boolean;
+  language?: "it" | "en";
   version: number;
 };
 

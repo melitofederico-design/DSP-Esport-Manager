@@ -4,6 +4,7 @@ import type { Table } from "./exporter";
 import { itDate } from "./options";
 import { supabase } from "./supabase";
 import type { Topic } from "./tables";
+import { tr, trTable } from "./i18n";
 
 export type Channel = { id: string; name: string; topics: Topic[] };
 
@@ -14,7 +15,7 @@ export async function listChannels(): Promise<Channel[]> {
 }
 
 // Testo del messaggio: titolo in grassetto + sottotitolo (le tabelle vanno nell'immagine)
-export const defaultMessage = (t: Table) => `**${t.title}**${t.subtitle ? `\n${t.subtitle}` : ""}`;
+export const defaultMessage = (t: Table) => `**${tr(t.title)}**${t.subtitle ? `\n${tr(t.subtitle)}` : ""}`;
 
 // ---------------------------------------------------------------------------
 // Immagine PNG in stile DSP (tema scuro), con i piloti sul colore della vettura
@@ -55,7 +56,8 @@ export const PODIUM: Record<number, { bg: string; fg: string }> = {
 };
 const hex = (c?: string | null) => (c && /^#?[0-9a-f]{6}$/i.test(c) ? (c.startsWith("#") ? c : `#${c}`) : null);
 
-async function renderTableCanvas(t: Table, logo?: string): Promise<HTMLCanvasElement> {
+async function renderTableCanvas(t0: Table, logo?: string): Promise<HTMLCanvasElement> {
+  const t = trTable(t0);
   await Promise.all([
     document.fonts.load(`500 18px ${FONT}`), document.fonts.load(`600 18px ${FONT}`), document.fonts.load(`700 30px ${DISPLAY}`),
   ]).catch(() => undefined);
@@ -138,7 +140,7 @@ async function renderTableCanvas(t: Table, logo?: string): Promise<HTMLCanvasEle
     });
     y += rowH;
   });
-  if (t.rows.length === 0) { ctx.fillStyle = C.muted; ctx.font = `500 17px ${FONT}`; ctx.fillText("Nessun dato.", left + 12, y + rowH / 2); y += rowH; }
+  if (t.rows.length === 0) { ctx.fillStyle = C.muted; ctx.font = `500 17px ${FONT}`; ctx.fillText(tr("Nessun dato."), left + 12, y + rowH / 2); y += rowH; }
 
   ctx.fillStyle = C.muted; ctx.font = `500 14px ${FONT}`;
   ctx.fillText(`DSP eSport Community · ${itDate(new Date().toISOString().slice(0, 10))}`, pad, H - footH / 2 - 6);

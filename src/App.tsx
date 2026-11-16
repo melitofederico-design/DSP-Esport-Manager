@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "./lib/auth";
 import { MODULES } from "./lib/permissions";
 import Login from "./components/Login";
 import ChangePassword from "./components/ChangePassword";
 import UpdateBanner from "./components/UpdateBanner";
 import UpdateCheckButton from "./components/UpdateCheckButton";
+import LanguagePicker from "./components/LanguagePicker";
+import { getLang, setLang } from "./lib/i18n";
 import Dashboard from "./pages/Dashboard";
 import Users from "./pages/Users";
 import Placeholder from "./pages/Placeholder";
@@ -35,6 +37,9 @@ export default function App() {
   const [page, setPage] = useState("dashboard");
   const { games, game, setGameId } = useGame();
   const [theme, toggleTheme] = useTheme();
+
+  // la lingua salvata nel profilo vale su ogni computer
+  useEffect(() => { if (profile?.language && profile.language !== getLang()) setLang(profile.language); }, [profile?.language]);
 
   if (loading) return <div className="center muted">Caricamento…</div>;
   if (!session) return <Login />;
@@ -118,6 +123,7 @@ export default function App() {
           <div>{profile.display_name || profile.email}</div>
           <small className="muted">{profile.role === "admin" ? "Amministratore" : "Collaboratore"}</small>
           <UpdateCheckButton />
+          <LanguagePicker saveToProfile />
           <button className="btn small theme-toggle" onClick={toggleTheme}>{theme === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"}</button>
           <button className="btn small" onClick={signOut}>Esci</button>
         </div>
