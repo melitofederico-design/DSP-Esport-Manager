@@ -2,6 +2,11 @@ name: Build installer Windows
 
 on:
   workflow_dispatch:
+    inputs:
+      pubblica:
+        description: "Pubblica come aggiornamento (le app installate lo troveranno con \"Cerca aggiornamenti\")"
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
@@ -36,3 +41,29 @@ jobs:
           name: DSP-eSport-Manager-installer
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
+
+      - name: Pubblica l'aggiornamento
+        if: ${{ inputs.pubblica }}
+        shell: bash
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RELEASE_TOKEN}" ]; then echo "Manca il secret RELEASE_TOKEN su GitHub"; exit 1; fi
+          BASE=$(node -e "console.log(new URL(process.env.SUPABASE_URL.trim()).origin)")
+          FN="$BASE/functions/v1/aggiornamenti"
+          FILE=$(ls src-tauri/target/release/bundle/nsis/*.exe | head -n 1)
+          VERSION=$(node -p "require('./package.json').version")
+          # novità della versione dal README (sezione "### VERSIONE")
+          NOTES=$(node -e "const t=require('fs').readFileSync('README.md','utf8');const v=process.argv[1];const m=t.split('\n### ').find(s=>s.startsWith(v+' '));console.log(m?m.split('\n').slice(1).join('\n').split('\n## ')[0].trim():'')" "$VERSION")
+          echo "Pubblico la versione $VERSION ($FILE)"
+          UP=$(curl -sS --fail-with-body -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" -d "{\"action\":\"upload\",\"version\":\"$VERSION\"}")
+          URL=$(node -e "console.log(JSON.parse(process.argv[1]).upload_url)" "$UP")
+          case "$URL" in http*) ;; *) URL="$BASE/storage/v1$URL" ;; esac
+          curl -sS --fail-with-body -X PUT "$URL" -H "Content-Type: application/octet-stream" --data-binary "@$FILE" > /dev/null
+          BODY=$(node -e "console.log(JSON.stringify({action:'publish',version:process.argv[1],notes:process.argv[2]}))" "$VERSION" "$NOTES")
+          curl -sS --fail-with-body -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" -d "$BODY"
+          echo
+          echo "Versione $VERSION pubblicata: le app la vedranno con Cerca aggiornamenti."
+

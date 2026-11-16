@@ -232,6 +232,12 @@ label.check.inline { display: inline-flex; margin-right: 10px; }
 .team-bar { display: inline-block; width: 4px; height: 18px; border-radius: 2px; }
 .export-section h3 { margin: 18px 0 8px; }
 
+/* Aggiornamenti */
+.update-check { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.update-check .alert-text { color: #ff6b6b; }
+.update-check .ok-text { color: #2fbf71; font-weight: 600; }
+.update-notes { color: var(--muted); }
+
 @media print {
   /* Sempre a colori, nello stile DSP scuro (regola dell'app: niente bianco e nero) */
   @page { size: A4; margin: 10mm; }

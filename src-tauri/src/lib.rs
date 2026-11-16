@@ -89,6 +89,41 @@ fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+// Aggiornamento: scarica il nuovo installer (link temporaneo dello spazio privato DSP su Supabase),
+// lo apre e chiude l'app. Accetta solo indirizzi dello spazio "aggiornamenti".
+#[tauri::command]
+fn install_update(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    let allowed = url.starts_with("https://")
+        && url.contains(".supabase.co/storage/v1/object/sign/aggiornamenti/")
+        && url.chars().all(|c| c.is_ascii_alphanumeric() || "-._~:/?#[]@!&()*+,;=%".contains(c));
+    if !allowed {
+        return Err("Indirizzo dell'aggiornamento non valido".into());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let script = format!(
+            "$ErrorActionPreference='Stop'; $p = Join-Path $env:TEMP 'DSP-eSport-Manager-aggiornamento.exe'; \
+             try {{ Invoke-WebRequest -Uri '{url}' -OutFile $p -UseBasicParsing; Start-Process -FilePath $p }} \
+             catch {{ Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('Download dell''aggiornamento non riuscito. Riapri DSP eSport Manager e riprova.', 'DSP eSport Manager') | Out-Null }}"
+        );
+        std::process::Command::new("powershell")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        // chiude l'app così l'installer può sostituire i file
+        app.exit(0);
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("Aggiornamento automatico disponibile solo su Windows".into())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -96,7 +131,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![secret_get, secret_set, secret_delete, save_file, open_url])
+        .invoke_handler(tauri::generate_handler![secret_get, secret_set, secret_delete, save_file, open_url, install_update])
         .run(tauri::generate_context!())
         .expect("errore all'avvio di DSP eSport Manager");
 }

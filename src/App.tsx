@@ -4,6 +4,7 @@ import { MODULES } from "./lib/permissions";
 import Login from "./components/Login";
 import ChangePassword from "./components/ChangePassword";
 import UpdateBanner from "./components/UpdateBanner";
+import UpdateCheckButton from "./components/UpdateCheckButton";
 import Dashboard from "./pages/Dashboard";
 import Users from "./pages/Users";
 import Placeholder from "./pages/Placeholder";
@@ -116,6 +117,7 @@ export default function App() {
         <div className="side-user">
           <div>{profile.display_name || profile.email}</div>
           <small className="muted">{profile.role === "admin" ? "Amministratore" : "Collaboratore"}</small>
+          <UpdateCheckButton />
           <button className="btn small theme-toggle" onClick={toggleTheme}>{theme === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"}</button>
           <button className="btn small" onClick={signOut}>Esci</button>
         </div>

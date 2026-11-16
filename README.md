@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.13.1** (16/11/2026)
+**Versione attuale: 0.14.0** (16/11/2026)
 
 ---
 
@@ -34,6 +34,12 @@ Regola generale: **gli amministratori possono modificare a mano qualsiasi dato**
 
 ## Come si aggiorna l'app
 
+**Dalla versione 0.14.0 gli aggiornamenti arrivano dall'app**: in basso a sinistra **Cerca aggiornamenti** (l'app controlla anche da sola all'avvio). Con **Aggiorna ora** scarica il nuovo installer, lo apre e si chiude: basta completare l'installazione.
+
+Per pubblicare una versione: **Actions → Build installer Windows → Run workflow** con la spunta **Pubblica come aggiornamento**. Serve una sola volta il codice `RELEASE_TOKEN` (stesso valore) in GitHub → Settings → Secrets and variables → Actions → Secrets e in Supabase → Edge Functions → Secrets.
+
+Installazione manuale (prima volta o in alternativa):
+
 1. Caricare su GitHub **il contenuto** dello zip (cartelle `src`, `src-tauri`, `public`, `scripts`, `supabase` e i file) nella **pagina principale** del repository, non dentro una cartella in più.
 2. **Actions → Build installer Windows → Run workflow** (avvio nuovo, non "Re-run").
 3. A pallino verde: scaricare l'installer dagli Artifacts e installarlo.
@@ -63,6 +69,7 @@ Le migrazioni si eseguono **una volta, in ordine**. Ognuna ha (quasi sempre) un 
 | 0015 | `migrations/0015_driver_games.sql` | Giochi dei piloti (F1 / Le Mans Ultimate / entrambi) | `tests/0015_driver_games_tests.sql` (8) |
 | 0016 | `migrations/0016_auto_events.sql` | Eventi che si aggiornano da soli: special events dalla pagina ufficiale e chiusi a fine settimana, gare F1 "Disputato" col risultato ufficiale | `tests/0016_auto_events_tests.sql` (11) |
 | 0017 | `migrations/0017_calendar_feed.sql` | Calendario per Google Calendar (iCal) | `tests/0017_calendar_feed_tests.sql` (11) |
+| 0018 | `migrations/0018_app_releases.sql` | Versioni pubblicate dell'app e spazio privato "aggiornamenti" | – |
 
 Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 
@@ -74,6 +81,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 |---|---|
 | `admin-users` | Creazione e gestione utenti (solo amministratori) |
 | `discord-post` | Invio dei messaggi a Discord: legge l'indirizzo del canale sul server, così non passa mai dall'app |
+| `aggiornamenti` | Versioni dell'app: GitHub carica l'installer in uno spazio privato (con il codice `RELEASE_TOKEN`), l'app chiede l'ultima versione e riceve un link temporaneo per scaricarla |
 | `calendario` | Calendario iCal per Google Calendar (indirizzo pubblico con codice; un amministratore può cambiarlo o disattivarlo) |
 | `lmu-sync` | Legge ogni giorno la pagina ufficiale degli special events di Le Mans Ultimate (e cerca da sola quella del trimestre successivo) e aggiorna gli eventi |
 | `twitch` | Controllo della diretta (chiamata dal database ogni 2 minuti), avviso su Discord, video nel calendario, titolo della diretta. Richiede i secrets `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` |
@@ -103,6 +111,12 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.14.0 – 16/11/2026
+- **Cerca aggiornamenti**: in basso a sinistra la versione installata e il pulsante per cercare una versione nuova; l'app controlla anche da sola all'avvio e mostra un avviso in alto.
+- **Aggiorna ora** scarica il nuovo installer dallo spazio privato DSP, lo apre e chiude l'app.
+- Pubblicazione delle versioni da GitHub con la spunta "Pubblica come aggiornamento".
+- Database: migrazione 0018. Funzione server `aggiornamenti`.
 
 ### 0.13.1 – 16/11/2026
 - Dashboard di Le Mans Ultimate: anche qui il riquadro della diretta Twitch (DSP Live TV), come in F1.
