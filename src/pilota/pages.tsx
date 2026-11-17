@@ -541,7 +541,8 @@ export function Reports(_ctx: Ctx) {
             </fieldset>
           )}
           <label className="wide">Descrizione / versione dei fatti *<textarea rows={4} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
-          <label className="wide">Link clip/immagini (uno per riga)<textarea rows={2} value={f.media} onChange={(e) => setF({ ...f, media: e.target.value })} /></label>
+          <label className="wide">Link clip video/immagini (uno per riga)<textarea rows={2} value={f.media} onChange={(e) => setF({ ...f, media: e.target.value })} /></label>
+          <p className="small-note wide">Un video allegato viene guardato anche dall'IA che aiuta i giudici; se ce ne sono più di uno, viene letto solo il primo.</p>
           {ev && <p className={`small-note wide${late ? " alert-text" : ""}`}>Scadenza (regolamento 7.3): {fmtDateTime(ev.report_deadline)}{late ? " – scaduta: lo staff valuterà" : ""}</p>}
           <div className="row"><button className="btn primary" disabled={busy}>{busy ? "Invio…" : "Invia segnalazione"}</button></div>
         </form>
@@ -561,7 +562,8 @@ export function Reports(_ctx: Ctx) {
             {r.i_am_involved && r.status === "open" && (
               <div className="form-grid">
                 <label className="wide">La mia difesa<textarea rows={3} value={def[r.id]?.text ?? ""} onChange={(e) => setDef({ ...def, [r.id]: { text: e.target.value, media: def[r.id]?.media ?? "" } })} /></label>
-                <label className="wide">Link clip/immagini (uno per riga)<textarea rows={2} value={def[r.id]?.media ?? ""} onChange={(e) => setDef({ ...def, [r.id]: { text: def[r.id]?.text ?? "", media: e.target.value } })} /></label>
+                <label className="wide">Link clip video/immagini (uno per riga)<textarea rows={2} value={def[r.id]?.media ?? ""} onChange={(e) => setDef({ ...def, [r.id]: { text: def[r.id]?.text ?? "", media: e.target.value } })} /></label>
+                <p className="small-note wide">Un video allegato viene guardato anche dall'IA che aiuta i giudici; se ce ne sono più di uno, viene letto solo il primo.</p>
                 <p className="small-note wide">Scadenza difesa: {fmtDateTime(r.defense_deadline)}</p>
                 <div className="row"><button className="btn primary" onClick={() => void defend(r)}>Invia difesa</button></div>
               </div>

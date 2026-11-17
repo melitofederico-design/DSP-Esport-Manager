@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.18.0** (17/11/2026)
+**Versione attuale: 0.18.7** (17/11/2026)
 
 ---
 
@@ -16,7 +16,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Contatti piloti | Email e telefono visibili **solo agli amministratori** |
 | Risultati di gara | Solo staff (amministratori e collaboratori con il permesso). Lettura automatica del PNG dei risultati (Gara e Sprint) dentro l'app, controllo e conferma; risultati provvisori / ufficiali |
 | Classifiche | Piloti e costruttori calcolate dal database (regolamento 1.6 e 6.2), wild card e sostituti secondo il 5.4.2 |
-| Race Control | Segnalazioni (a mano o importate dal CSV del modulo), difese, scadenze del regolamento 7.3, decisioni dei giudici. **Suggerimento IA**: per ogni pilota coinvolto, un pulsante chiede a Google Gemini (piano gratuito) un'analisi e una proposta di decisione (legge segnalazione, difese, immagini allegate, precedenti simili, patente del pilota e il regolamento); il giudice la usa per precompilare il modulo, la verifica, la modifica se serve e registra sempre lui la decisione finale |
+| Race Control | Segnalazioni (a mano o importate dal CSV del modulo), difese (con link a immagini e **video**), scadenze del regolamento 7.3, decisioni dei giudici, **chat tra giudici** per discutere ogni segnalazione (l'IA risponde solo se interpellata). **Suggerimento IA**: per ogni pilota coinvolto, un pulsante chiede a Google Gemini (piano gratuito) un'analisi e una proposta di decisione (legge segnalazione, difese, immagini e video allegati, precedenti simili, patente del pilota e il regolamento); il giudice la usa per precompilare il modulo, la verifica, la modifica se serve e registra sempre lui la decisione finale |
 | Penalità | Secondi, posizioni, squalifica, punti patente, warning, reprimende, ultima posizione, punti in classifica; annullabili |
 | Reclami e ricorsi | Solo il pilota coinvolto in una decisione dei giudici può reclamarla, dalla propria area, entro **48 ore** dalla decisione. Lo staff accoglie o respinge con una risposta scritta; un reclamo accolto registra solo l'esito, la decisione va comunque corretta o annullata a mano in Penalità o Race Control |
 | Regolamenti | Testo integrale dei due regolamenti DSP (generale e campionati), modificabile da chi ha il permesso; è lo stesso testo che legge il Suggerimento IA di Race Control |
@@ -130,6 +130,10 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.18.7 – 17/11/2026
+- **Race Control → Video e chat tra giudici**: su richiesta DSP. Il pilota allega il video dell'episodio come link (campo "Link clip video/immagini", già esistente, solo rietichettato) nella segnalazione o nella difesa; il Suggerimento IA ora guarda anche quel video (al massimo uno, se non è troppo grande), non solo le immagini, e lo segnala chiaramente quando non riesce (video troppo grande, link non raggiungibile, più di un video allegato). Nuova **chat tra giudici** su ogni segnalazione: i giudici si scrivono messaggi semplici, oppure girano una domanda all'IA ("Invia e chiedi all'IA"), che risponde nella stessa conversazione vedendo tutta la cronologia, non solo l'ultima domanda — ma non scrive mai di sua iniziativa. Richiede il permesso Race Control → Crea per scrivere; il permesso Penalità → Crea in più per interpellare l'IA.
+- Database: migrazione 0023 (tabella `race_control_chat`).
 
 ### 0.18.6 – 17/11/2026
 - **Dashboard e Special events**: nei riquadri delle gare ora compare il tracciato stilizzato del circuito. Le sagome sono tracciate dai dati geografici reali del circuito (progetto open-source "f1-circuits" di Tomislav Bacinger, licenza MIT, derivato da OpenStreetMap: https://github.com/bacinger/f1-circuits), non disegni inventati — coprono tutti i 10 circuiti F1/F2 DSP più Bahrain, Silverstone, Portimão, Nürburgring e Spa per Le Mans Ultimate. Per i pochi circuiti LMU senza dati reali disponibili (Le Mans, Sebring, Daytona, Fuji) si vede un'icona generica invece di una forma inventata, finché non si trova una fonte affidabile anche per quelli.

@@ -19,6 +19,8 @@ type Proposal = {
   motivazione: string;
   confidenza: "bassa" | "media" | "alta";
   immagini_lette: number;
+  video_letto: boolean;
+  video_nota: string | null;
   link_non_letti: string[];
 };
 
@@ -84,8 +86,10 @@ export default function AiSuggestion({ reportId, driverId, driverLabel, onUse }:
             ].filter(Boolean).join(" · ") || "—"}
           </p>
           {result.immagini_lette > 0 && <p className="small-note">Ha letto {result.immagini_lette} immagine/i allegata/e.</p>}
+          {result.video_letto && <p className="small-note">Ha guardato il video allegato.</p>}
+          {result.video_nota && <p className="small-note">{result.video_nota}</p>}
           {result.link_non_letti?.length > 0 && (
-            <p className="small-note">Clip video non lette dall'IA, da controllare a mano: {result.link_non_letti.join(", ")}</p>
+            <p className="small-note">Altri link non letti dall'IA, da controllare a mano: {result.link_non_letti.join(", ")}</p>
           )}
           <div className="row end" style={{ marginTop: 8 }}>
             <button className="btn small" onClick={() => { setResult(null); setErr(""); }}>Richiudi</button>

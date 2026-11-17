@@ -3,6 +3,7 @@ import type { Row } from "../components/CrudPage";
 import AbsencesPanel from "../components/AbsencesPanel";
 import AiSuggestion from "../components/AiSuggestion";
 import DecisionForm, { describeDecision } from "../components/DecisionForm";
+import RaceControlChat from "../components/RaceControlChat";
 import { useAuth } from "../lib/auth";
 import { parseCsv, rowKey } from "../lib/csv";
 import { useGame } from "../lib/game";
@@ -260,6 +261,9 @@ export default function RaceControl() {
                     initial={prefill && prefill.reportId === r.id ? prefill.fields : undefined}
                     onSaved={() => { setPrefill(null); setTick((t) => t + 1); }} />
                 )}
+
+                <RaceControlChat reportId={r.id} />
+
                 {(can("race_control", "update") || can("race_control", "delete")) && (
                   <div className="row end">
                     {can("race_control", "update") && r.status !== "dismissed" && <button className="btn" onClick={() => void setStatus(r, "dismissed")}>Archivia senza decisione</button>}

@@ -77,6 +77,13 @@ label { display: block; margin-bottom: 14px; color: var(--muted); font-size: 13p
 .warn ul { margin: 4px 0 0; padding-left: 18px; }
 .update-banner { display: flex; align-items: center; justify-content: space-between; background: var(--accent-bg); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 14px; margin-bottom: 16px; }
 
+.chat-panel { background: var(--panel); }
+.chat-scroll { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; margin: 10px 0; padding-right: 4px; }
+.chat-bubble { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.chat-bubble strong { color: var(--text); }
+.chat-bubble.ai { background: var(--accent-bg); border-color: var(--accent); }
+.chat-bubble.ai strong { color: var(--accent2); }
+
 /* Accesso */
 .login-wrap { min-height: 100%; display: grid; place-items: center; padding: 20px; }
 .login { width: 400px; max-width: 100%; display: flex; flex-direction: column; margin: 0; background: var(--panel); border-radius: 18px; padding: 26px; }
