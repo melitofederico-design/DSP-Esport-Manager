@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import AbsencesPanel from "../components/AbsencesPanel";
+import AiSuggestion from "../components/AiSuggestion";
 import DecisionForm, { describeDecision } from "../components/DecisionForm";
 import { useAuth } from "../lib/auth";
 import { parseCsv, rowKey } from "../lib/csv";
@@ -49,6 +50,7 @@ export default function RaceControl() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [tick, setTick] = useState(0);
   const [tab, setTab] = useState<"reports" | "absences">("reports");
+  const [prefill, setPrefill] = useState<{ reportId: string; n: number; fields: Row } | null>(null);
 
   useEffect(() => {
     if (eventId && !events.rows.some((e) => e.id === eventId)) setEventId("");
@@ -214,11 +216,21 @@ export default function RaceControl() {
                     </div>
                   </div>
                 ))}
+                {can("penalties", "create") && involved.length > 0 && (
+                  <div className="row" style={{ flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                    {involved.map((d) => (
+                      <AiSuggestion key={d.id as string} reportId={r.id} driverId={d.id as string} driverLabel={d.nickname as string}
+                        onUse={(fields) => setPrefill({ reportId: r.id, n: (prefill?.n ?? 0) + 1, fields })} />
+                    ))}
+                  </div>
+                )}
                 {can("penalties", "create") && s.seasonId && (
-                  <DecisionForm seasonId={s.seasonId} categoryId={cat} eventId={r.event_id} reportId={r.id}
+                  <DecisionForm key={`${r.id}-${prefill?.reportId === r.id ? prefill.n : 0}`}
+                    seasonId={s.seasonId} categoryId={cat} eventId={r.event_id} reportId={r.id}
                     drivers={involved} allDrivers={drivers.rows} sessions={sessionOptions}
                     defaultSessionId={sessions.rows.find((x) => x.event_id === r.event_id && x.kind === (r.session_kind === "sprint" ? "sprint" : "race"))?.id}
-                    onSaved={() => setTick((t) => t + 1)} />
+                    initial={prefill?.reportId === r.id ? prefill.fields : undefined}
+                    onSaved={() => { setPrefill(null); setTick((t) => t + 1); }} />
                 )}
                 {can("race_control", "update") && (
                   <div className="row end">

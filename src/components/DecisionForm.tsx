@@ -13,6 +13,7 @@ type Props = {
   allDrivers: Row[];
   sessions: { id: string; label: string }[];
   defaultSessionId?: string;
+  initial?: Row;                  // per precompilare dal Suggerimento IA (il giudice verifica/modifica comunque)
   onSaved: () => void;
   onCancel?: () => void;
 };
@@ -24,6 +25,7 @@ export default function DecisionForm(p: Props) {
     driver_id: p.drivers[0]?.id ?? "", outcome: "sanction", target_session_id: p.defaultSessionId ?? "",
     time_penalty_seconds: "", position_penalty: "", licence_points: "", standings_points: "",
     disqualified: false, warning: false, reprimand: false, back_of_grid_next: false, reason: "",
+    ...p.initial,
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");

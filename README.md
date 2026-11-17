@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.17.0** (17/11/2026)
+**Versione attuale: 0.18.0** (17/11/2026)
 
 ---
 
@@ -16,9 +16,10 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Contatti piloti | Email e telefono visibili **solo agli amministratori** |
 | Risultati di gara | Solo staff (amministratori e collaboratori con il permesso). Lettura automatica del PNG dei risultati (Gara e Sprint) dentro l'app, controllo e conferma; risultati provvisori / ufficiali |
 | Classifiche | Piloti e costruttori calcolate dal database (regolamento 1.6 e 6.2), wild card e sostituti secondo il 5.4.2 |
-| Race Control | Segnalazioni (a mano o importate dal CSV del modulo), difese, scadenze del regolamento 7.3, decisioni dei giudici |
+| Race Control | Segnalazioni (a mano o importate dal CSV del modulo), difese, scadenze del regolamento 7.3, decisioni dei giudici. **Suggerimento IA**: per ogni pilota coinvolto, un pulsante chiede a Claude (Anthropic) un'analisi e una proposta di decisione (legge segnalazione, difese, immagini allegate, precedenti simili, patente del pilota e il regolamento); il giudice la usa per precompilare il modulo, la verifica, la modifica se serve e registra sempre lui la decisione finale |
 | Penalità | Secondi, posizioni, squalifica, punti patente, warning, reprimende, ultima posizione, punti in classifica; annullabili |
 | Reclami e ricorsi | Solo il pilota coinvolto in una decisione dei giudici può reclamarla, dalla propria area, entro **48 ore** dalla decisione. Lo staff accoglie o respinge con una risposta scritta; un reclamo accolto registra solo l'esito, la decisione va comunque corretta o annullata a mano in Penalità o Race Control |
+| Regolamenti | Testo integrale dei due regolamenti DSP (generale e campionati), modificabile da chi ha il permesso; è lo stesso testo che legge il Suggerimento IA di Race Control |
 | Patenti a punti | Saldo automatico (massimo 8, a 0 squalifica e ripartenza da 2), 2 warning = -1 punto, storico movimenti |
 | Assenze | Indisponibilità, conteggio assenze, sanzioni **proposte** allo staff (conferma o scarta) |
 | Statistiche e Hall of Fame | Statistiche per pilota e confronto, albo d'oro dal 2017, vittorie di sempre, record |
@@ -77,6 +78,7 @@ Le migrazioni si eseguono **una volta, in ordine**. Ognuna ha (quasi sempre) un 
 | 0019 | `migrations/0019_profile_language.sql` | Lingua scelta da ogni utente | – |
 | 0020 | `migrations/0020_driver_area.sql` | Area piloti: ruolo "driver", richieste di registrazione e approvazione, funzioni `pilota_*` (consultazione, indisponibilità, presenze LMU, segnalazioni e difese) | `tests/0020_driver_area_tests.sql` (33) |
 | 0021 | `migrations/0021_appeals.sql` | Reclami e ricorsi: tabella `appeals`, funzione `pilota_submit_appeal` (entro 48 ore, solo la propria decisione), `pilota_licence` aggiornata con `can_appeal`/`appeal` | `tests/0021_appeals_tests.sql` (10) |
+| 0022 | `migrations/0022_race_control_ai.sql` | Tabella `regulations` (testo dei due regolamenti DSP, modificabile) e tabella `race_control_ai_suggestions` (storico dei suggerimenti IA) | `tests/0022_race_control_ai_tests.sql` (7) |
 
 Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 
@@ -93,6 +95,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 | `lmu-sync` | Legge ogni giorno la pagina ufficiale degli special events di Le Mans Ultimate (e cerca da sola quella del trimestre successivo) e aggiorna gli eventi |
 | `twitch` | Controllo della diretta (chiamata dal database ogni 2 minuti), avviso su Discord, video nel calendario, titolo della diretta. Richiede i secrets `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` |
 | `registrazione` | Registrazione di un pilota: crea l'account (senza accesso) e la richiesta che lo staff approva in Anagrafica iscritti |
+| `race-control-ai` | Suggerimento IA in Race Control: raccoglie segnalazione, difese, immagini, precedenti e patente, chiama Claude (Anthropic) e restituisce una proposta di decisione. Richiede il secret `ANTHROPIC_API_KEY` |
 
 ## Collegare un canale Discord
 
@@ -107,6 +110,14 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 3. Nell'app (da amministratore) → **Twitch**: scrivere il canale e salvare. Per il titolo automatico: **Collega account Twitch** con l'account del canale.
 4. Per l'avviso di diretta: in **Esportazioni → Canali Discord** spuntare "Dirette Twitch" sul canale scelto.
 
+## Collegare il Suggerimento IA (Race Control)
+
+1. Su https://console.anthropic.com → **API Keys** → **Create Key**, copiare la chiave (inizia con `sk-ant-...`).
+2. Su Supabase → **Edge Functions → Secrets**: aggiungere `ANTHROPIC_API_KEY` con quella chiave (mai nell'app, mai su GitHub, mai in chat).
+3. Fatto questo, in **Race Control**, aprendo una segnalazione, compare un pulsante "Suggerimento IA" per ogni pilota coinvolto: propone un'analisi e dei valori, ma non decide mai da sola — il giudice verifica, modifica se serve e registra sempre lui la decisione in **Registra decisione**.
+4. Il testo del regolamento che l'IA usa è quello della pagina **Regolamenti**: tenerlo aggiornato all'ultima revisione ufficiale.
+5. È un servizio a consumo (pochi centesimi a richiesta): il costo dipende dall'uso e si gestisce dalla fatturazione di Anthropic, non dall'app.
+
 ## Sicurezza
 
 - Nell'app c'è solo la chiave **pubblica** di Supabase. La chiave segreta (service_role) non va mai nell'app né su GitHub.
@@ -119,6 +130,12 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.18.0 – 17/11/2026
+- **Suggerimento IA in Race Control**: per ogni pilota coinvolto in una segnalazione aperta, un pulsante chiede a Claude (Anthropic) un'analisi e una proposta di decisione, leggendo segnalazione, difese, immagini allegate (non i video, solo il link), decisioni simili nella stessa categoria, la patente del pilota e il regolamento DSP. L'IA non decide mai da sola: il giudice usa "Usa questo suggerimento" per precompilare il modulo, verifica, modifica se serve e registra sempre lui la decisione.
+- Nuova pagina **Regolamenti**: testo integrale dei due regolamenti DSP (generale e campionati), modificabile da chi ha il permesso — è lo stesso testo che legge il Suggerimento IA, così si aggiorna senza bisogno di un nuovo rilascio dell'app.
+- Nuova funzione server `race-control-ai` (richiede il secret `ANTHROPIC_API_KEY`, vedi sotto "Collegare il Suggerimento IA").
+- Database: migrazione 0022 (tabelle `regulations` e `race_control_ai_suggestions`).
 
 ### 0.17.0 – 17/11/2026
 - **Reclami e ricorsi**: nuova pagina per lo staff e nuova sezione nella Patente del pilota. Solo il pilota coinvolto in una decisione dei giudici può reclamarla, dalla propria area, entro 48 ore dalla decisione (regolamento interno DSP).
