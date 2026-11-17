@@ -6,7 +6,7 @@ on:
       pubblica:
         description: "Pubblica come aggiornamento (le app installate lo troveranno con \"Cerca aggiornamenti\")"
         type: boolean
-        default: false
+        default: true
   push:
     tags: ["v*"]
 
