@@ -45,6 +45,26 @@ const phaseOf = (e: Row, today: string): "live" | "next" | "past" =>
   e.status !== "scheduled" || endOf(e) < today ? "past" : e.week_start <= today ? "live" : "next";
 const weekLabel = (e: Row) => (e.race_day ? itDate(e.race_day) : `settimana del ${itDate(e.week_start)}`);
 
+// Link "aggiungi questo evento" a Google Calendar (evento singolo, non un abbonamento):
+// a differenza del feed di tutto il calendario, qui il pilota sceglie solo gli special event che gli interessano.
+const addDays = (dateStr: string, days: number) => {
+  const d = new Date(`${dateStr}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+function gcalEventUrl(e: Row) {
+  const start = (e.race_day || e.week_start) as string;
+  const end = addDays(endOf(e), 1); // Google vuole la fine esclusiva (il giorno dopo)
+  const text = encodeURIComponent(`${e.name}${e.track ? " – " + e.track : ""} (Le Mans Ultimate)`);
+  const detailsParts = ["Le Mans Ultimate – special event DSP eSport Community."];
+  if (e.duration_hours) detailsParts.push(`Durata: ${Number(e.duration_hours)} ore.`);
+  if ((e.classes ?? []).length) detailsParts.push(`Classi: ${(e.classes as string[]).join(", ")}.`);
+  if (e.official_url) detailsParts.push(`Pagina ufficiale: ${e.official_url}`);
+  const details = encodeURIComponent(detailsParts.join(" "));
+  const location = encodeURIComponent((e.track as string) ?? "");
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${text}&dates=${start.replace(/-/g, "")}/${end.replace(/-/g, "")}&details=${details}&location=${location}`;
+}
+
 export default function Endurance() {
   const { can, profile } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -278,6 +298,7 @@ export default function Endurance() {
         {canC && <button className="btn small" disabled={syncing} onClick={() => void syncNow()}>{syncing ? "Controllo…" : "Controlla adesso"}</button>}
       </div>
       {settings?.last_import_result && <p className="small-note">Ultimo esito: {settings.last_import_result}</p>}
+      <p className="small-note">Per aggiungere solo gli special event che ti interessano (e non tutti), apri l'evento qui sopra e usa "Aggiungi questo evento a Google Calendar". Il calendario sotto invece li aggiunge tutti insieme, come abbonamento che si aggiorna da solo.</p>
       <CalendarFeed scopes={[{ code: "lmu", label: "Solo Le Mans Ultimate" }, { code: "tutto", label: "Tutto DSP (F1, F2 e Le Mans Ultimate)" }]} />
 
       {form && (
@@ -305,6 +326,7 @@ export default function Endurance() {
               {ev.notes && <p className="small-note">{ev.notes}</p>}
             </div>
             <div className="row" style={{ flexWrap: "wrap" }}>
+              <button className="btn small primary" onClick={() => void openLink(gcalEventUrl(ev))}>Aggiungi questo evento a Google Calendar</button>
               {ev.official_url && <button className="btn small" onClick={() => void openLink(ev.official_url)}>Pagina ufficiale</button>}
               {canU && <button className="btn small" onClick={() => setForm({ ...ev, classes: (ev.classes ?? []).join(", "), slots: (ev.slots ?? []).join(", "), duration_hours: ev.duration_hours ?? "", race_day: ev.race_day ?? "" })}>Modifica evento</button>}
               {canD && <button className="btn small danger" onClick={() => void deleteEvent()}>Elimina</button>}

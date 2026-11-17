@@ -131,6 +131,9 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 
 ## Versioni
 
+### 0.18.4 – 17/11/2026
+- **Le Mans Ultimate**: nuovo pulsante "Aggiungi questo evento a Google Calendar" sull'evento aperto, per aggiungere solo gli special event che interessano (uno alla volta), invece di doversi per forza abbonare a tutto il calendario LMU. Il calendario completo (abbonamento che si aggiorna da solo) resta disponibile per chi lo preferisce. Per F1/F2, dove si vuole tutta la stagione, non cambia nulla: resta l'abbonamento all'intero calendario.
+
 ### 0.18.3 – 17/11/2026
 - **Nuovi loghi di categoria F1-F6**: disegnati da Claude su richiesta di DSP in stile "gomma da corsa" (fascia colorata come le mescole Pirelli F1 2018, battistrada a tacche, numero in corsivo). Sostituiti i loghi di F1 e F2, aggiunti anche quelli per F3, F4, F5, F6 (assegnabili a nuove categorie dalla pagina Categorie, appena create).
 
