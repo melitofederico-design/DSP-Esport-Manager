@@ -173,7 +173,9 @@ p.small, .muted.small { font-size: 13px; }
 
 /* Le Mans Ultimate */
 .lmu-events { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.lmu-event { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; cursor: pointer; font: inherit; color: inherit; border: 1px solid var(--line); }
+.lmu-event { display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; font: inherit; color: inherit; border: 1px solid var(--line); }
+.lmu-event-main { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.lmu-event-track { flex-shrink: 0; opacity: .55; margin-top: 2px; }
 .lmu-event.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .lmu-event.past { opacity: .65; }
 .lmu-event.phase-live { border-color: #1f9d55; box-shadow: 0 0 0 1px rgba(31,157,85,.5); }
@@ -225,6 +227,11 @@ label.check.inline { display: inline-flex; margin-right: 10px; }
 @media (max-width: 900px) { .cal-feed-row { grid-template-columns: 1fr; } }
 .lmu-dash { border-left: 4px solid #d81e2a; }
 .lmu-dash h3 { margin: 4px 0; }
+
+/* Circuito stilizzato nei riquadri gara (Dashboard, Special events) */
+.race-tile-body { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.race-tile-body > div:first-child { flex: 1; min-width: 0; }
+.track-outline { flex-shrink: 0; color: var(--accent2); }
 
 /* Podio e team: uguali in tutte le tabelle esportate */
 .podium { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 800; font-size: 13px; }

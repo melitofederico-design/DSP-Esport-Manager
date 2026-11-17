@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Row } from "../components/CrudPage";
+import TrackOutline from "../components/TrackOutline";
 import TwitchStatus from "../components/TwitchStatus";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
@@ -43,23 +44,33 @@ export default function Dashboard() {
       <div className="grid twitch-grid">
         <TwitchStatus compact />
         {!isLmu && can("calendar", "view") && (
-          <div className="card">
+          <div className="card race-tile">
             <h3>Prossima gara</h3>
             {next ? (
               <>
-                <p><strong>{next.categoria} · R{next.round_number} {next.gp}</strong></p>
-                <p className="muted small">{itDate(next.starts_on)}{next.start_time ? ` · ore ${String(next.start_time).slice(0, 5)}` : ""}{next.circuito ? ` · ${next.circuito}` : ""}</p>
+                <div className="race-tile-body">
+                  <div>
+                    <p><strong>{next.categoria} · R{next.round_number} {next.gp}</strong></p>
+                    <p className="muted small">{itDate(next.starts_on)}{next.start_time ? ` · ore ${String(next.start_time).slice(0, 5)}` : ""}{next.circuito ? ` · ${next.circuito}` : ""}</p>
+                  </div>
+                  <TrackOutline names={[next.circuito as string, next.gp as string]} />
+                </div>
               </>
             ) : <p className="muted">Nessuna gara in programma.</p>}
           </div>
         )}
         {isLmu && lmu.length === 0 && <div className="card"><h3>Special events</h3><p className="muted">Nessun evento in programma.</p></div>}
         {isLmu && lmu.map((e) => (
-          <div key={e.id} className="card lmu-dash">
+          <div key={e.id} className="card lmu-dash race-tile">
             <span className="muted small">Le Mans Ultimate · special event</span>
-            <h3>{e.name}</h3>
-            <p className="muted small">{e.race_day ? itDate(e.race_day) : `Settimana del ${itDate(e.week_start)}`}{(e.slots ?? []).length ? ` · ${e.slots.join(", ")}` : " · orari non ancora pubblicati"}</p>
-            <p><strong>{e.yes}</strong> ci sono · <strong>{e.maybe}</strong> forse · <strong>{e.crews}</strong> equipaggi</p>
+            <div className="race-tile-body">
+              <div>
+                <h3>{e.name}</h3>
+                <p className="muted small">{e.race_day ? itDate(e.race_day) : `Settimana del ${itDate(e.week_start)}`}{(e.slots ?? []).length ? ` · ${e.slots.join(", ")}` : " · orari non ancora pubblicati"}</p>
+                <p><strong>{e.yes}</strong> ci sono · <strong>{e.maybe}</strong> forse · <strong>{e.crews}</strong> equipaggi</p>
+              </div>
+              <TrackOutline names={[e.track as string, e.name as string]} />
+            </div>
           </div>
         ))}
         <div className="card stat"><span className="muted">Ruolo</span><strong>{profile?.role === "admin" ? "Amministratore" : "Collaboratore"}</strong></div>

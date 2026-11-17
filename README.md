@@ -131,6 +131,10 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 
 ## Versioni
 
+### 0.18.6 – 17/11/2026
+- **Dashboard e Special events**: nei riquadri delle gare ora compare il tracciato stilizzato del circuito. Le sagome sono tracciate dai dati geografici reali del circuito (progetto open-source "f1-circuits" di Tomislav Bacinger, licenza MIT, derivato da OpenStreetMap: https://github.com/bacinger/f1-circuits), non disegni inventati — coprono tutti i 10 circuiti F1/F2 DSP più Bahrain, Silverstone, Portimão, Nürburgring e Spa per Le Mans Ultimate. Per i pochi circuiti LMU senza dati reali disponibili (Le Mans, Sebring, Daytona, Fuji) si vede un'icona generica invece di una forma inventata, finché non si trova una fonte affidabile anche per quelli.
+- **Risolto**: le build compilate dopo la 0.18.0 non comparivano nel pulsante "Cerca aggiornamenti" perché il passaggio "Pubblica l'aggiornamento" della build automatica non era stato attivato (non era un problema del codice dell'app). La 0.18.5 è stata ripubblicata e l'app torna a trovare gli aggiornamenti.
+
 ### 0.18.5 – 17/11/2026
 - **Race Control → Segnalazioni**: tolto il pulsante "+ Nuova segnalazione" dalla pagina dello staff (richiesta DSP: "race control serve allo staff per vederle e decidere"). Le segnalazioni arrivano solo dal pilota (dalla sua area, sezione "Segnalazioni", dalla v0.16.0) o dall'importazione del modulo esterno (CSV), che resta invariata. Race Control resta per leggere, gestire le difese, chiedere il Suggerimento IA e registrare la decisione.
 

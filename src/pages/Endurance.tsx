@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import CalendarFeed from "../components/CalendarFeed";
 import DiscordPublish from "../components/DiscordPublish";
+import TrackOutline from "../components/TrackOutline";
 import { useAuth } from "../lib/auth";
 import type { Table } from "../lib/exporter";
 import { itDate } from "../lib/options";
@@ -274,15 +275,18 @@ export default function Endurance() {
           const ph = phaseOf(e, today);
           return (
           <button key={e.id} className={`card lmu-event phase-${ph}${e.id === selId ? " active" : ""}${ph === "past" ? " past" : ""}`} onClick={() => { setSelId(e.id); setForm(null); }}>
-            <span className="lmu-event-top">
-              <strong>{e.name}</strong>
-              {ph === "live" && <span className="phase-badge phase-live">● In corso</span>}
-              {ph === "next" && e.id === firstNext && <span className="phase-badge phase-next">Prossimo</span>}
-            </span>
-            {e.source === "official" ? <span className="src-tag" title="Preso dalla pagina ufficiale e aggiornato da solo">ufficiale</span> : <span className="src-tag manual" title="Aggiunto dallo staff">staff</span>}
-            <span className="muted small">{weekLabel(e)}{e.duration_hours ? ` · ${Number(e.duration_hours)} ore` : ""}</span>
-            <span className="lmu-classes">{(e.classes ?? []).map((c: string) => <span key={c} className="class-tag" style={{ background: classColor(c) }}>{c}</span>)}</span>
-            {ph === "past" && <span className="badge">{e.status === "scheduled" ? "Disputato" : EV_STATUS.find((s) => s.value === e.status)?.label}</span>}
+            <div className="lmu-event-main">
+              <span className="lmu-event-top">
+                <strong>{e.name}</strong>
+                {ph === "live" && <span className="phase-badge phase-live">● In corso</span>}
+                {ph === "next" && e.id === firstNext && <span className="phase-badge phase-next">Prossimo</span>}
+              </span>
+              {e.source === "official" ? <span className="src-tag" title="Preso dalla pagina ufficiale e aggiornato da solo">ufficiale</span> : <span className="src-tag manual" title="Aggiunto dallo staff">staff</span>}
+              <span className="muted small">{weekLabel(e)}{e.duration_hours ? ` · ${Number(e.duration_hours)} ore` : ""}</span>
+              <span className="lmu-classes">{(e.classes ?? []).map((c: string) => <span key={c} className="class-tag" style={{ background: classColor(c) }}>{c}</span>)}</span>
+              {ph === "past" && <span className="badge">{e.status === "scheduled" ? "Disputato" : EV_STATUS.find((s) => s.value === e.status)?.label}</span>}
+            </div>
+            <TrackOutline names={[e.track as string, e.name as string]} size={34} className="lmu-event-track" />
           </button>
           );
         })}
@@ -320,10 +324,13 @@ export default function Endurance() {
       {ev && !form && (
         <>
           <div className="card lmu-head">
-            <div>
-              <h3>{ev.name}{ev.track ? ` · ${ev.track}` : ""}</h3>
-              <p className="muted small">{weekLabel(ev)}{ev.duration_hours ? ` · ${Number(ev.duration_hours)} ore` : ""} · {(ev.slots ?? []).length ? `Fasce: ${ev.slots.join(", ")}` : "Orari non ancora pubblicati"}</p>
-              {ev.notes && <p className="small-note">{ev.notes}</p>}
+            <div className="race-tile-body">
+              <div>
+                <h3>{ev.name}{ev.track ? ` · ${ev.track}` : ""}</h3>
+                <p className="muted small">{weekLabel(ev)}{ev.duration_hours ? ` · ${Number(ev.duration_hours)} ore` : ""} · {(ev.slots ?? []).length ? `Fasce: ${ev.slots.join(", ")}` : "Orari non ancora pubblicati"}</p>
+                {ev.notes && <p className="small-note">{ev.notes}</p>}
+              </div>
+              <TrackOutline names={[ev.track as string, ev.name as string]} size={64} />
             </div>
             <div className="row" style={{ flexWrap: "wrap" }}>
               <button className="btn small primary" onClick={() => void openLink(gcalEventUrl(ev))}>Aggiungi questo evento a Google Calendar</button>
