@@ -225,11 +225,11 @@ export default function RaceControl() {
                   </div>
                 )}
                 {can("penalties", "create") && s.seasonId && (
-                  <DecisionForm key={`${r.id}-${prefill?.reportId === r.id ? prefill.n : 0}`}
+                  <DecisionForm key={`${r.id}-${prefill && prefill.reportId === r.id ? prefill.n : 0}`}
                     seasonId={s.seasonId} categoryId={cat} eventId={r.event_id} reportId={r.id}
                     drivers={involved} allDrivers={drivers.rows} sessions={sessionOptions}
                     defaultSessionId={sessions.rows.find((x) => x.event_id === r.event_id && x.kind === (r.session_kind === "sprint" ? "sprint" : "race"))?.id}
-                    initial={prefill?.reportId === r.id ? prefill.fields : undefined}
+                    initial={prefill && prefill.reportId === r.id ? prefill.fields : undefined}
                     onSaved={() => { setPrefill(null); setTick((t) => t + 1); }} />
                 )}
                 {can("race_control", "update") && (
