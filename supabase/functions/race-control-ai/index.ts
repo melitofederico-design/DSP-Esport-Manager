@@ -8,8 +8,11 @@
 // dsp.regulations, modificabile dalla pagina Regolamenti) e le immagini allegate
 // (non i video: di quelli l'IA vede solo il link, il giudice guarda il video da solo).
 //
-// Servizio IA: Claude (Anthropic). La chiave sta solo nei secrets delle Edge
-// Functions (ANTHROPIC_API_KEY), mai nell'app, nel database o in chat.
+// Servizio IA: Google Gemini (piano gratuito). La chiave sta solo nei secrets
+// delle Edge Functions (GEMINI_API_KEY), mai nell'app, nel database o in chat.
+// Nota per DSP: con il piano gratuito di Gemini, Google può usare i contenuti
+// inviati (testo e immagini) per migliorare i suoi prodotti; è una scelta presa
+// insieme a DSP il 17/11/2026 al posto di un servizio a pagamento.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cors = {
@@ -19,7 +22,7 @@ const cors = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const ANTHROPIC_MODEL = "claude-sonnet-4-5-20250929"; // per cambiarlo basta modificare questa riga e ripubblicare la funzione
+const GEMINI_MODEL = "gemini-2.5-flash"; // per cambiarlo basta modificare questa riga e ripubblicare la funzione
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif)(\?.*)?$/i;
 const MAX_IMAGES = 4;
 
@@ -48,7 +51,7 @@ Deno.serve(async (req) => {
     const url = Deno.env.get("SUPABASE_URL")!;
     const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+    const apiKey = Deno.env.get("GEMINI_API_KEY");
 
     // 1) Chi chiama, e ha il permesso di registrare decisioni?
     const caller = createClient(url, anon, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, db: { schema: "dsp" } });
@@ -57,7 +60,7 @@ Deno.serve(async (req) => {
     const { data: allowed } = await caller.rpc("has_permission", { p_module: "penalties", p_action: "create" });
     if (!allowed) return json(403, { error: "Serve il permesso Penalità → Crea per chiedere un suggerimento IA" });
 
-    if (!apiKey) return json(500, { error: "Chiave IA non configurata: aggiungi ANTHROPIC_API_KEY nei secrets delle Edge Functions su Supabase." });
+    if (!apiKey) return json(500, { error: "Chiave IA non configurata: aggiungi GEMINI_API_KEY nei secrets delle Edge Functions su Supabase." });
 
     const body = await req.json();
     const reportId = String(body.report_id ?? "");
@@ -137,42 +140,36 @@ ${(history ?? []).length ? (history ?? []).map((d) => `- ${d.decided_at}: ${desc
 ### Decisioni recenti su altri piloti nella stessa categoria (per coerenza di giudizio, non riguardano questo pilota)
 ${(precedents ?? []).length ? (precedents ?? []).map((d) => `- ${nick(drivers, (d as Record<string, unknown>).driver_id as string)}: ${describe(d as Record<string, unknown>)}${(d as Record<string, unknown>).reason ? ` — ${(d as Record<string, unknown>).reason}` : ""}`).join("\n") : "Nessuna."}
 
-Analizza l'episodio secondo il regolamento sopra riportato (cita gli articoli pertinenti, es. "3.2.2") e proponi una decisione per il pilota indicato usando lo strumento "proponi_decisione".`;
+Analizza l'episodio secondo il regolamento sopra riportato (cita gli articoli pertinenti, es. "3.2.2") e proponi una decisione per il pilota indicato, rispettando esattamente lo schema di risposta richiesto.`;
 
-    const content: unknown[] = [{ type: "text", text: promptText }];
-    for (const img of images) content.push({ type: "image", source: { type: "base64", media_type: img.mediaType, data: img.data } });
+    const parts: unknown[] = [{ text: promptText }];
+    for (const img of images) parts.push({ inlineData: { mimeType: img.mediaType, data: img.data } });
 
-    // 4) Chiamata all'IA (Claude / Anthropic), con uno strumento per forzare una risposta strutturata
-    const aiRes = await fetch("https://api.anthropic.com/v1/messages", {
+    // 4) Chiamata all'IA (Google Gemini, piano gratuito), con uno schema forzato per la risposta
+    const proposalSchema = {
+      type: "object",
+      properties: {
+        analisi: { type: "string", description: "Ragionamento in italiano, con riferimento agli articoli del regolamento pertinenti." },
+        esito: { type: "string", enum: ["sanzione", "nessuna_azione"] },
+        secondi_penalita: { type: ["number", "null"] },
+        posizioni_penalita: { type: ["integer", "null"] },
+        punti_patente: { type: ["integer", "null"] },
+        punti_classifica: { type: ["integer", "null"], description: "Positivi o negativi, da togliere/aggiungere alla classifica piloti." },
+        squalifica: { type: "boolean" },
+        warning: { type: "boolean" },
+        reprimenda: { type: "boolean" },
+        ultima_posizione_prossimo_gp: { type: "boolean" },
+        motivazione: { type: "string", description: "Testo breve da usare come motivazione ufficiale della decisione." },
+        confidenza: { type: "string", enum: ["bassa", "media", "alta"] },
+      },
+      required: ["analisi", "esito", "motivazione", "confidenza"],
+    };
+    const aiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
-        model: ANTHROPIC_MODEL,
-        max_tokens: 1500,
-        messages: [{ role: "user", content }],
-        tools: [{
-          name: "proponi_decisione",
-          description: "Propone una decisione per il giudice di gara, da verificare sempre prima di registrarla.",
-          input_schema: {
-            type: "object",
-            properties: {
-              analisi: { type: "string", description: "Ragionamento in italiano, con riferimento agli articoli del regolamento pertinenti." },
-              esito: { type: "string", enum: ["sanzione", "nessuna_azione"] },
-              secondi_penalita: { type: ["number", "null"] },
-              posizioni_penalita: { type: ["integer", "null"] },
-              punti_patente: { type: ["integer", "null"] },
-              punti_classifica: { type: ["integer", "null"], description: "Positivi o negativi, da togliere/aggiungere alla classifica piloti." },
-              squalifica: { type: "boolean" },
-              warning: { type: "boolean" },
-              reprimenda: { type: "boolean" },
-              ultima_posizione_prossimo_gp: { type: "boolean" },
-              motivazione: { type: "string", description: "Testo breve da usare come motivazione ufficiale della decisione." },
-              confidenza: { type: "string", enum: ["bassa", "media", "alta"] },
-            },
-            required: ["analisi", "esito", "motivazione", "confidenza"],
-          },
-        }],
-        tool_choice: { type: "tool", name: "proponi_decisione" },
+        contents: [{ role: "user", parts }],
+        generationConfig: { responseMimeType: "application/json", responseSchema: proposalSchema },
       }),
     });
     if (!aiRes.ok) {
@@ -180,12 +177,14 @@ Analizza l'episodio secondo il regolamento sopra riportato (cita gli articoli pe
       return json(502, { error: `Il servizio IA non ha risposto correttamente (${aiRes.status}): ${t.slice(0, 300)}` });
     }
     const aiData = await aiRes.json();
-    const toolUse = (aiData.content ?? []).find((c: { type: string }) => c.type === "tool_use");
-    if (!toolUse) return json(502, { error: "Il servizio IA non ha restituito una proposta utilizzabile." });
-    const proposal = { ...toolUse.input, immagini_lette: images.length, link_non_letti: otherUrls };
+    const textOut = aiData?.candidates?.[0]?.content?.parts?.[0]?.text;
+    let parsed: Record<string, unknown> | null = null;
+    try { parsed = textOut ? JSON.parse(textOut) : null; } catch { parsed = null; }
+    if (!parsed) return json(502, { error: "Il servizio IA non ha restituito una proposta utilizzabile." });
+    const proposal = { ...parsed, immagini_lette: images.length, link_non_letti: otherUrls };
 
     // 5) Salva e restituisce la proposta (lo storico resta consultabile)
-    await db.from("race_control_ai_suggestions").insert({ report_id: reportId, driver_id: driverId, model: ANTHROPIC_MODEL, proposal, created_by: user.id });
+    await db.from("race_control_ai_suggestions").insert({ report_id: reportId, driver_id: driverId, model: GEMINI_MODEL, proposal, created_by: user.id });
 
     return json(200, { suggestion: proposal });
   } catch (e) {

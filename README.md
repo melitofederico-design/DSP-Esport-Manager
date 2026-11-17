@@ -16,7 +16,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Contatti piloti | Email e telefono visibili **solo agli amministratori** |
 | Risultati di gara | Solo staff (amministratori e collaboratori con il permesso). Lettura automatica del PNG dei risultati (Gara e Sprint) dentro l'app, controllo e conferma; risultati provvisori / ufficiali |
 | Classifiche | Piloti e costruttori calcolate dal database (regolamento 1.6 e 6.2), wild card e sostituti secondo il 5.4.2 |
-| Race Control | Segnalazioni (a mano o importate dal CSV del modulo), difese, scadenze del regolamento 7.3, decisioni dei giudici. **Suggerimento IA**: per ogni pilota coinvolto, un pulsante chiede a Claude (Anthropic) un'analisi e una proposta di decisione (legge segnalazione, difese, immagini allegate, precedenti simili, patente del pilota e il regolamento); il giudice la usa per precompilare il modulo, la verifica, la modifica se serve e registra sempre lui la decisione finale |
+| Race Control | Segnalazioni (a mano o importate dal CSV del modulo), difese, scadenze del regolamento 7.3, decisioni dei giudici. **Suggerimento IA**: per ogni pilota coinvolto, un pulsante chiede a Google Gemini (piano gratuito) un'analisi e una proposta di decisione (legge segnalazione, difese, immagini allegate, precedenti simili, patente del pilota e il regolamento); il giudice la usa per precompilare il modulo, la verifica, la modifica se serve e registra sempre lui la decisione finale |
 | Penalità | Secondi, posizioni, squalifica, punti patente, warning, reprimende, ultima posizione, punti in classifica; annullabili |
 | Reclami e ricorsi | Solo il pilota coinvolto in una decisione dei giudici può reclamarla, dalla propria area, entro **48 ore** dalla decisione. Lo staff accoglie o respinge con una risposta scritta; un reclamo accolto registra solo l'esito, la decisione va comunque corretta o annullata a mano in Penalità o Race Control |
 | Regolamenti | Testo integrale dei due regolamenti DSP (generale e campionati), modificabile da chi ha il permesso; è lo stesso testo che legge il Suggerimento IA di Race Control |
@@ -95,7 +95,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 | `lmu-sync` | Legge ogni giorno la pagina ufficiale degli special events di Le Mans Ultimate (e cerca da sola quella del trimestre successivo) e aggiorna gli eventi |
 | `twitch` | Controllo della diretta (chiamata dal database ogni 2 minuti), avviso su Discord, video nel calendario, titolo della diretta. Richiede i secrets `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` |
 | `registrazione` | Registrazione di un pilota: crea l'account (senza accesso) e la richiesta che lo staff approva in Anagrafica iscritti |
-| `race-control-ai` | Suggerimento IA in Race Control: raccoglie segnalazione, difese, immagini, precedenti e patente, chiama Claude (Anthropic) e restituisce una proposta di decisione. Richiede il secret `ANTHROPIC_API_KEY` |
+| `race-control-ai` | Suggerimento IA in Race Control: raccoglie segnalazione, difese, immagini, precedenti e patente, chiama Google Gemini (piano gratuito) e restituisce una proposta di decisione. Richiede il secret `GEMINI_API_KEY` |
 
 ## Collegare un canale Discord
 
@@ -112,11 +112,11 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 
 ## Collegare il Suggerimento IA (Race Control)
 
-1. Su https://console.anthropic.com → **API Keys** → **Create Key**, copiare la chiave (inizia con `sk-ant-...`).
-2. Su Supabase → **Edge Functions → Secrets**: aggiungere `ANTHROPIC_API_KEY` con quella chiave (mai nell'app, mai su GitHub, mai in chat).
+1. Su https://aistudio.google.com/app/apikey (o https://console.cloud.google.com) → creare una **chiave API Gemini** (gratuita).
+2. Su Supabase → **Edge Functions → Secrets**: aggiungere `GEMINI_API_KEY` con quella chiave (mai nell'app, mai su GitHub, mai in chat).
 3. Fatto questo, in **Race Control**, aprendo una segnalazione, compare un pulsante "Suggerimento IA" per ogni pilota coinvolto: propone un'analisi e dei valori, ma non decide mai da sola — il giudice verifica, modifica se serve e registra sempre lui la decisione in **Registra decisione**.
 4. Il testo del regolamento che l'IA usa è quello della pagina **Regolamenti**: tenerlo aggiornato all'ultima revisione ufficiale.
-5. È un servizio a consumo (pochi centesimi a richiesta): il costo dipende dall'uso e si gestisce dalla fatturazione di Anthropic, non dall'app.
+5. Si usa il piano **gratuito** di Google Gemini (nessun costo). Attenzione: con il piano gratuito, Google può usare i testi e le immagini inviate per migliorare i suoi prodotti (scelta presa con DSP il 17/11/2026, al posto di un servizio a pagamento come Claude che non userebbe i dati per l'addestramento). Il piano gratuito ha anche un limite di richieste al minuto/giorno: in caso di uso molto intenso potrebbe essere necessario attendere o passare a un servizio a pagamento.
 
 ## Sicurezza
 
@@ -130,6 +130,10 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.18.1 – 17/11/2026
+- **Suggerimento IA in Race Control: cambiato il servizio IA da Claude (Anthropic, a pagamento) a Google Gemini (piano gratuito)**, su richiesta di DSP. Nessun'altra funzione cambia: stessa analisi, stessa proposta precompilata, lo stesso avviso che il giudice decide sempre lui. Il secret da impostare su Supabase è ora `GEMINI_API_KEY` (non più `ANTHROPIC_API_KEY`), vedi "Collegare il Suggerimento IA". Attenzione: col piano gratuito Google può usare i contenuti inviati per migliorare i suoi prodotti (scelta consapevole di DSP, vedi README e nota progetto).
+- Valutata e **scartata su richiesta di DSP** l'idea di far leggere a Race Control le indisponibilità/sostituzioni direttamente da un canale Discord (avrebbe richiesto un bot con permesso di leggere i messaggi): nessuna modifica è stata pubblicata per questo.
 
 ### 0.18.0 – 17/11/2026
 - **Suggerimento IA in Race Control**: per ogni pilota coinvolto in una segnalazione aperta, un pulsante chiede a Claude (Anthropic) un'analisi e una proposta di decisione, leggendo segnalazione, difese, immagini allegate (non i video, solo il link), decisioni simili nella stessa categoria, la patente del pilota e il regolamento DSP. L'IA non decide mai da sola: il giudice usa "Usa questo suggerimento" per precompilare il modulo, verifica, modifica se serve e registra sempre lui la decisione.
