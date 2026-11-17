@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.15.0** (16/11/2026)
+**Versione attuale: 0.16.0** (16/11/2026)
 
 ---
 
@@ -28,6 +28,8 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Le Mans Ultimate | Special events ufficiali letti ogni giorno dalla pagina ufficiale (nuovi eventi e "TBA" aggiornati da soli, mai sopra le modifiche dello staff), chiusi da soli a fine settimana, evento "In corso" e "Prossimo" evidenziati, presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
 | Lingua | Italiano o inglese, scelta da ogni utente (in basso a sinistra o nella schermata di accesso) e salvata nel profilo. Si traduce l'interfaccia, comprese immagini, PDF ed Excel esportati; i dati (nomi, note, decisioni, regolamenti) restano come sono |
 | Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura. Regola: tutto ciò che l'app produce è a colori, mai in bianco e nero |
+| **Area piloti** | I piloti si registrano da soli (email, password, nickname); lo staff approva la richiesta in **Anagrafica iscritti → Richieste di accesso piloti** e la collega alla scheda giusta (nuova o già presente). Da lì il pilota vede solo la propria area: calendario, risultati ufficiali, classifiche, Hall of Fame, le proprie statistiche, patente e decisioni **con motivazione (solo le sue)**; può segnalare da solo l'indisponibilità (entro le 20:00 del giorno di gara), le presenze a Le Mans Ultimate (ci sono / forse / no, classe, fasce orarie) e inviare segnalazioni e difese. Non vede l'anagrafica degli altri, i contatti, il registro operazioni né le decisioni altrui |
+| Menu dello staff | Diviso in **"Visibile anche ai piloti"** (calendario, classifiche, statistiche, Hall of Fame, special events) e **"Gestione (solo staff)"** (campionati, categorie, piloti, team, risultati di gara, Race Control, penalità, patenti, esportazioni, Twitch) |
 
 Regola generale: **gli amministratori possono modificare a mano qualsiasi dato**. I controlli sportivi sono avvisi, mai blocchi, e ogni modifica finisce nel registro operazioni.
 
@@ -72,6 +74,7 @@ Le migrazioni si eseguono **una volta, in ordine**. Ognuna ha (quasi sempre) un 
 | 0017 | `migrations/0017_calendar_feed.sql` | Calendario per Google Calendar (iCal) | `tests/0017_calendar_feed_tests.sql` (11) |
 | 0018 | `migrations/0018_app_releases.sql` | Versioni pubblicate dell'app e spazio privato "aggiornamenti" | – |
 | 0019 | `migrations/0019_profile_language.sql` | Lingua scelta da ogni utente | – |
+| 0020 | `migrations/0020_driver_area.sql` | Area piloti: ruolo "driver", richieste di registrazione e approvazione, funzioni `pilota_*` (consultazione, indisponibilità, presenze LMU, segnalazioni e difese) | `tests/0020_driver_area_tests.sql` (33) |
 
 Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 
@@ -87,6 +90,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 | `calendario` | Calendario iCal per Google Calendar (indirizzo pubblico con codice; un amministratore può cambiarlo o disattivarlo) |
 | `lmu-sync` | Legge ogni giorno la pagina ufficiale degli special events di Le Mans Ultimate (e cerca da sola quella del trimestre successivo) e aggiorna gli eventi |
 | `twitch` | Controllo della diretta (chiamata dal database ogni 2 minuti), avviso su Discord, video nel calendario, titolo della diretta. Richiede i secrets `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` |
+| `registrazione` | Registrazione di un pilota: crea l'account (senza accesso) e la richiesta che lo staff approva in Anagrafica iscritti |
 
 ## Collegare un canale Discord
 
@@ -113,6 +117,13 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.16.0 – 16/11/2026
+- **Area piloti**: i piloti si registrano da soli nell'app (email, password, nickname) con il link "Sei un pilota DSP? Registrati" nella schermata di accesso.
+- Lo staff approva la richiesta in **Anagrafica iscritti → Richieste di accesso piloti**, collegandola a una scheda nuova o già presente; finché non approva, l'account non vede nulla (schermata "in attesa di approvazione").
+- Il pilota approvato entra in un'area separata dalla gestione: La mia area, Calendario, Risultati di gara (solo ufficiali), Classifiche, Le mie statistiche, Patente e decisioni (con motivazione, solo le sue), Indisponibilità (la segnala da solo entro le 20:00 del giorno di gara), Le Mans Ultimate (presenze: ci sono / forse / no, classe, fasce orarie), Segnalazioni (le invia e si difende), Hall of Fame.
+- Il menu dello staff è diviso in **"Visibile anche ai piloti"** e **"Gestione (solo staff)"**, per distinguere a colpo d'occhio cosa vedono anche i piloti.
+- Database: migrazione 0020 (ruolo "driver", tabella richieste, funzioni `pilota_*`). Funzione server `registrazione`.
 
 ### 0.15.0 – 16/11/2026
 - **Lingua inglese**: selettore 🌐 Italiano / English in basso a sinistra (e nella schermata di accesso). La scelta resta salvata nel profilo e vale su ogni computer.
@@ -231,4 +242,4 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 
 ## In programma
 - Lettura automatica dello screenshot dei risultati fatto dal gioco (serve un esempio reale)
-- Area piloti: registrazione e accesso dei piloti (da decidere con DSP)
+- Area piloti su Android e iOS (per ora solo Windows)

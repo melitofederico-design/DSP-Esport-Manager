@@ -6,7 +6,8 @@ export type Profile = {
   id: string;
   email: string;
   display_name: string;
-  role: "admin" | "guest";
+  role: "admin" | "guest" | "driver";
+  driver_id?: string | null;
   active: boolean;
   must_change_password: boolean;
   language?: "it" | "en";

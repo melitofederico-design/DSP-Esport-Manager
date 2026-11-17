@@ -6,6 +6,8 @@ import ChangePassword from "./components/ChangePassword";
 import UpdateBanner from "./components/UpdateBanner";
 import UpdateCheckButton from "./components/UpdateCheckButton";
 import LanguagePicker from "./components/LanguagePicker";
+import PendingAccess from "./components/PendingAccess";
+import PilotaApp from "./pilota/PilotaApp";
 import { getLang, setLang } from "./lib/i18n";
 import Dashboard from "./pages/Dashboard";
 import Users from "./pages/Users";
@@ -56,25 +58,21 @@ export default function App() {
       </div>
     );
   }
-  if (!profile || !profile.active) {
-    return (
-      <div className="login-wrap">
-        <div className="card login">
-          <h1>Accesso non attivo</h1>
-          <p className="muted">Il tuo account non è ancora abilitato. Contatta un amministratore DSP.</p>
-          <button className="btn" onClick={signOut}>Esci</button>
-        </div>
-      </div>
-    );
-  }
+  if (!profile || !profile.active) return <PendingAccess onSignOut={signOut} />;
   if (profile.must_change_password) return <ChangePassword />;
+  // I piloti hanno la loro area, separata dalla gestione
+  if (profile.role === "driver") return <PilotaApp />;
 
   // Il menu cambia in base al gioco scelto: si vede solo quello che serve per quel gioco.
   const isLmu = game?.code === "lmu";
   const F1_PAGES = ["championships", "categories", "drivers", "teams", "calendar", "results", "standings", "race_control", "penalties", "appeals", "licenses", "regulations", "exports"];
   const LMU_PAGES = ["drivers", "endurance"];
   const COMMON = ["audit"];
-  const visible = MODULES.filter((m) => can(m.key, "view") && (isLmu ? LMU_PAGES : F1_PAGES).includes(m.key));
+  // Tab visibili anche ai piloti (consultazione): le stesse che i piloti vedono nella loro area.
+  const PILOT_VISIBLE = ["calendar", "standings", "endurance"];
+  const visibleAll = MODULES.filter((m) => can(m.key, "view") && (isLmu ? LMU_PAGES : F1_PAGES).includes(m.key));
+  const visible = visibleAll.filter((m) => !PILOT_VISIBLE.includes(m.key));
+  const visiblePilot = visibleAll.filter((m) => PILOT_VISIBLE.includes(m.key));
   const common = MODULES.filter((m) => can(m.key, "view") && COMMON.includes(m.key));
   const label = (key: string, l: string) => (isLmu && key === "endurance" ? "Special events" : l);
   const title = page === "dashboard" ? "Dashboard" : page === "users" ? "Utenti" : page === "registry" ? "Anagrafica iscritti" : MODULES.find((m) => m.key === page)?.label ?? "";
@@ -98,13 +96,18 @@ export default function App() {
         )}
         <nav>
           <button className={page === "dashboard" ? "active" : ""} onClick={() => setPage("dashboard")}>Dashboard</button>
-          {visible.map((m) => (
+          {(visiblePilot.length > 0 || !isLmu) && <div className="nav-sep">Visibile anche ai piloti</div>}
+          {visiblePilot.map((m) => (
             <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}>{label(m.key, m.label)}</button>
           ))}
           {!isLmu && can("standings", "view") && <>
             <button className={page === "statistics" ? "active" : ""} onClick={() => setPage("statistics")}>Statistiche</button>
             <button className={page === "hall_of_fame" ? "active" : ""} onClick={() => setPage("hall_of_fame")}>Hall of Fame</button>
           </>}
+          {visible.length > 0 && <div className="nav-sep">Gestione (solo staff)</div>}
+          {visible.map((m) => (
+            <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}>{label(m.key, m.label)}</button>
+          ))}
           {!isLmu && can("calendar", "view") && (
             <button className={page === "twitch" ? "active" : ""} onClick={() => setPage("twitch")}>Twitch</button>
           )}

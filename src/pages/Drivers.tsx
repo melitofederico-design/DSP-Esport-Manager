@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import CrudPage, { Row } from "../components/CrudPage";
 import DriverTag from "../components/DriverTag";
+import DriverRequests from "../components/DriverRequests";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { labelOf, nameOf, useRows } from "../lib/options";
@@ -26,9 +27,10 @@ export default function Drivers({ registry = false }: { registry?: boolean }) {
   const isLmu = code === "lmu";
   const showAll = registry;
   const gameName = (c: string) => games.find((g) => g.code === c)?.name ?? c;
-  const { profile } = useAuth();
+  const { profile, can } = useAuth();
   const isAdmin = profile?.role === "admin";
-  const [tab, setTab] = useState<"entries" | "drivers" | "contacts">(registry || isLmu ? "drivers" : "entries");
+  const canManage = can("drivers", "update");
+  const [tab, setTab] = useState<"entries" | "drivers" | "contacts" | "requests">(registry || isLmu ? "drivers" : "entries");
   // Le Mans Ultimate non ha stagioni (niente iscrizioni); l'anagrafica generale non ha iscrizioni
   useEffect(() => { if ((isLmu || registry) && tab === "entries") setTab("drivers"); }, [isLmu, registry, tab]);
   const [tick, setTick] = useState(0);
@@ -81,6 +83,7 @@ export default function Drivers({ registry = false }: { registry?: boolean }) {
         {!isLmu && !registry && <button className={tab === "entries" ? "active" : ""} onClick={() => setTab("entries")}>Iscrizioni alla stagione</button>}
         <button className={tab === "drivers" ? "active" : ""} onClick={() => setTab("drivers")}>{registry ? "Tutti gli iscritti" : `Piloti ${game?.name ?? ""}`}</button>
         {registry && isAdmin && <button className={tab === "contacts" ? "active" : ""} onClick={() => setTab("contacts")}>Contatti (solo amministratori)</button>}
+        {registry && canManage && <button className={tab === "requests" ? "active" : ""} onClick={() => setTab("requests")}>Richieste di accesso piloti</button>}
       </div>
 
       {tab === "entries" && (
@@ -167,6 +170,10 @@ export default function Drivers({ registry = false }: { registry?: boolean }) {
           ]}
         />
         </>
+      )}
+
+      {tab === "requests" && registry && canManage && (
+        <DriverRequests drivers={drivers.rows} onDecided={() => setTick((t) => t + 1)} />
       )}
 
       {tab === "contacts" && registry && isAdmin && (

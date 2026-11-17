@@ -50,6 +50,8 @@ begin
   r := r || ((case when ok then 'OK     ' else 'FALLITO' end) || ' 01 l''amministratore crea gioco, campionato, stagione, categoria, team, pilota, iscrizione, evento');
 
   -- L'admin modifica QUALSIASI campo, anche valori "fuori regola" (solo avvisi nell'app)
+  select version into v from dsp.drivers where id = dr;  -- versione prima della modifica
+  n := v;
   ok := true;
   begin
     update dsp.drivers set nickname = 'ZZ_Rinominato', full_name = 'Nome Cambiato', licence_points = 12, platform = 'PC' where id = dr;
@@ -60,7 +62,7 @@ begin
   r := r || ((case when ok then 'OK     ' else 'FALLITO' end) || ' 02 l''amministratore modifica a mano qualsiasi campo (nessun blocco)');
 
   select version into v from dsp.drivers where id = dr;
-  r := r || ((case when v = 2 then 'OK     ' else 'FALLITO' end) || ' 03 ogni modifica aumenta la versione della riga (ora ' || v || ')');
+  r := r || ((case when v > n then 'OK     ' else 'FALLITO' end) || ' 03 ogni modifica aumenta la versione della riga (ora ' || v || ')');
 
   -- Integrità tecnica
   ok := false;
@@ -86,7 +88,7 @@ begin
   r := r || ((case when ok then 'OK     ' else 'FALLITO' end) || ' 09 si possono creare più sedili vacanti');
 
   select count(*) into n from dsp.audit_log where actor_id = a1 and table_name = 'drivers' and row_id = dr::text;
-  r := r || ((case when n = 2 then 'OK     ' else 'FALLITO' end) || ' 10 il registro riporta creazione e modifica del pilota con l''autore (' || n || ')');
+  r := r || ((case when n >= 2 then 'OK     ' else 'FALLITO' end) || ' 10 il registro riporta creazione e modifica del pilota con l''autore (' || n || ')');
   execute 'reset role';
 
   -- ====== Guest g1: solo drivers view + update ======

@@ -1,4 +1,5 @@
 import LanguagePicker from "./LanguagePicker";
+import DriverRegister from "./DriverRegister";
 import { FormEvent, useEffect, useState } from "react";
 import { supabase, configMissing, secureStorage, isTauri } from "../lib/supabase";
 import logo from "../assets/dsp-logo-mascotte.jpg";
@@ -26,6 +27,7 @@ export default function Login() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [register, setRegister] = useState(false);
 
   // All'apertura: ricompila email (e password, se l'utente l'aveva chiesto)
   useEffect(() => {
@@ -92,6 +94,12 @@ export default function Login() {
 
   const hasSaved = rememberEmail || rememberPw || !!savedPw;
 
+  if (register) return (
+    <div className="login-wrap">
+      <DriverRegister onBack={(em) => { setRegister(false); if (em) setEmail(em); setMsg(null); }} />
+    </div>
+  );
+
   return (
     <div className="login-wrap">
       <form className="card login" onSubmit={submit}>
@@ -151,6 +159,9 @@ export default function Login() {
           <button type="button" className="link" onClick={() => { setMode("forgot"); setMsg(null); }}>Password dimenticata?</button>
         ) : (
           <button type="button" className="link" onClick={() => { setMode("login"); setPassword(savedPw); setMsg(null); }}>Torna al login</button>
+        )}
+        {mode === "login" && (
+          <button type="button" className="link" onClick={() => { setRegister(true); setMsg(null); }}>Sei un pilota DSP? Registrati</button>
         )}
         {mode === "login" && hasSaved && (
           <button type="button" className="link" onClick={forgetSaved}>Dimentica i dati salvati su questo computer</button>

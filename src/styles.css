@@ -243,6 +243,30 @@ label.check.inline { display: inline-flex; margin-right: 10px; }
 .lang-pick select { width: auto; min-height: 30px; padding: 2px 8px; }
 .login .lang-pick { justify-content: center; margin: -4px 0 12px; }
 
+/* Area pilota */
+.driver-badge { display: flex; flex-direction: column; gap: 2px; margin: 10px 2px 6px; padding: 10px 12px; border-radius: 10px; background: var(--accent-bg); border: 1px solid var(--accent); }
+.driver-badge strong { color: var(--accent2); font-family: var(--display); font-size: 16px; }
+.decision-card { display: flex; flex-direction: column; gap: 6px; }
+.decision-reason { color: var(--soft); margin: 0; white-space: pre-wrap; }
+tr.me-row td { background: var(--accent-bg); }
+tr.me-row td:first-child { border-left: 3px solid var(--accent); }
+tr.muted-row td { color: var(--muted); }
+.licence-card { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.licence-big { font-family: var(--display); font-size: 36px; color: var(--accent2); line-height: 1; }
+.licence-big small { font-size: 15px; color: var(--muted); font-weight: 400; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.stat-grid .stat { display: flex; flex-direction: column; gap: 4px; padding: 14px; margin: 0; }
+.stat-grid .stat strong { font-family: var(--display); font-size: 24px; color: var(--accent2); }
+.hof-year { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.hof-year:last-child { border-bottom: none; }
+.radio-group { display: flex; gap: 16px; grid-column: 1 / -1; }
+.radio-group .check { margin: 0; }
+.neg { color: var(--danger); }
+.pos { color: var(--ok); }
+.alert-text { color: var(--alert-text); }
+.ok-text { color: var(--ok-text); }
+.crew.past, .card.past { opacity: .65; }
+
 @media print {
   /* Sempre a colori, nello stile DSP scuro (regola dell'app: niente bianco e nero) */
   @page { size: A4; margin: 10mm; }
