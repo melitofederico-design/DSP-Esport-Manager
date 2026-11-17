@@ -46,7 +46,7 @@ export default function RaceControl() {
   const [defenses, setDefenses] = useState<Row[]>([]);
   const [decisions, setDecisions] = useState<Row[]>([]);
   const [open, setOpen] = useState<string | null>(null);
-  const [mode, setMode] = useState<"" | "new" | "import">("");
+  const [mode, setMode] = useState<"" | "import">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [tick, setTick] = useState(0);
   const [tab, setTab] = useState<"reports" | "absences">("reports");
@@ -180,18 +180,12 @@ export default function RaceControl() {
             </>
           )}
           {can("race_control", "create") && (
-            <>
-              <button className="btn" onClick={() => setMode(mode === "import" ? "" : "import")}>Importa dal modulo (CSV)</button>
-              <button className="btn primary" disabled={!events.rows.length} onClick={() => setMode(mode === "new" ? "" : "new")}>+ Nuova segnalazione</button>
-            </>
+            <button className="btn" onClick={() => setMode(mode === "import" ? "" : "import")}>Importa dal modulo (CSV)</button>
           )}
         </div>
       </div>
+      <p className="small-note">Le segnalazioni le invia il pilota dalla sua area ("Segnalazioni"), oppure arrivano da qui tramite importazione del modulo esterno. Race Control serve allo staff per leggerle, gestire le difese e registrare la decisione.</p>
 
-      {mode === "new" && (
-        <ReportForm events={events.rows} drivers={drivers.rows} defaultEvent={eventId}
-          onCancel={() => setMode("")} onSaved={() => { setMode(""); setTick((t) => t + 1); }} />
-      )}
       {mode === "import" && (
         <ImportPanel events={events.rows} driverCands={driverCands} reports={reports}
           onDone={(text) => { setMode(""); setMsg({ ok: true, text }); setTick((t) => t + 1); }} />
@@ -320,44 +314,6 @@ function DefenseForm({ reportId, drivers, onSaved }: { reportId: string; drivers
       <label className="wide">Versione dei fatti<textarea rows={3} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} /></label>
       {err && <p className="alert wide">{err}</p>}
       <div className="row end wide"><button className="btn" onClick={() => setShow(false)}>Annulla</button><button className="btn primary" onClick={() => void save()}>Salva difesa</button></div>
-    </div>
-  );
-}
-
-function ReportForm({ events, drivers, defaultEvent, onCancel, onSaved }: { events: Row[]; drivers: Row[]; defaultEvent: string; onCancel: () => void; onSaved: () => void }) {
-  const [f, setF] = useState<Row>({ event_id: defaultEvent || (events[events.length - 1]?.id ?? ""), session_kind: "race", reporter_driver_id: "", involved: [] as string[], lap: "", corner: "", description: "", media: "" });
-  const [err, setErr] = useState("");
-  const toggle = (id: string) => setF({ ...f, involved: f.involved.includes(id) ? f.involved.filter((x: string) => x !== id) : [...f.involved, id] });
-  async function save() {
-    if (!f.event_id) return setErr("Scegli la gara.");
-    if (!f.involved.length) return setErr("Scegli almeno un pilota segnalato.");
-    const { error } = await supabase.from("incident_reports").insert({
-      event_id: f.event_id, session_kind: f.session_kind, reporter_driver_id: f.reporter_driver_id || null,
-      involved_driver_ids: f.involved, lap: f.lap || null, corner: f.corner || null, description: f.description || null,
-      media_urls: String(f.media).split(/\s+/).filter((x) => x.startsWith("http")),
-    });
-    if (error) return setErr(error.message);
-    onSaved();
-  }
-  return (
-    <div className="card">
-      <h3>Nuova segnalazione</h3>
-      <div className="form-grid">
-        <label>Gara *<select value={f.event_id} onChange={(e) => setF({ ...f, event_id: e.target.value })}>{events.map((e) => <option key={e.id} value={e.id}>R{e.round_number} · {e.title}</option>)}</select></label>
-        <label>Sessione<select value={f.session_kind} onChange={(e) => setF({ ...f, session_kind: e.target.value })}>{KIND.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}</select></label>
-        <label>Segnalato da<select value={f.reporter_driver_id} onChange={(e) => setF({ ...f, reporter_driver_id: e.target.value })}><option value="">—</option>{drivers.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}</select></label>
-        <div className="row"><label style={{ flex: 1 }}>Giro<input value={f.lap} onChange={(e) => setF({ ...f, lap: e.target.value })} /></label><label style={{ flex: 1 }}>Curva<input value={f.corner} onChange={(e) => setF({ ...f, corner: e.target.value })} /></label></div>
-        <div className="wide">
-          <span className="muted" style={{ fontSize: 13 }}>Piloti segnalati *</span>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", maxHeight: 160, overflowY: "auto", marginTop: 6 }}>
-            {drivers.map((d) => <label key={d.id} className="check" style={{ margin: 0 }}><input type="checkbox" checked={f.involved.includes(d.id)} onChange={() => toggle(d.id)} />{d.nickname}</label>)}
-          </div>
-        </div>
-        <label className="wide">Descrizione<textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
-        <label className="wide">Link clip/immagini (uno per riga)<textarea rows={2} value={f.media} onChange={(e) => setF({ ...f, media: e.target.value })} /></label>
-      </div>
-      {err && <p className="alert">{err}</p>}
-      <div className="row end"><button className="btn" onClick={onCancel}>Annulla</button><button className="btn primary" onClick={() => void save()}>Salva segnalazione</button></div>
     </div>
   );
 }

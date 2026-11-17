@@ -131,6 +131,9 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 
 ## Versioni
 
+### 0.18.5 – 17/11/2026
+- **Race Control → Segnalazioni**: tolto il pulsante "+ Nuova segnalazione" dalla pagina dello staff (richiesta DSP: "race control serve allo staff per vederle e decidere"). Le segnalazioni arrivano solo dal pilota (dalla sua area, sezione "Segnalazioni", dalla v0.16.0) o dall'importazione del modulo esterno (CSV), che resta invariata. Race Control resta per leggere, gestire le difese, chiedere il Suggerimento IA e registrare la decisione.
+
 ### 0.18.4 – 17/11/2026
 - **Le Mans Ultimate**: nuovo pulsante "Aggiungi questo evento a Google Calendar" sull'evento aperto, per aggiungere solo gli special event che interessano (uno alla volta), invece di doversi per forza abbonare a tutto il calendario LMU. Il calendario completo (abbonamento che si aggiorna da solo) resta disponibile per chi lo preferisce. Per F1/F2, dove si vuole tutta la stagione, non cambia nulla: resta l'abbonamento all'intero calendario.
 
