@@ -131,6 +131,9 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 
 ## Versioni
 
+### 0.18.3 – 17/11/2026
+- **Nuovi loghi di categoria F1-F6**: disegnati da Claude su richiesta di DSP in stile "gomma da corsa" (fascia colorata come le mescole Pirelli F1 2018, battistrada a tacche, numero in corsivo). Sostituiti i loghi di F1 e F2, aggiunti anche quelli per F3, F4, F5, F6 (assegnabili a nuove categorie dalla pagina Categorie, appena create).
+
 ### 0.18.2 – 17/11/2026
 - **Suggerimento IA**: corretto un bug nello schema inviato a Google Gemini (i campi opzionali non venivano accettati) e sostituito il modello `gemini-2.5-flash`, non più disponibile per le chiavi nuove, con `gemini-3.8-flash`. Aggiunto anche un ritentativo automatico (fino a 3 volte) quando Gemini risponde "modello sovraccarico", frequente nelle ore di punta sul piano gratuito.
 - **Race Control → Segnalazioni**: nuovo pulsante "Cancella segnalazioni…" per selezionare ed eliminare una o più segnalazioni (anche singolarmente, dal dettaglio), con richiesta di conferma. Cancellando una segnalazione si cancellano anche le sue difese e i suggerimenti IA collegati; le decisioni dei giudici già registrate restano valide (patente e classifica non cambiano) ma perdono il collegamento con la segnalazione cancellata. Richiede il permesso Race Control → Elimina.
