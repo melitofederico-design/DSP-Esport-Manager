@@ -22,7 +22,7 @@ const cors = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const GEMINI_MODEL = "gemini-2.5-flash"; // per cambiarlo basta modificare questa riga e ripubblicare la funzione
+const GEMINI_MODEL = "gemini-3.8-flash"; // per cambiarlo basta modificare questa riga e ripubblicare la funzione
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif)(\?.*)?$/i;
 const MAX_IMAGES = 4;
 
@@ -151,10 +151,10 @@ Analizza l'episodio secondo il regolamento sopra riportato (cita gli articoli pe
       properties: {
         analisi: { type: "string", description: "Ragionamento in italiano, con riferimento agli articoli del regolamento pertinenti." },
         esito: { type: "string", enum: ["sanzione", "nessuna_azione"] },
-        secondi_penalita: { type: ["number", "null"] },
-        posizioni_penalita: { type: ["integer", "null"] },
-        punti_patente: { type: ["integer", "null"] },
-        punti_classifica: { type: ["integer", "null"], description: "Positivi o negativi, da togliere/aggiungere alla classifica piloti." },
+        secondi_penalita: { type: "number", nullable: true },
+        posizioni_penalita: { type: "integer", nullable: true },
+        punti_patente: { type: "integer", nullable: true },
+        punti_classifica: { type: "integer", nullable: true, description: "Positivi o negativi, da togliere/aggiungere alla classifica piloti." },
         squalifica: { type: "boolean" },
         warning: { type: "boolean" },
         reprimenda: { type: "boolean" },
@@ -164,23 +164,41 @@ Analizza l'episodio secondo il regolamento sopra riportato (cita gli articoli pe
       },
       required: ["analisi", "esito", "motivazione", "confidenza"],
     };
-    const aiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: proposalSchema },
-      }),
+    const geminiBody = JSON.stringify({
+      contents: [{ role: "user", parts }],
+      generationConfig: { responseMimeType: "application/json", responseSchema: proposalSchema },
     });
-    if (!aiRes.ok) {
-      const t = await aiRes.text();
-      return json(502, { error: `Il servizio IA non ha risposto correttamente (${aiRes.status}): ${t.slice(0, 300)}` });
+    let aiRes: Response | null = null;
+    let lastErrText = "";
+    // Il piano gratuito di Gemini risponde talvolta 503 "modello sovraccarico" nelle ore di punta:
+    // fino a 3 tentativi con una breve pausa, prima di arrendersi e avvisare il giudice.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await new Promise((r) => setTimeout(r, 1500 * attempt));
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+        body: geminiBody,
+      });
+      if (res.ok) { aiRes = res; break; }
+      lastErrText = await res.text();
+      console.error("Gemini HTTP error (tentativo " + (attempt + 1) + ")", res.status, lastErrText.slice(0, 2000));
+      if (res.status !== 503) { aiRes = res; break; } // errore non transitorio: non ha senso ritentare
+    }
+    if (!aiRes || !aiRes.ok) {
+      const status = aiRes?.status ?? 503;
+      const msg = status === 503
+        ? "Il servizio IA (Google Gemini) è momentaneamente sovraccarico. Riprova tra qualche minuto."
+        : `Il servizio IA non ha risposto correttamente (${status}): ${lastErrText.slice(0, 300)}`;
+      return json(502, { error: msg });
     }
     const aiData = await aiRes.json();
     const textOut = aiData?.candidates?.[0]?.content?.parts?.[0]?.text;
     let parsed: Record<string, unknown> | null = null;
     try { parsed = textOut ? JSON.parse(textOut) : null; } catch { parsed = null; }
-    if (!parsed) return json(502, { error: "Il servizio IA non ha restituito una proposta utilizzabile." });
+    if (!parsed) {
+      console.error("Gemini risposta non utilizzabile", JSON.stringify(aiData).slice(0, 2000));
+      return json(502, { error: "Il servizio IA non ha restituito una proposta utilizzabile." });
+    }
     const proposal = { ...parsed, immagini_lette: images.length, link_non_letti: otherUrls };
 
     // 5) Salva e restituisce la proposta (lo storico resta consultabile)
@@ -188,6 +206,7 @@ Analizza l'episodio secondo il regolamento sopra riportato (cita gli articoli pe
 
     return json(200, { suggestion: proposal });
   } catch (e) {
+    console.error("Errore inatteso in race-control-ai", e);
     return json(500, { error: (e as Error).message ?? "Errore inatteso" });
   }
 });

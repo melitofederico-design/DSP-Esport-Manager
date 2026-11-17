@@ -51,6 +51,8 @@ export default function RaceControl() {
   const [tick, setTick] = useState(0);
   const [tab, setTab] = useState<"reports" | "absences">("reports");
   const [prefill, setPrefill] = useState<{ reportId: string; n: number; fields: Row } | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (eventId && !events.rows.some((e) => e.id === eventId)) setEventId("");
@@ -93,6 +95,22 @@ export default function RaceControl() {
   async function setStatus(r: Row, status: string) {
     const { error } = await supabase.from("incident_reports").update({ status }).eq("id", r.id);
     if (error) setMsg({ ok: false, text: error.message }); else setTick((t) => t + 1);
+  }
+  function toggleSelected(id: string) {
+    setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  }
+  async function deleteReports(ids: string[]) {
+    if (!ids.length) return;
+    const decCount = decisions.filter((d) => ids.includes(d.report_id as string)).length;
+    const warn = decCount
+      ? `Attenzione: ${decCount} decisione/i già registrate su quest${ids.length > 1 ? "e segnalazioni" : "a segnalazione"} resteranno valide (patente e classifica non cambiano), ma perderanno il collegamento con la segnalazione cancellata.\n\n`
+      : "";
+    if (!window.confirm(`${warn}Cancellare definitivamente ${ids.length} segnalazione${ids.length > 1 ? "i" : ""} (con le relative difese e suggerimenti IA)? L'operazione non si può annullare.`)) return;
+    const { error } = await supabase.from("incident_reports").delete().in("id", ids);
+    if (error) { setMsg({ ok: false, text: error.message }); return; }
+    setSelected(new Set()); setSelecting(false); setOpen(null);
+    setMsg({ ok: true, text: `Cancellata${ids.length > 1 ? "e" : ""} ${ids.length} segnalazione${ids.length > 1 ? "i" : ""}.` });
+    setTick((t) => t + 1);
   }
   async function toggleDecision(d: Row) {
     const { error } = await supabase.from("decisions").update({ status: d.status === "active" ? "cancelled" : "active" }).eq("id", d.id);
@@ -151,12 +169,23 @@ export default function RaceControl() {
 
       <div className="row between" style={{ flexWrap: "wrap", marginBottom: 12 }}>
         <h3 style={{ margin: 0 }}>Segnalazioni <span className="muted count">{reports.length}{openCount ? ` · ${openCount} da decidere` : ""}</span></h3>
-        {can("race_control", "create") && (
-          <div className="row">
-            <button className="btn" onClick={() => setMode(mode === "import" ? "" : "import")}>Importa dal modulo (CSV)</button>
-            <button className="btn primary" disabled={!events.rows.length} onClick={() => setMode(mode === "new" ? "" : "new")}>+ Nuova segnalazione</button>
-          </div>
-        )}
+        <div className="row" style={{ flexWrap: "wrap" }}>
+          {can("race_control", "delete") && !selecting && reports.length > 0 && (
+            <button className="btn" onClick={() => { setSelecting(true); setSelected(new Set()); }}>Cancella segnalazioni…</button>
+          )}
+          {can("race_control", "delete") && selecting && (
+            <>
+              <button className="btn" onClick={() => { setSelecting(false); setSelected(new Set()); }}>Annulla</button>
+              <button className="btn danger" disabled={!selected.size} onClick={() => void deleteReports([...selected])}>Cancella selezionate ({selected.size})</button>
+            </>
+          )}
+          {can("race_control", "create") && (
+            <>
+              <button className="btn" onClick={() => setMode(mode === "import" ? "" : "import")}>Importa dal modulo (CSV)</button>
+              <button className="btn primary" disabled={!events.rows.length} onClick={() => setMode(mode === "new" ? "" : "new")}>+ Nuova segnalazione</button>
+            </>
+          )}
+        </div>
       </div>
 
       {mode === "new" && (
@@ -176,12 +205,17 @@ export default function RaceControl() {
         const isOpen = open === r.id;
         return (
           <div key={r.id} className="card">
-            <div className="row between" style={{ flexWrap: "wrap", cursor: "pointer" }} onClick={() => setOpen(isOpen ? null : r.id)}>
-              <div>
+            <div className="row between" style={{ flexWrap: "wrap", cursor: selecting ? "default" : "pointer" }} onClick={() => !selecting && setOpen(isOpen ? null : r.id)}>
+              <div className="row" style={{ alignItems: "flex-start" }}>
+                {selecting && (
+                  <input type="checkbox" style={{ marginTop: 4 }} checked={selected.has(r.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggleSelected(r.id)} />
+                )}
+                <div>
                 <strong>{r.code}</strong> <span className="muted">· R{ev?.round_number} {ev?.title} · {KIND.find((k) => k.value === r.session_kind)?.label} · giro {r.lap || "?"}, curva {r.corner || "?"}</span>
                 <div style={{ marginTop: 4 }}>
                   {nick(r.reporter_driver_id) ?? r.reporter_name ?? "?"} segnala{" "}
                   <strong>{(r.involved_driver_ids ?? []).map((id: string) => nick(id)).filter(Boolean).join(", ") || r.involved_names || "?"}</strong>
+                </div>
                 </div>
               </div>
               <span className={`badge${r.status === "open" ? " on" : ""}`}>{STATUS[r.status]}{decs.length ? ` · ${decs.length} decisioni` : ""}{defs.length ? ` · ${defs.length} difese` : ""}</span>
@@ -232,10 +266,11 @@ export default function RaceControl() {
                     initial={prefill && prefill.reportId === r.id ? prefill.fields : undefined}
                     onSaved={() => { setPrefill(null); setTick((t) => t + 1); }} />
                 )}
-                {can("race_control", "update") && (
+                {(can("race_control", "update") || can("race_control", "delete")) && (
                   <div className="row end">
-                    {r.status !== "dismissed" && <button className="btn" onClick={() => void setStatus(r, "dismissed")}>Archivia senza decisione</button>}
-                    {r.status !== "open" && <button className="btn" onClick={() => void setStatus(r, "open")}>Riapri</button>}
+                    {can("race_control", "update") && r.status !== "dismissed" && <button className="btn" onClick={() => void setStatus(r, "dismissed")}>Archivia senza decisione</button>}
+                    {can("race_control", "update") && r.status !== "open" && <button className="btn" onClick={() => void setStatus(r, "open")}>Riapri</button>}
+                    {can("race_control", "delete") && <button className="btn danger" onClick={() => void deleteReports([r.id])}>Cancella segnalazione</button>}
                   </div>
                 )}
               </div>

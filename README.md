@@ -131,6 +131,10 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 
 ## Versioni
 
+### 0.18.2 – 17/11/2026
+- **Suggerimento IA**: corretto un bug nello schema inviato a Google Gemini (i campi opzionali non venivano accettati) e sostituito il modello `gemini-2.5-flash`, non più disponibile per le chiavi nuove, con `gemini-3.8-flash`. Aggiunto anche un ritentativo automatico (fino a 3 volte) quando Gemini risponde "modello sovraccarico", frequente nelle ore di punta sul piano gratuito.
+- **Race Control → Segnalazioni**: nuovo pulsante "Cancella segnalazioni…" per selezionare ed eliminare una o più segnalazioni (anche singolarmente, dal dettaglio), con richiesta di conferma. Cancellando una segnalazione si cancellano anche le sue difese e i suggerimenti IA collegati; le decisioni dei giudici già registrate restano valide (patente e classifica non cambiano) ma perdono il collegamento con la segnalazione cancellata. Richiede il permesso Race Control → Elimina.
+
 ### 0.18.1 – 17/11/2026
 - **Suggerimento IA in Race Control: cambiato il servizio IA da Claude (Anthropic, a pagamento) a Google Gemini (piano gratuito)**, su richiesta di DSP. Nessun'altra funzione cambia: stessa analisi, stessa proposta precompilata, lo stesso avviso che il giudice decide sempre lui. Il secret da impostare su Supabase è ora `GEMINI_API_KEY` (non più `ANTHROPIC_API_KEY`), vedi "Collegare il Suggerimento IA". Attenzione: col piano gratuito Google può usare i contenuti inviati per migliorare i suoi prodotti (scelta consapevole di DSP, vedi README e nota progetto).
 - Valutata e **scartata su richiesta di DSP** l'idea di far leggere a Race Control le indisponibilità/sostituzioni direttamente da un canale Discord (avrebbe richiesto un bot con permesso di leggere i messaggi): nessuna modifica è stata pubblicata per questo.
