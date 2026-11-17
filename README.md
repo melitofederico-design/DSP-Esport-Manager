@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.16.0** (16/11/2026)
+**Versione attuale: 0.17.0** (17/11/2026)
 
 ---
 
@@ -18,6 +18,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Classifiche | Piloti e costruttori calcolate dal database (regolamento 1.6 e 6.2), wild card e sostituti secondo il 5.4.2 |
 | Race Control | Segnalazioni (a mano o importate dal CSV del modulo), difese, scadenze del regolamento 7.3, decisioni dei giudici |
 | Penalità | Secondi, posizioni, squalifica, punti patente, warning, reprimende, ultima posizione, punti in classifica; annullabili |
+| Reclami e ricorsi | Solo il pilota coinvolto in una decisione dei giudici può reclamarla, dalla propria area, entro **48 ore** dalla decisione. Lo staff accoglie o respinge con una risposta scritta; un reclamo accolto registra solo l'esito, la decisione va comunque corretta o annullata a mano in Penalità o Race Control |
 | Patenti a punti | Saldo automatico (massimo 8, a 0 squalifica e ripartenza da 2), 2 warning = -1 punto, storico movimenti |
 | Assenze | Indisponibilità, conteggio assenze, sanzioni **proposte** allo staff (conferma o scarta) |
 | Statistiche e Hall of Fame | Statistiche per pilota e confronto, albo d'oro dal 2017, vittorie di sempre, record |
@@ -75,6 +76,7 @@ Le migrazioni si eseguono **una volta, in ordine**. Ognuna ha (quasi sempre) un 
 | 0018 | `migrations/0018_app_releases.sql` | Versioni pubblicate dell'app e spazio privato "aggiornamenti" | – |
 | 0019 | `migrations/0019_profile_language.sql` | Lingua scelta da ogni utente | – |
 | 0020 | `migrations/0020_driver_area.sql` | Area piloti: ruolo "driver", richieste di registrazione e approvazione, funzioni `pilota_*` (consultazione, indisponibilità, presenze LMU, segnalazioni e difese) | `tests/0020_driver_area_tests.sql` (33) |
+| 0021 | `migrations/0021_appeals.sql` | Reclami e ricorsi: tabella `appeals`, funzione `pilota_submit_appeal` (entro 48 ore, solo la propria decisione), `pilota_licence` aggiornata con `can_appeal`/`appeal` | `tests/0021_appeals_tests.sql` (10) |
 
 Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 
@@ -117,6 +119,12 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.17.0 – 17/11/2026
+- **Reclami e ricorsi**: nuova pagina per lo staff e nuova sezione nella Patente del pilota. Solo il pilota coinvolto in una decisione dei giudici può reclamarla, dalla propria area, entro 48 ore dalla decisione (regolamento interno DSP).
+- Lo staff vede i reclami da decidere in **Reclami e ricorsi**, scrive una risposta per il pilota e **Accoglie** o **Respinge**. Accogliere registra solo l'esito e la risposta: la decisione va comunque corretta o annullata a mano in Penalità o Race Control, come già oggi.
+- Il pilota vede nella propria Patente, su ogni decisione attiva, il tempo rimasto per reclamare (o il reclamo già inviato con l'esito e la risposta dello staff).
+- Database: migrazione 0021.
 
 ### 0.16.0 – 16/11/2026
 - **Area piloti**: i piloti si registrano da soli nell'app (email, password, nickname) con il link "Sei un pilota DSP? Registrati" nella schermata di accesso.

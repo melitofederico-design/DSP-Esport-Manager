@@ -263,8 +263,20 @@ export function StatsPage(ctx: Ctx) {
 
 // ------------------------------------------------------------------ Patente e decisioni
 const KIND: Record<string, string> = { opening: "Saldo iniziale", decision: "Decisione dei giudici", warnings: "Warning", recharge: "Ricarica", manual: "Rettifica manuale" };
+const APPEAL_ST: Record<string, string> = { open: "Reclamo in corso", upheld: "Reclamo accolto", rejected: "Reclamo respinto" };
 export function Licence(ctx: Ctx) {
   const lic = useCall<J>("pilota_licence", {});
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState("");
+  async function appeal(d: J) {
+    const text = (draft[d.id] ?? "").trim();
+    if (!text) return setMsg({ ok: false, text: "Scrivi il motivo del reclamo." });
+    setBusy(d.id);
+    try { await call("pilota_submit_appeal", { p_decision: d.id, p_text: text }); setMsg({ ok: true, text: "Reclamo inviato allo staff." }); setDraft({ ...draft, [d.id]: "" }); lic.reload(); }
+    catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+    setBusy("");
+  }
   return (
     <>
       <h2>Patente e decisioni</h2>
@@ -278,6 +290,7 @@ export function Licence(ctx: Ctx) {
         ))}
       </div>
       <p className="small-note">Regolamento 9: 5 punti iniziali, massimo 8. A zero scatta la squalifica per il GP successivo e si riparte da 2. Ogni 2 warning della stagione: -1 punto.</p>
+      <Msg m={msg} />
       <section className="crud">
         <h3>Decisioni dei giudici</h3>
         {(lic.data?.decisions ?? []).map((d: J) => (
@@ -288,6 +301,22 @@ export function Licence(ctx: Ctx) {
             </div>
             <p><strong>{d.outcome === "no_action" ? "Nessuna azione" : describeDecision(d)}</strong></p>
             {d.reason && <p className="decision-reason">{d.reason}</p>}
+            {d.appeal ? (
+              <div className="card" style={{ background: "var(--panel)", marginTop: 6 }}>
+                <span className={`badge${d.appeal.status === "upheld" ? " on" : ""}`}>{APPEAL_ST[d.appeal.status] ?? d.appeal.status}</span>
+                <p className="decision-reason" style={{ marginTop: 6 }}>Il tuo reclamo: {d.appeal.text}</p>
+                {d.appeal.response && <p className="decision-reason ok-text">Risposta dello staff: {d.appeal.response}</p>}
+              </div>
+            ) : d.can_appeal ? (
+              <div className="form-grid" style={{ marginTop: 6 }}>
+                <label className="wide">Reclama questa decisione (entro il {fmtDateTime(d.appeal_deadline)})
+                  <textarea rows={2} value={draft[d.id] ?? ""} onChange={(e) => setDraft({ ...draft, [d.id]: e.target.value })} />
+                </label>
+                <div className="row wide"><button className="btn small" disabled={busy === d.id} onClick={() => void appeal(d)}>Invia reclamo</button></div>
+              </div>
+            ) : (
+              <p className="small-note">Reclamo non più possibile: sono passate più di 48 ore dalla decisione.</p>
+            )}
           </div>
         ))}
         {!(lic.data?.decisions ?? []).length && <p className="muted">Nessuna decisione.</p>}

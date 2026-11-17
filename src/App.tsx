@@ -23,6 +23,7 @@ import HallOfFame from "./pages/HallOfFame";
 import Statistics from "./pages/Statistics";
 import RaceControl from "./pages/RaceControl";
 import Penalties from "./pages/Penalties";
+import Appeals from "./pages/Appeals";
 import Licenses from "./pages/Licenses";
 import Exports from "./pages/Exports";
 import Twitch from "./pages/Twitch";
@@ -32,7 +33,7 @@ import { useTheme } from "./lib/theme";
 import wordmark from "./assets/dsp-logo-testo.jpg";
 
 // Pagine già sviluppate; le altre mostrano "modulo non ancora sviluppato"
-const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "licenses", "exports", "twitch", "endurance", "registry"];
+const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "appeals", "licenses", "exports", "twitch", "endurance", "registry"];
 
 export default function App() {
   const { session, profile, loading, error, can, signOut, reload } = useAuth();
@@ -146,6 +147,7 @@ export default function App() {
         {page === "statistics" && can("standings", "view") && <Statistics />}
         {page === "race_control" && can("race_control", "view") && <RaceControl />}
         {page === "penalties" && can("penalties", "view") && <Penalties />}
+        {page === "appeals" && can("appeals", "view") && <Appeals />}
         {page === "licenses" && can("licenses", "view") && <Licenses />}
         {page === "exports" && can("exports", "view") && <Exports />}
         {page === "hall_of_fame" && can("standings", "view") && <HallOfFame />}
