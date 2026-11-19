@@ -14,11 +14,20 @@ type Props = {
   sessions: { id: string; label: string }[];
   defaultSessionId?: string;
   initial?: Row;                  // per precompilare dal Suggerimento IA (il giudice verifica/modifica comunque)
+  aiSuggestionId?: string | null;  // se la decisione nasce da un Suggerimento IA: per capire quanto viene seguito nel tempo
   onSaved: () => void;
   onCancel?: () => void;
 };
 
 const num = (v: string): number | null => (v.trim() === "" || isNaN(Number(v)) ? null : Number(v));
+
+// Campi sostanziali di una sanzione (non la motivazione, spesso riformulata anche
+// quando il valore resta lo stesso): usati solo per capire se il Suggerimento IA
+// è stato seguito esattamente o modificato, mai per bloccare o correggere nulla.
+const AI_COMPARE_KEYS = [
+  "outcome", "time_penalty_seconds", "position_penalty", "licence_points", "standings_points",
+  "disqualified", "warning", "reprimand", "back_of_grid_next",
+] as const;
 
 export default function DecisionForm(p: Props) {
   const [f, setF] = useState<Row>({
@@ -52,6 +61,11 @@ export default function DecisionForm(p: Props) {
       reprimand: sanction && !!f.reprimand, back_of_grid_next: sanction && !!f.back_of_grid_next,
       reason: f.reason || null,
     };
+    if (p.aiSuggestionId && p.initial && f.driver_id === p.initial.driver_id) {
+      (row as Record<string, unknown>).ai_suggestion_id = p.aiSuggestionId;
+      (row as Record<string, unknown>).ai_suggestion_followed_exactly =
+        AI_COMPARE_KEYS.every((k) => String(f[k] ?? "") === String(p.initial![k] ?? ""));
+    }
     const { error } = await supabase.from("decisions").insert(row);
     if (!error && p.reportId) await supabase.from("incident_reports").update({ status: "decided" }).eq("id", p.reportId);
     setBusy(false);

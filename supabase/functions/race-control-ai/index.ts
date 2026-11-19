@@ -353,9 +353,11 @@ Analizza l'episodio secondo il regolamento sopra riportato (cita gli articoli pe
     }
     const proposal = { ...parsed, immagini_lette: images.length, video_letto: !!video, video_nota: videoNote || null, link_non_letti: otherUrls };
 
-    await db.from("race_control_ai_suggestions").insert({ report_id: reportId, driver_id: driverId, model: GEMINI_MODEL, proposal, created_by: user.id });
+    const { data: savedSuggestion } = await db.from("race_control_ai_suggestions")
+      .insert({ report_id: reportId, driver_id: driverId, model: GEMINI_MODEL, proposal, created_by: user.id })
+      .select("id").single();
 
-    return json(200, { suggestion: proposal });
+    return json(200, { suggestion: proposal, suggestion_id: savedSuggestion?.id ?? null });
   } catch (e) {
     console.error("Errore inatteso in race-control-ai", e);
     return json(500, { error: (e as Error).message ?? "Errore inatteso" });

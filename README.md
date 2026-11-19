@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.18.7** (17/11/2026)
+**Versione attuale: 0.18.8** (19/11/2026)
 
 ---
 
@@ -130,6 +130,10 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.18.8 – 19/11/2026
+- **Tracciamento del Suggerimento IA (Race Control)**: ora si registra, decisione per decisione, se nasce da un Suggerimento IA e se il giudice l'ha seguito esattamente o l'ha modificato prima di registrarla; un suggerimento generato e mai usato in nessuna decisione conta come "ignorato". Nessuna nuova scelta dell'IA: solo un contatore per capire nel tempo quanto viene davvero usato. Nuovo riquadro in **Regolamenti** con i totali (proposte totali, usate senza modifiche, usate ma modificate, mai usate), visibile a chi ha il permesso Penalità → Visualizza.
+- Database: migrazione 0024 (colonne `ai_suggestion_id` e `ai_suggestion_followed_exactly` su `decisions`, funzione `ai_suggestion_stats()`).
 
 ### 0.18.7 – 17/11/2026
 - **Race Control → Video e chat tra giudici**: su richiesta DSP. Il pilota allega il video dell'episodio come link (campo "Link clip video/immagini", già esistente, solo rietichettato) nella segnalazione o nella difesa; il Suggerimento IA ora guarda anche quel video (al massimo uno, se non è troppo grande), non solo le immagini, e lo segnala chiaramente quando non riesce (video troppo grande, link non raggiungibile, più di un video allegato). Nuova **chat tra giudici** su ogni segnalazione: i giudici si scrivono messaggi semplici, oppure girano una domanda all'IA ("Invia e chiedi all'IA"), che risponde nella stessa conversazione vedendo tutta la cronologia, non solo l'ultima domanda — ma non scrive mai di sua iniziativa. Richiede il permesso Race Control → Crea per scrivere; il permesso Penalità → Crea in più per interpellare l'IA.

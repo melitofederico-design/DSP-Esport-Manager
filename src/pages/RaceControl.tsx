@@ -51,7 +51,7 @@ export default function RaceControl() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [tick, setTick] = useState(0);
   const [tab, setTab] = useState<"reports" | "absences">("reports");
-  const [prefill, setPrefill] = useState<{ reportId: string; n: number; fields: Row } | null>(null);
+  const [prefill, setPrefill] = useState<{ reportId: string; n: number; fields: Row; suggestionId: string | null } | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -249,7 +249,7 @@ export default function RaceControl() {
                   <div className="row" style={{ flexWrap: "wrap", gap: 8, marginTop: 10 }}>
                     {involved.map((d) => (
                       <AiSuggestion key={d.id as string} reportId={r.id} driverId={d.id as string} driverLabel={d.nickname as string}
-                        onUse={(fields) => setPrefill({ reportId: r.id, n: (prefill?.n ?? 0) + 1, fields })} />
+                        onUse={(fields, suggestionId) => setPrefill({ reportId: r.id, n: (prefill?.n ?? 0) + 1, fields, suggestionId })} />
                     ))}
                   </div>
                 )}
@@ -259,6 +259,7 @@ export default function RaceControl() {
                     drivers={involved} allDrivers={drivers.rows} sessions={sessionOptions}
                     defaultSessionId={sessions.rows.find((x) => x.event_id === r.event_id && x.kind === (r.session_kind === "sprint" ? "sprint" : "race"))?.id}
                     initial={prefill && prefill.reportId === r.id ? prefill.fields : undefined}
+                    aiSuggestionId={prefill && prefill.reportId === r.id ? prefill.suggestionId : null}
                     onSaved={() => { setPrefill(null); setTick((t) => t + 1); }} />
                 )}
 

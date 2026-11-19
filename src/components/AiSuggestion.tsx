@@ -44,18 +44,20 @@ export function proposalToDecisionFields(p: Proposal, driverId: string): Row {
 }
 
 export default function AiSuggestion({ reportId, driverId, driverLabel, onUse }: {
-  reportId: string; driverId: string; driverLabel: string; onUse: (fields: Row) => void;
+  reportId: string; driverId: string; driverLabel: string; onUse: (fields: Row, suggestionId: string | null) => void;
 }) {
   const [result, setResult] = useState<Proposal | null>(null);
+  const [suggestionId, setSuggestionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
   async function ask() {
-    setBusy(true); setErr(""); setResult(null);
+    setBusy(true); setErr(""); setResult(null); setSuggestionId(null);
     const { data, error } = await supabase.functions.invoke("race-control-ai", { body: { report_id: reportId, driver_id: driverId } });
     setBusy(false);
     if (error || data?.error) return setErr(data?.error || error?.message || "Il suggerimento IA non è riuscito.");
     setResult(data.suggestion as Proposal);
+    setSuggestionId((data.suggestion_id as string) ?? null);
   }
 
   return (
@@ -93,7 +95,7 @@ export default function AiSuggestion({ reportId, driverId, driverLabel, onUse }:
           )}
           <div className="row end" style={{ marginTop: 8 }}>
             <button className="btn small" onClick={() => { setResult(null); setErr(""); }}>Richiudi</button>
-            <button className="btn small primary" onClick={() => onUse(proposalToDecisionFields(result, driverId))}>Usa questo suggerimento</button>
+            <button className="btn small primary" onClick={() => onUse(proposalToDecisionFields(result, driverId), suggestionId)}>Usa questo suggerimento</button>
           </div>
           <p className="small-note" style={{ marginTop: 8 }}>Verifica sempre: la decisione la registri tu.</p>
         </div>
