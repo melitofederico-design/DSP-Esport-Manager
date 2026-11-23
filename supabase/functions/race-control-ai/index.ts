@@ -235,12 +235,14 @@ ${videoNote ? `### Nota sul video\n${videoNote}` : ""}`;
     if (video) contextParts.push({ fileData: { mimeType: video.mimeType, fileUri: video.fileUri } });
 
     // Chiamata a Gemini con ritentativo automatico sui 503 "modello sovraccarico"
-    // (frequente nelle ore di punta sul piano gratuito).
+    // (frequente nelle ore di punta sul piano gratuito). Portato da 3 a 5 tentativi
+    // il 23/11/2026 (richiesta DSP), dopo un caso reale in cui 3 tentativi non sono
+    // bastati: Google ha risposto "sovraccarico" 3 volte di fila nel giro di ~7 secondi.
     // deno-lint-ignore no-explicit-any
     async function callGemini(requestBody: Record<string, unknown>): Promise<{ ok: true; data: any } | { ok: false; error: string }> {
       let lastErrText = "";
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (attempt > 0) await new Promise((r) => setTimeout(r, 1500 * attempt));
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (attempt > 0) await new Promise((r) => setTimeout(r, 2000 * attempt));
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
           method: "POST",
           headers: { "content-type": "application/json", "x-goog-api-key": apiKey },

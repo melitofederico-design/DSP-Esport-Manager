@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.18.8** (19/11/2026)
+**Versione attuale: 0.18.9** (23/11/2026)
 
 ---
 
@@ -130,6 +130,10 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.18.9 – 23/11/2026
+- **Corretta la chat tra giudici in Race Control, che non funzionava mai**: dalla v0.18.7 mancava un permesso di base sulla tabella della chat (`grant` per i ruoli "authenticated" e "service_role" — non le policy di sicurezza, proprio l'accesso alla tabella), quindi ogni messaggio falliva subito con "permission denied for table race_control_chat". Trovato e corretto il 23/11/2026 dopo una segnalazione DSP. Database: migrazione 0026 (il file 0023, risultato mancante dal repository, è stato anche ricostruito fedelmente da quanto già applicato sul database).
+- **Suggerimento IA: più tentativi quando Google Gemini è sovraccarico**: da 3 a 5 tentativi automatici (con attese leggermente più lunghe) sui 503 "modello sovraccarico" del piano gratuito, dopo un caso reale in cui 3 tentativi non sono bastati. Resta comunque un limite del servizio gratuito di Google, non eliminabile del tutto: se capita ancora, riprovare dopo un minuto.
 
 ### 0.18.8 – 19/11/2026
 - **Tracciamento del Suggerimento IA (Race Control)**: ora si registra, decisione per decisione, se nasce da un Suggerimento IA e se il giudice l'ha seguito esattamente o l'ha modificato prima di registrarla; un suggerimento generato e mai usato in nessuna decisione conta come "ignorato". Nessuna nuova scelta dell'IA: solo un contatore per capire nel tempo quanto viene davvero usato. Nuovo riquadro in **Regolamenti** con i totali (proposte totali, usate senza modifiche, usate ma modificate, mai usate), visibile a chi ha il permesso Penalità → Visualizza.
