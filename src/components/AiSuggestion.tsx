@@ -22,6 +22,7 @@ type Proposal = {
   video_letto: boolean;
   video_nota: string | null;
   link_non_letti: string[];
+  fornito_da?: string; // presente solo quando Gemini era sovraccarico e ha risposto la riserva (Groq)
 };
 
 const CONF_LABEL: Record<string, string> = { bassa: "Confidenza bassa", media: "Confidenza media", alta: "Confidenza alta" };
@@ -74,6 +75,11 @@ export default function AiSuggestion({ reportId, driverId, driverLabel, onUse }:
             <strong>Suggerimento IA per {driverLabel}</strong>
             <span className="badge">{CONF_LABEL[result.confidenza] ?? result.confidenza}</span>
           </div>
+          {result.fornito_da && (
+            <p className="small-note" style={{ color: "var(--warn, #c77)" }}>
+              Google Gemini era sovraccarico: questa proposta arriva dalla riserva ({result.fornito_da}). Verificala con un'attenzione in più.
+            </p>
+          )}
           <p style={{ whiteSpace: "pre-wrap", margin: "8px 0" }}>{result.analisi}</p>
           <p className="small-note" style={{ margin: "0 0 8px" }}>
             Proposta: {result.esito === "nessuna_azione" ? "nessuna azione" : [

@@ -22,6 +22,19 @@
 // Nota per DSP: con il piano gratuito di Gemini, Google può usare i contenuti
 // inviati (testo, immagini, video) per migliorare i suoi prodotti; è una scelta
 // presa insieme a DSP il 17/11/2026 al posto di un servizio a pagamento.
+//
+// Riserva Groq (23/11/2026, richiesta DSP): quando Gemini è sovraccarico e tutti
+// i tentativi sono esauriti (503 "modello sovraccarico" per 5 volte di fila), e
+// SOLO in quel caso, la richiesta viene rigirata a Groq (modello Qwen con visione,
+// piano gratuito) come riserva — non al primo errore qualsiasi, solo quando Gemini
+// è davvero inutilizzabile in quel momento. Chiave in GROQ_API_KEY (opzionale: se
+// manca, la riserva è semplicemente disattivata e l'errore originale di Gemini
+// viene restituito come prima). Nota per DSP: secondo il contratto di Groq, a
+// differenza del piano gratuito di Gemini, i contenuti inviati via API NON vengono
+// usati per allenare i modelli (salvo autorizzazione esplicita del cliente) — quindi
+// su questo aspetto specifico Groq è anzi più prudente di Gemini gratuito. La
+// riserva non vede il video allegato (quello passa solo per i File di Gemini): in
+// quel caso il giudice va avvisato che l'analisi si basa solo su testo e immagini.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cors = {
@@ -32,6 +45,7 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const GEMINI_MODEL = "gemini-3.8-flash"; // per cambiarlo basta modificare questa riga e ripubblicare la funzione
+const GROQ_MODEL = "qwen/qwen3.8-27b"; // riserva: unico modello Groq con visione disponibile, usato solo se Gemini è esaurito
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif)(\?.*)?$/i;
 const VIDEO_EXT = /\.(mp4|mov|webm|avi|mkv|m4v|3gp|wmv|mpg|mpeg)(\?.*)?$/i;
 const MAX_IMAGES = 4;
@@ -121,6 +135,7 @@ Deno.serve(async (req) => {
     const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const apiKey = Deno.env.get("GEMINI_API_KEY");
+    const groqApiKey = Deno.env.get("GROQ_API_KEY"); // opzionale: riserva attiva solo se presente
 
     // 1) Chi chiama?
     const caller = createClient(url, anon, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, db: { schema: "dsp" } });
@@ -238,8 +253,7 @@ ${videoNote ? `### Nota sul video\n${videoNote}` : ""}`;
     // (frequente nelle ore di punta sul piano gratuito). Portato da 3 a 5 tentativi
     // il 23/11/2026 (richiesta DSP), dopo un caso reale in cui 3 tentativi non sono
     // bastati: Google ha risposto "sovraccarico" 3 volte di fila nel giro di ~7 secondi.
-    // deno-lint-ignore no-explicit-any
-    async function callGemini(requestBody: Record<string, unknown>): Promise<{ ok: true; data: any } | { ok: false; error: string }> {
+    async function callGemini(requestBody: Record<string, unknown>): Promise<{ ok: true; text: string } | { ok: false; error: string; overloaded?: true }> {
       let lastErrText = "";
       for (let attempt = 0; attempt < 5; attempt++) {
         if (attempt > 0) await new Promise((r) => setTimeout(r, 2000 * attempt));
@@ -248,15 +262,91 @@ ${videoNote ? `### Nota sul video\n${videoNote}` : ""}`;
           headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify(requestBody),
         });
-        if (res.ok) return { ok: true, data: await res.json() };
+        if (res.ok) {
+          // deno-lint-ignore no-explicit-any
+          const data: any = await res.json();
+          const text = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "")?.join("\n")?.trim();
+          if (!text) return { ok: false, error: "Il servizio IA non ha restituito una risposta utilizzabile." };
+          return { ok: true, text };
+        }
         lastErrText = await res.text();
         console.error("Gemini HTTP error (tentativo " + (attempt + 1) + ")", res.status, lastErrText.slice(0, 2000));
         if (res.status !== 503) {
           return { ok: false, error: `Il servizio IA non ha risposto correttamente (${res.status}): ${lastErrText.slice(0, 300)}` };
         }
       }
-      return { ok: false, error: "Il servizio IA (Google Gemini) è momentaneamente sovraccarico. Riprova tra qualche minuto." };
+      return { ok: false, error: "Il servizio IA (Google Gemini) è momentaneamente sovraccarico. Riprova tra qualche minuto.", overloaded: true };
     }
+
+    // Riserva: usata SOLO quando callGemini torna "overloaded" (5/5 tentativi esauriti per 503)
+    // e GROQ_API_KEY è impostata. Formato Groq = compatibile OpenAI (messages/content), diverso
+    // da quello di Gemini (contents/parts): questa funzione traduce da un array di "contents"
+    // in stile Gemini, così le due chiamate sopra (ask/suggest) non devono duplicare la logica.
+    function toGroqContent(parts: unknown[]) {
+      // deno-lint-ignore no-explicit-any
+      const out: any[] = [];
+      for (const part of parts as any[]) {
+        if (part?.text !== undefined) out.push({ type: "text", text: part.text });
+        else if (part?.inlineData) out.push({ type: "image_url", image_url: { url: `data:${part.inlineData.mimeType};base64,${part.inlineData.data}` } });
+        // part.fileData (video caricato su Gemini) non è utilizzabile dalla riserva: viene scartato
+        // silenziosamente qui; la nota che avvisa il giudice va aggiunta UNA sola volta da chi
+        // costruisce "contents" (vedi VIDEO_NOTA_RISERVA sotto), non ad ogni messaggio.
+      }
+      return out;
+    }
+
+    async function callGroq(
+      contents: { role: string; parts: unknown[] }[],
+      opts?: { json?: boolean },
+    ): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+      if (!groqApiKey) return { ok: false, error: "riserva Groq non configurata (manca GROQ_API_KEY)" };
+      try {
+        const messages = contents.map((c) => ({
+          role: c.role === "model" ? "assistant" : c.role === "system" ? "system" : "user",
+          content: toGroqContent(c.parts),
+        }));
+        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${groqApiKey}` },
+          body: JSON.stringify({ model: GROQ_MODEL, messages, ...(opts?.json ? { response_format: { type: "json_object" } } : {}) }),
+        });
+        if (!res.ok) {
+          const t = await res.text();
+          console.error("Groq HTTP error", res.status, t.slice(0, 2000));
+          return { ok: false, error: `anche la riserva Groq ha risposto con un errore (${res.status})` };
+        }
+        // deno-lint-ignore no-explicit-any
+        const data: any = await res.json();
+        const text = data?.choices?.[0]?.message?.content?.trim();
+        if (!text) return { ok: false, error: "la riserva Groq non ha restituito una risposta utilizzabile" };
+        return { ok: true, text };
+      } catch (e) {
+        console.error("Groq errore di rete", e);
+        return { ok: false, error: "la riserva Groq non è raggiungibile al momento" };
+      }
+    }
+
+    // Prova Gemini; se è sovraccarico (ed esiste una riserva configurata) prova Groq.
+    // Per qualsiasi altro errore di Gemini (chiave sbagliata, richiesta malformata, ecc.)
+    // NON si passa alla riserva: non è "Gemini offline", è un problema da correggere.
+    async function callAI(
+      geminiBody: Record<string, unknown>,
+      groqContents: { role: string; parts: unknown[] }[],
+      opts?: { json?: boolean },
+    ): Promise<{ ok: true; text: string; model: string; viaReserve: boolean } | { ok: false; error: string }> {
+      const primary = await callGemini(geminiBody);
+      if (primary.ok) return { ok: true, text: primary.text, model: GEMINI_MODEL, viaReserve: false };
+      if (!primary.overloaded || !groqApiKey) return { ok: false, error: primary.error };
+      const reserve = await callGroq(groqContents, opts);
+      if (!reserve.ok) return { ok: false, error: `${primary.error} Anche ${reserve.error}.` };
+      // Il nome del modello salvato/mostrato include la nota "riserva": sia la chat
+      // (RaceControlChat.tsx mostra direttamente "IA (<ai_model>)") sia la pagina
+      // Regolamenti/statistiche devono poter distinguere a colpo d'occhio una risposta
+      // di riserva da una normale di Gemini, senza bisogno di altre modifiche.
+      return { ok: true, text: reserve.text, model: `${GROQ_MODEL} — riserva, Gemini sovraccarico`, viaReserve: true };
+    }
+
+    const VIDEO_NOTA_RISERVA = "Nota: in questa modalità di riserva il video allegato NON è visibile. Basa l'analisi solo sul testo e sulle eventuali immagini, e dillo chiaramente se il video era rilevante.";
 
     // ------------------------------------------------------------- action "ask": chat con l'IA
     if (action === "ask") {
@@ -276,19 +366,26 @@ ${videoNote ? `### Nota sul video\n${videoNote}` : ""}`;
         parts: [{ text: `${m.author_kind === "ai" ? "" : `${m.author_name ?? "Staff"}: `}${m.message}` }],
       }));
 
-      const result = await callGemini({
-        contents: [{ role: "user", parts: contextParts }, { role: "model", parts: [{ text: "Ho letto la segnalazione, le difese, il regolamento e gli allegati. Sono pronto a rispondere alle domande dei giudici." }] }, ...chatTurns],
-      });
+      const chatTurnsForModel: { role: string; parts: unknown[] }[] = [
+        { role: "user", parts: contextParts },
+        { role: "model", parts: [{ text: "Ho letto la segnalazione, le difese, il regolamento e gli allegati. Sono pronto a rispondere alle domande dei giudici." }] },
+        ...chatTurns,
+      ];
+      // Variante per la riserva Groq: stessa cronologia, ma con una nota (una sola volta, nel primo
+      // messaggio) se c'era un video allegato che Groq non può vedere.
+      const groqChatTurns = video
+        ? [{ ...chatTurnsForModel[0], parts: [...chatTurnsForModel[0].parts, { text: VIDEO_NOTA_RISERVA }] }, ...chatTurnsForModel.slice(1)]
+        : chatTurnsForModel;
+      const result = await callAI(
+        { contents: chatTurnsForModel },
+        groqChatTurns,
+      );
       if (!result.ok) return json(200, { chat_message: askedRow, ai_error: result.error });
 
-      const reply = result.data?.candidates?.[0]?.content?.parts
-        ?.map((p: { text?: string }) => p.text ?? "")
-        ?.join("\n")
-        ?.trim();
-      if (!reply) return json(200, { chat_message: askedRow, ai_error: "Il servizio IA non ha restituito una risposta utilizzabile." });
-
+      const reply = result.text;
+      const aiAuthorName = `IA (${result.model})`;
       const { data: aiRow, error: aiInsErr } = await db.from("race_control_chat")
-        .insert({ report_id: reportId, author_kind: "ai", author_name: `IA (${GEMINI_MODEL})`, message: reply, ai_model: GEMINI_MODEL })
+        .insert({ report_id: reportId, author_kind: "ai", author_name: aiAuthorName, message: reply, ai_model: result.model })
         .select("*").single();
       if (aiInsErr) return json(200, { chat_message: askedRow, ai_error: aiInsErr.message });
       return json(200, { chat_message: askedRow, ai_message: aiRow });
@@ -340,23 +437,40 @@ Analizza l'episodio secondo il regolamento sopra riportato (cita gli articoli pe
       },
       required: ["analisi", "esito", "motivazione", "confidenza"],
     };
-    const result = await callGemini({
-      contents: [{ role: "user", parts: suggestParts }],
-      generationConfig: { responseMimeType: "application/json", responseSchema: proposalSchema },
-    });
+    // Groq non accetta un "responseSchema" come Gemini: se si arriva alla riserva, lo schema
+    // va descritto nel prompt e il JSON risultante va validato a mano (meno garanzie, ma solo
+    // per i momenti in cui Gemini è comunque inutilizzabile).
+    const schemaHintPerRiserva = `Rispondi SOLO con un oggetto JSON valido, senza testo prima o dopo, con esattamente questi campi:
+{"analisi": string, "esito": "sanzione" o "nessuna_azione", "secondi_penalita": number o null, "posizioni_penalita": number intero o null, "punti_patente": number intero o null, "punti_classifica": number intero o null, "squalifica": boolean, "warning": boolean, "reprimenda": boolean, "ultima_posizione_prossimo_gp": boolean, "motivazione": string, "confidenza": "bassa" o "media" o "alta"}`;
+
+    const groqSuggestParts = video ? [...suggestParts, { text: VIDEO_NOTA_RISERVA }, { text: schemaHintPerRiserva }] : [...suggestParts, { text: schemaHintPerRiserva }];
+    const result = await callAI(
+      {
+        contents: [{ role: "user", parts: suggestParts }],
+        generationConfig: { responseMimeType: "application/json", responseSchema: proposalSchema },
+      },
+      [{ role: "user", parts: groqSuggestParts }],
+      { json: true },
+    );
     if (!result.ok) return json(502, { error: result.error });
 
-    const textOut = result.data?.candidates?.[0]?.content?.parts?.[0]?.text;
     let parsed: Record<string, unknown> | null = null;
-    try { parsed = textOut ? JSON.parse(textOut) : null; } catch { parsed = null; }
+    try { parsed = JSON.parse(result.text); } catch { parsed = null; }
     if (!parsed) {
-      console.error("Gemini risposta non utilizzabile", JSON.stringify(result.data).slice(0, 2000));
+      console.error("Risposta IA non utilizzabile", result.text.slice(0, 2000));
       return json(502, { error: "Il servizio IA non ha restituito una proposta utilizzabile." });
     }
-    const proposal = { ...parsed, immagini_lette: images.length, video_letto: !!video, video_nota: videoNote || null, link_non_letti: otherUrls };
+    const proposal = {
+      ...parsed,
+      immagini_lette: images.length,
+      video_letto: !!video && !result.viaReserve,
+      video_nota: result.viaReserve && video ? "Il video non è stato analizzato: era attiva la riserva Groq, che non lo supporta." : (videoNote || null),
+      link_non_letti: otherUrls,
+      ...(result.viaReserve ? { fornito_da: result.model } : {}),
+    };
 
     const { data: savedSuggestion } = await db.from("race_control_ai_suggestions")
-      .insert({ report_id: reportId, driver_id: driverId, model: GEMINI_MODEL, proposal, created_by: user.id })
+      .insert({ report_id: reportId, driver_id: driverId, model: result.model, proposal, created_by: user.id })
       .select("id").single();
 
     return json(200, { suggestion: proposal, suggestion_id: savedSuggestion?.id ?? null });

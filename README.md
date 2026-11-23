@@ -118,6 +118,16 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 4. Il testo del regolamento che l'IA usa è quello della pagina **Regolamenti**: tenerlo aggiornato all'ultima revisione ufficiale.
 5. Si usa il piano **gratuito** di Google Gemini (nessun costo). Attenzione: con il piano gratuito, Google può usare i testi e le immagini inviate per migliorare i suoi prodotti (scelta presa con DSP il 17/11/2026, al posto di un servizio a pagamento come Claude che non userebbe i dati per l'addestramento). Il piano gratuito ha anche un limite di richieste al minuto/giorno: in caso di uso molto intenso potrebbe essere necessario attendere o passare a un servizio a pagamento.
 
+## Riserva Groq (quando Gemini è sovraccarico) — opzionale
+
+Dal 23/11/2026, se Gemini risponde "sovraccarico" 5 volte di fila, la richiesta viene rigirata automaticamente a **Groq** (un secondo servizio IA gratuito), solo in quel caso. Senza questa chiave l'app funziona esattamente come prima (resta solo l'errore di Gemini quando è sovraccarico); con la chiave, nei momenti di sovraccarico il giudice riceve comunque una risposta, chiaramente etichettata come "riserva".
+
+1. Su https://console.groq.com → creare un account e generare una **API key** (gratuita).
+2. Su Supabase → **Edge Functions → Secrets**: aggiungere `GROQ_API_KEY` con quella chiave (mai nell'app, mai su GitHub, mai in chat).
+3. Nessun altro passaggio: la riserva si attiva da sola appena la chiave è presente.
+4. Differenza importante rispetto a Gemini gratuito: secondo il contratto di Groq, i contenuti inviati via API **non** vengono usati per allenare i modelli (salvo autorizzazione esplicita), quindi su questo aspetto Groq è più prudente del piano gratuito di Gemini.
+5. Limite noto: la riserva **non vede i video** allegati (solo testo e immagini), perché il caricamento video passa esclusivamente dai File di Gemini. Lo si vede chiaramente nella risposta ("riserva" nel nome del modello, nota sul video non analizzato).
+
 ## Sicurezza
 
 - Nell'app c'è solo la chiave **pubblica** di Supabase. La chiave segreta (service_role) non va mai nell'app né su GitHub.
@@ -130,6 +140,9 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 ---
 
 ## Versioni
+
+### 0.18.10 – 23/11/2026
+- **Riserva Groq per il Suggerimento IA e la chat di Race Control**: quando Google Gemini esaurisce i 5 tentativi (sovraccarico persistente), e SOLO in quel caso, la richiesta viene rigirata automaticamente a Groq (servizio IA gratuito alternativo, modello Qwen con visione), invece di restituire subito un errore al giudice. Richiesta DSP, dopo i sovraccarichi Gemini del 23/11/2026 (vedi anche v0.18.9). Opzionale: senza il secret `GROQ_API_KEY` su Supabase la riserva resta disattivata e il comportamento è identico a prima. Quando la riserva risponde, lo si vede chiaramente (in chat nel nome dell'IA, nel Suggerimento con un avviso "era attiva la riserva, verifica con un'attenzione in più"); i video allegati non sono visibili alla riserva (solo testo e immagini), e questo viene segnalato al giudice. Vedi "Collegare la riserva Groq" sopra per i dettagli, incluso il confronto sull'uso dei dati rispetto al piano gratuito di Gemini.
 
 ### 0.18.9 – 23/11/2026
 - **Corretta la chat tra giudici in Race Control, che non funzionava mai**: dalla v0.18.7 mancava un permesso di base sulla tabella della chat (`grant` per i ruoli "authenticated" e "service_role" — non le policy di sicurezza, proprio l'accesso alla tabella), quindi ogni messaggio falliva subito con "permission denied for table race_control_chat". Trovato e corretto il 23/11/2026 dopo una segnalazione DSP. Database: migrazione 0026 (il file 0023, risultato mancante dal repository, è stato anche ricostruito fedelmente da quanto già applicato sul database).
