@@ -268,6 +268,11 @@ async function sync(db: ReturnType<typeof createClient>) {
           seenExternal.add(extId);
         }
 
+        // Il modulo non ha una domanda dedicata a "chi sta segnalando": "PILOTI COINVOLTI" a volte
+        // elenca solo il pilota segnalato, a volte anche chi segnala, senza distinguerli in modo
+        // affidabile (controllato riga per riga sui dati reali il 23/11/2026). Non si inventa un
+        // responsabile: reporter_name/reporter_driver_id restano vuoti finché DSP non decide come
+        // identificarlo (es. domanda in più nel modulo, o indirizzo email raccolto da Google Forms).
         newReports.push({
           event_id: ev.id, code: null, external_id: extId, session_kind: sessionKindOf(cell(row, map, "sessione")),
           reporter_name: null, reporter_driver_id: null, involved_names: names || null, involved_driver_ids: [...new Set(involved)],

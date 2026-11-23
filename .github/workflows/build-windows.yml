@@ -13,6 +13,8 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -66,4 +68,26 @@ jobs:
           curl -sS --fail-with-body -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" -d "$BODY"
           echo
           echo "Versione $VERSION pubblicata: le app la vedranno con Cerca aggiornamenti."
+          echo "$VERSION" > "$RUNNER_TEMP/version.txt"
+          printf '%s' "$NOTES" > "$RUNNER_TEMP/notes.md"
+
+      - name: Crea/aggiorna il changelog su GitHub (Releases)
+        if: ${{ inputs.pubblica }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(cat "$RUNNER_TEMP/version.txt")
+          FILE=$(ls src-tauri/target/release/bundle/nsis/*.exe | head -n 1)
+          TAG="v$VERSION"
+          NOTES_FILE="$RUNNER_TEMP/notes.md"
+          if [ ! -s "$NOTES_FILE" ]; then echo "Nessuna novità trovata nel changelog" > "$NOTES_FILE"; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+            gh release edit "$TAG" --title "DSP eSport Manager $VERSION" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" "$FILE" --title "DSP eSport Manager $VERSION" --notes-file "$NOTES_FILE"
+          fi
+          echo "Changelog pubblicato su GitHub: release $TAG."
 

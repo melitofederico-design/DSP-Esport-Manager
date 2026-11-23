@@ -43,6 +43,8 @@ Regola generale: **gli amministratori possono modificare a mano qualsiasi dato**
 
 Per pubblicare una versione: **Actions → Build installer Windows → Run workflow** con la spunta **Pubblica come aggiornamento**. Serve una sola volta il codice `RELEASE_TOKEN` (stesso valore) in GitHub → Settings → Secrets and variables → Actions → Secrets e in Supabase → Edge Functions → Secrets.
 
+Con la stessa spunta, la build crea/aggiorna anche una **Release su GitHub** (tab "Releases" del repository): titolo con il numero di versione, il changelog preso dalla sezione "### VERSIONE" di questo README come note della release, e l'installer `.exe` allegato per chi vuole scaricarlo direttamente da lì. Succede in automatico, nessuna azione manuale richiesta oltre alla spunta già citata.
+
 Installazione manuale (prima volta o in alternativa):
 
 1. Caricare su GitHub **il contenuto** dello zip (cartelle `src`, `src-tauri`, `public`, `scripts`, `supabase` e i file) nella **pagina principale** del repository, non dentro una cartella in più.
