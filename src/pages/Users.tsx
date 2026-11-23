@@ -45,17 +45,55 @@ function PermMatrix({ value, onChange }: { value: PermSet; onChange: (v: PermSet
 
 const toList = (s: PermSet) => [...s].map((k) => { const [module, action] = k.split(":"); return { module, action }; });
 
+type CatRow = { id: string; code: string; name: string; championship_id: string };
+type ChampRow = { id: string; name: string };
+
+// Giudici per categoria (23/11/2026): selettore a caselle per limitare un account a una o
+// più categorie di Race Control/Penalità. Nessuna selezione = nessuna restrizione (vede e
+// gestisce tutto, come oggi): va detto chiaramente, altrimenti sembra "nessun accesso".
+function CategoryPicker({ cats, champs, value, onChange }: { cats: CatRow[]; champs: ChampRow[]; value: Set<string>; onChange: (v: Set<string>) => void }) {
+  const champName = (id: string) => champs.find((c) => c.id === id)?.name ?? "?";
+  const multiChamp = new Set(cats.map((c) => c.championship_id)).size > 1;
+  const toggle = (id: string) => {
+    const n = new Set(value);
+    n.has(id) ? n.delete(id) : n.add(id);
+    onChange(n);
+  };
+  return (
+    <div className="wide">
+      <p className="small-note" style={{ marginTop: 0 }}>
+        Nessuna categoria selezionata = l'account vede e gestisce <strong>tutte</strong> le categorie (comportamento di oggi).
+        Selezionane una o più per limitarlo (es. un account "giudice F1" che vede solo le segnalazioni F1).
+      </p>
+      <div className="row" style={{ flexWrap: "wrap", gap: 10 }}>
+        {cats.map((c) => (
+          <label key={c.id} className="row" style={{ gap: 6, alignItems: "center" }}>
+            <input type="checkbox" checked={value.has(c.id)} onChange={() => toggle(c.id)} />
+            {c.code}{multiChamp ? ` (${champName(c.championship_id)})` : ""}
+          </label>
+        ))}
+        {cats.length === 0 && <span className="muted">Nessuna categoria creata.</span>}
+      </div>
+    </div>
+  );
+}
+
 export default function Users() {
   const { profile: me } = useAuth();
   const [users, setUsers] = useState<Profile[]>([]);
   const [perms, setPerms] = useState<Record<string, PermSet>>({});
+  const [cats, setCats] = useState<CatRow[]>([]);
+  const [champs, setChamps] = useState<ChampRow[]>([]);
+  const [judgeCats, setJudgeCats] = useState<Record<string, Set<string>>>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [editPerms, setEditPerms] = useState<PermSet>(new Set());
+  const [editCats, setEditCats] = useState<Set<string>>(new Set());
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ email: "", name: "", role: "guest", password: randomPassword() });
   const [newPerms, setNewPerms] = useState<PermSet>(new Set());
+  const [newCats, setNewCats] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     const { data: p, error } = await supabase.from("profiles").select("*").order("created_at");
@@ -67,6 +105,16 @@ export default function Users() {
       (map[x.user_id] ??= new Set()).add(`${x.module}:${x.action}`);
     });
     setPerms(map);
+    const [{ data: c }, { data: ch }, { data: jc }] = await Promise.all([
+      supabase.from("categories").select("id,code,name,championship_id").order("sort_order"),
+      supabase.from("championships").select("id,name"),
+      supabase.from("judge_categories").select("user_id,category_id"),
+    ]);
+    setCats((c ?? []) as CatRow[]);
+    setChamps((ch ?? []) as ChampRow[]);
+    const jmap: Record<string, Set<string>> = {};
+    (jc ?? []).forEach((x: { user_id: string; category_id: string }) => { (jmap[x.user_id] ??= new Set()).add(x.category_id); });
+    setJudgeCats(jmap);
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -89,11 +137,13 @@ export default function Users() {
   async function createUser() {
     await run(async () => {
       await callAdmin({ action: "create_user", email: form.email, display_name: form.name, role: form.role,
-        password: form.password, permissions: form.role === "guest" ? toList(newPerms) : [] });
+        password: form.password, permissions: form.role === "guest" ? toList(newPerms) : [],
+        judge_categories: form.role === "guest" ? [...newCats] : [] });
       setCreating(false);
     }, `Utente creato. Password temporanea da comunicare: ${form.password}`);
     setForm({ email: "", name: "", role: "guest", password: randomPassword() });
     setNewPerms(new Set());
+    setNewCats(new Set());
   }
 
   return (
@@ -107,7 +157,7 @@ export default function Users() {
 
       <div className="card table-wrap">
         <table>
-          <thead><tr><th>Nome</th><th>Email</th><th>Ruolo</th><th>Stato</th><th>Permessi</th><th></th></tr></thead>
+          <thead><tr><th>Nome</th><th>Email</th><th>Ruolo</th><th>Stato</th><th>Permessi</th><th>Categorie Race Control</th><th></th></tr></thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.id}>
@@ -116,9 +166,10 @@ export default function Users() {
                 <td><span className={`badge ${u.role}`}>{u.role === "admin" ? "Admin" : "Guest"}</span></td>
                 <td><span className={`badge ${u.active ? "on" : "off"}`}>{u.active ? "Attivo" : "Disattivato"}</span></td>
                 <td>{u.role === "admin" ? "Tutti" : `${perms[u.id]?.size ?? 0} assegnati`}</td>
+                <td>{u.role === "admin" ? "Tutte" : !judgeCats[u.id]?.size ? "Tutte" : cats.filter((c) => judgeCats[u.id]?.has(c.id)).map((c) => c.code).join(", ") || "—"}</td>
                 <td className="actions">
                   {u.role === "guest" && (
-                    <button className="btn small" onClick={() => { setEditing(u); setEditPerms(new Set(perms[u.id] ?? [])); }}>Permessi</button>
+                    <button className="btn small" onClick={() => { setEditing(u); setEditPerms(new Set(perms[u.id] ?? [])); setEditCats(new Set(judgeCats[u.id] ?? [])); }}>Permessi</button>
                   )}
                   {u.id !== me?.id && (
                     <>
@@ -152,10 +203,16 @@ export default function Users() {
           <div className="card modal">
             <h3>Permessi di {editing.display_name || editing.email}</h3>
             <PermMatrix value={editPerms} onChange={setEditPerms} />
+            <h3 style={{ marginTop: 16 }}>Categorie Race Control</h3>
+            <CategoryPicker cats={cats} champs={champs} value={editCats} onChange={setEditCats} />
             <div className="row end">
               <button className="btn" onClick={() => setEditing(null)}>Annulla</button>
               <button className="btn primary" disabled={busy}
-                onClick={() => run(async () => { await callAdmin({ action: "set_permissions", user_id: editing.id, permissions: toList(editPerms) }); setEditing(null); }, "Permessi salvati")}>
+                onClick={() => run(async () => {
+                  await callAdmin({ action: "set_permissions", user_id: editing.id, permissions: toList(editPerms) });
+                  await callAdmin({ action: "set_judge_categories", user_id: editing.id, judge_categories: [...editCats] });
+                  setEditing(null);
+                }, "Permessi salvati")}>
                 Salva
               </button>
             </div>
@@ -179,6 +236,7 @@ export default function Users() {
               <input value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             </label>
             {form.role === "guest" && <PermMatrix value={newPerms} onChange={setNewPerms} />}
+            {form.role === "guest" && <><h3 style={{ marginTop: 16 }}>Categorie Race Control</h3><CategoryPicker cats={cats} champs={champs} value={newCats} onChange={setNewCats} /></>}
             <div className="row end">
               <button className="btn" onClick={() => setCreating(false)}>Annulla</button>
               <button className="btn primary" disabled={busy || !form.email || form.password.length < 10} onClick={createUser}>Crea utente</button>

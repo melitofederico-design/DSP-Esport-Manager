@@ -20,6 +20,13 @@ type Ctx = {
   loading: boolean;
   error: string | null;
   can: (module: string, action: string) => boolean;
+  // Giudici per categoria (23/11/2026): un account può essere limitato a una o più
+  // categorie (tabella dsp.judge_categories). Nessuna riga = nessuna restrizione
+  // (comportamento di sempre). Solo per l'interfaccia (mostra/nasconde): la
+  // sicurezza vera è nel database (RLS + dsp.category_allowed), controllata di
+  // nuovo lì indipendentemente da cosa mostra questa funzione.
+  judgeCategoryIds: Set<string>;
+  categoryAllowed: (categoryId: string | null | undefined) => boolean;
   reload: () => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -31,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [perms, setPerms] = useState<Set<string>>(new Set());
+  const [judgeCategoryIds, setJudgeCategoryIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!s) {
         setProfile(null);
         setPerms(new Set());
+        setJudgeCategoryIds(new Set());
         setLoading(false);
       }
     });
@@ -57,6 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile((p as Profile) ?? null);
     const { data: pr } = await supabase.from("permissions").select("module,action").eq("user_id", uid);
     setPerms(new Set((pr ?? []).map((x: { module: string; action: string }) => `${x.module}:${x.action}`)));
+    const { data: jc } = await supabase.from("judge_categories").select("category_id").eq("user_id", uid);
+    setJudgeCategoryIds(new Set((jc ?? []).map((x: { category_id: string }) => x.category_id)));
     setLoading(false);
   }, []);
 
@@ -76,10 +87,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error,
       // L'interfaccia usa questo solo per mostrare/nascondere: la sicurezza vera è nel database (RLS).
       can: (m, a) => !!profile?.active && (profile.role === "admin" || perms.has(`${m}:${a}`)),
+      judgeCategoryIds,
+      // Nessuna riga in judge_categories = nessuna restrizione (comportamento di sempre).
+      // Gli amministratori non sono mai limitati. categoryId nullo/assente = sempre permesso
+      // (pagine non legate a una categoria specifica).
+      categoryAllowed: (categoryId) =>
+        !categoryId || profile?.role === "admin" || judgeCategoryIds.size === 0 || judgeCategoryIds.has(categoryId),
       reload: async () => { if (uid) await load(uid); },
       signOut: async () => { await supabase.auth.signOut(); },
     }),
-    [session, profile, perms, loading, error, uid, load]
+    [session, profile, perms, judgeCategoryIds, loading, error, uid, load]
   );
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;

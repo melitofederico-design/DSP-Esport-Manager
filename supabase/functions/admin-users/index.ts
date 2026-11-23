@@ -19,6 +19,14 @@ function cleanPerms(input: unknown): { module: string; action: string }[] {
               .map((p) => ({ module: p.module, action: p.action }));
 }
 
+// Giudici per categoria (23/11/2026): un array di id di categoria validi (stringhe non vuote).
+// L'esistenza/appartenenza effettiva viene comunque verificata dal vincolo di chiave esterna
+// nella tabella dsp.judge_categories: qui si filtra solo la forma dell'input.
+function cleanCategoryIds(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  return [...new Set(input.filter((x) => typeof x === "string" && x.trim()).map((x) => String(x)))];
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -69,6 +77,10 @@ Deno.serve(async (req) => {
             p_actor: actor, p_target: id, p_perms: cleanPerms(body.permissions), p_reason: reason ?? "Creazione utente",
           });
           if (permErr) return json(400, { error: permErr.message });
+          const { error: catErr } = await admin.rpc("admin_set_judge_categories", {
+            p_actor: actor, p_target: id, p_categories: cleanCategoryIds(body.judge_categories), p_reason: reason ?? "Creazione utente",
+          });
+          if (catErr) return json(400, { error: catErr.message });
         }
         return json(200, { ok: true, id });
       }
@@ -76,6 +88,17 @@ Deno.serve(async (req) => {
       case "set_permissions": {
         const { error } = await admin.rpc("admin_set_permissions", {
           p_actor: actor, p_target: body.user_id, p_perms: cleanPerms(body.permissions), p_reason: reason,
+        });
+        if (error) return json(400, { error: error.message });
+        return json(200, { ok: true });
+      }
+
+      // Giudici per categoria (23/11/2026): limita (o, con lista vuota, rimuove la limitazione
+      // da) un account a una o più categorie per Race Control/Penalità. Vedi dsp.category_allowed
+      // (migrazione 0027) e il controllo equivalente nella funzione race-control-ai.
+      case "set_judge_categories": {
+        const { error } = await admin.rpc("admin_set_judge_categories", {
+          p_actor: actor, p_target: body.user_id, p_categories: cleanCategoryIds(body.judge_categories), p_reason: reason,
         });
         if (error) return json(400, { error: error.message });
         return json(200, { ok: true });

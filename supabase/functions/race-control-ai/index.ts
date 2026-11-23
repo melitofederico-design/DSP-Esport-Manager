@@ -35,6 +35,13 @@
 // su questo aspetto specifico Groq è anzi più prudente di Gemini gratuito. La
 // riserva non vede il video allegato (quello passa solo per i File di Gemini): in
 // quel caso il giudice va avvisato che l'analisi si basa solo su testo e immagini.
+//
+// Giudici per categoria (23/11/2026, richiesta DSP): un account può essere limitato
+// a una o più categorie (tabella dsp.judge_categories, gestita dagli amministratori
+// dalla pagina Utenti). Questa funzione gira con la chiave di servizio e quindi NON
+// passa dalle policy RLS: per questo controlla a mano, come "caller" (con il token
+// di chi chiama), se la categoria della segnalazione è una di quelle permesse,
+// chiamando dsp.category_allowed(...) — stessa funzione usata dalle policy RLS.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cors = {
@@ -150,7 +157,18 @@ Deno.serve(async (req) => {
 
     const db = createClient(url, service, { auth: { persistSession: false }, db: { schema: "dsp" } });
 
-    // 2) Un messaggio semplice in chat (nessuna IA): basta il permesso di gestire Race Control.
+    // 2) La segnalazione esiste? Di che categoria è? Serve per TUTTE le azioni (anche "message"),
+    //    per il controllo "giudice per categoria" (23/11/2026, richiesta DSP: account giudice F1/F2/F3...
+    //    che vede e gestisce solo la propria categoria). Questa funzione gira con la chiave di servizio
+    //    e quindi NON passa dalle policy RLS della tabella: il controllo va fatto qui a mano, chiamando
+    //    category_allowed() come "caller" (con il token dell'utente, non con la chiave di servizio).
+    const { data: report, error: rErr } = await db.from("incident_reports").select("*").eq("id", reportId).single();
+    if (rErr || !report) return json(404, { error: "Segnalazione non trovata" });
+    const { data: event } = await db.from("events").select("id, round_number, title, category_id, season_id").eq("id", report.event_id).single();
+    const { data: categoryOk } = await caller.rpc("category_allowed", { p_category: event?.category_id ?? null });
+    if (!categoryOk) return json(403, { error: "Questa segnalazione è di una categoria che il tuo account non può gestire." });
+
+    // 3) Un messaggio semplice in chat (nessuna IA): basta il permesso di gestire Race Control.
     if (action === "message") {
       const { data: canChat } = await caller.rpc("has_permission", { p_module: "race_control", p_action: "create" });
       if (!canChat) return json(403, { error: "Serve il permesso Race Control → Crea per scrivere in chat" });
@@ -164,7 +182,7 @@ Deno.serve(async (req) => {
       return json(200, { chat_message: row });
     }
 
-    // 3) "suggest" e "ask" servono entrambi i dati del caso (segnalazione, difese, gara, regolamento,
+    // 4) "suggest" e "ask" servono entrambi i dati del caso (segnalazione, difese, gara, regolamento,
     //    immagini, video). Per "suggest" serve anche un pilota preciso su cui proporre una decisione.
     const driverId = body.driver_id ? String(body.driver_id) : "";
     if (action === "suggest" && !driverId) return json(400, { error: "driver_id obbligatorio per il suggerimento" });
@@ -177,10 +195,7 @@ Deno.serve(async (req) => {
     }
     if (!apiKey) return json(500, { error: "Chiave IA non configurata: aggiungi GEMINI_API_KEY nei secrets delle Edge Functions su Supabase." });
 
-    const { data: report, error: rErr } = await db.from("incident_reports").select("*").eq("id", reportId).single();
-    if (rErr || !report) return json(404, { error: "Segnalazione non trovata" });
     const { data: defenses } = await db.from("report_defenses").select("*").eq("report_id", reportId).order("submitted_at");
-    const { data: event } = await db.from("events").select("id, round_number, title, category_id, season_id").eq("id", report.event_id).single();
     const involvedIds: string[] = [report.reporter_driver_id, ...(report.involved_driver_ids ?? [])].filter(Boolean);
     const { data: driversRows } = await db.from("drivers").select("id, nickname").in("id", [...new Set([...involvedIds, ...(driverId ? [driverId] : [])])]);
     const drivers = (driversRows ?? []) as { id: string; nickname: string }[];
@@ -189,7 +204,7 @@ Deno.serve(async (req) => {
     const { data: regs } = await db.from("regulations").select("key,title,content");
     const regolamento = (regs ?? []).map((r: { title: string; content: string }) => `### ${r.title}\n${r.content}`).join("\n\n---\n\n");
 
-    // 4) Allegati: immagini (fino a 4) + al più UN video (il primo riconosciuto e caricabile)
+    // 5) Allegati: immagini (fino a 4) + al più UN video (il primo riconosciuto e caricabile)
     const allMediaUrls = [...(report.media_urls ?? []), ...((defenses ?? []).flatMap((d) => d.media_urls ?? []))];
     const imageUrls = allMediaUrls.filter((u: string) => IMAGE_EXT.test(u)).slice(0, MAX_IMAGES);
     const videoUrls = allMediaUrls.filter((u: string) => VIDEO_EXT.test(u));

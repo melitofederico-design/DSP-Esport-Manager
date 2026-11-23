@@ -128,6 +128,16 @@ Dal 23/11/2026, se Gemini risponde "sovraccarico" 5 volte di fila, la richiesta 
 4. Differenza importante rispetto a Gemini gratuito: secondo il contratto di Groq, i contenuti inviati via API **non** vengono usati per allenare i modelli (salvo autorizzazione esplicita), quindi su questo aspetto Groq è più prudente del piano gratuito di Gemini.
 5. Limite noto: la riserva **non vede i video** allegati (solo testo e immagini), perché il caricamento video passa esclusivamente dai File di Gemini. Lo si vede chiaramente nella risposta ("riserva" nel nome del modello, nota sul video non analizzato).
 
+## Giudici per categoria (Race Control)
+
+Dal 23/11/2026 un account "guest" può essere limitato a una o più categorie (es. un account "giudice F1" che vede e gestisce solo le segnalazioni, difese, decisioni e chat della categoria F1). Per impostazione predefinita nessun account è limitato: continua a vedere tutte le categorie esattamente come prima di questa funzione.
+
+1. Pagina **Utenti** → pulsante "Permessi" sull'account guest interessato (nuovo o esistente) → sezione "Categorie Race Control".
+2. **Nessuna categoria selezionata = l'account vede tutto**, come oggi. Selezionare una o più categorie per limitarlo a quelle.
+3. Per avere giudici separati per F1/F2/F3 ecc., creare un account per categoria e assegnare a ciascuno solo la propria.
+4. La restrizione vale anche per il Suggerimento IA e la chat IA di Race Control, non solo per le pagine della app.
+5. Gli amministratori non sono mai limitati, qualunque cosa sia impostata (possono sempre vedere e modificare tutto).
+
 ## Sicurezza
 
 - Nell'app c'è solo la chiave **pubblica** di Supabase. La chiave segreta (service_role) non va mai nell'app né su GitHub.
@@ -140,6 +150,9 @@ Dal 23/11/2026, se Gemini risponde "sovraccarico" 5 volte di fila, la richiesta 
 ---
 
 ## Versioni
+
+### 0.18.11 – 23/11/2026
+- **Giudici per categoria (Race Control)**: richiesta DSP, ora un account guest può essere limitato a una o più categorie (es. account "giudice F1", "giudice F2", "giudice F3", ognuno vede solo la propria categoria). Si assegna dalla pagina Utenti → Permessi → "Categorie Race Control"; nessuna selezione = nessuna restrizione (comportamento di sempre, nessun impatto su chi usa già l'app senza questa limitazione). Vale anche per il Suggerimento IA e la chat IA, non solo per le pagine della app (controllo lato database con RLS + controllo equivalente nella funzione server, dato che quella funzione usa la chiave di servizio e non passa dalle policy). Vedi "Giudici per categoria" sopra. Nota: al momento del rilascio esistono solo le categorie F1 e F2 nel campionato attivo — per un account "giudice F3" va prima creata la categoria F3 dalla pagina Categorie.
 
 ### 0.18.10 – 23/11/2026
 - **Riserva Groq per il Suggerimento IA e la chat di Race Control**: quando Google Gemini esaurisce i 5 tentativi (sovraccarico persistente), e SOLO in quel caso, la richiesta viene rigirata automaticamente a Groq (servizio IA gratuito alternativo, modello Qwen con visione), invece di restituire subito un errore al giudice. Richiesta DSP, dopo i sovraccarichi Gemini del 23/11/2026 (vedi anche v0.18.9). Opzionale: senza il secret `GROQ_API_KEY` su Supabase la riserva resta disattivata e il comportamento è identico a prima. Quando la riserva risponde, lo si vede chiaramente (in chat nel nome dell'IA, nel Suggerimento con un avviso "era attiva la riserva, verifica con un'attenzione in più"); i video allegati non sono visibili alla riserva (solo testo e immagini), e questo viene segnalato al giudice. Vedi "Collegare la riserva Groq" sopra per i dettagli, incluso il confronto sull'uso dei dati rispetto al piano gratuito di Gemini.

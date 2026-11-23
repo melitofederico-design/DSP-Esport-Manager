@@ -27,13 +27,16 @@ function deadline(raceDate: string, days: number): Date {
 const fmt = (d: Date) => d.toLocaleString("it-IT", { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export default function RaceControl() {
-  const { can } = useAuth();
+  const { can, categoryAllowed } = useAuth();
   const { game } = useGame();
   const s = useSeasons();
   const champId = s.season?.championship_id as string | undefined;
   const cats = useRows("categories", "sort_order", (q) => q.eq("championship_id", champId), champId, !!champId);
+  // Giudici per categoria (23/11/2026): un account limitato vede solo le sue categorie qui.
+  // Chi non ha restrizioni (compresi gli amministratori) le vede tutte, come sempre.
+  const allowedCats = useMemo(() => cats.rows.filter((c) => categoryAllowed(c.id as string)), [cats.rows, categoryAllowed]);
   const [categoryId, setCategoryId] = useState("");
-  const catRow = cats.rows.find((c) => c.id === categoryId) ?? cats.rows[0];
+  const catRow = allowedCats.find((c) => c.id === categoryId) ?? allowedCats[0];
   const cat = (catRow?.id as string) ?? "";
   const events = useRows("events", "starts_on", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat).eq("kind", "race"), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
   const drivers = useRows("drivers", "nickname");
@@ -143,8 +146,11 @@ export default function RaceControl() {
         </label>
       </div>
       <div className="pills" role="group" aria-label="Categoria">
-        {cats.rows.map((c) => <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => { setCategoryId(c.id); setEventId(""); }}>{c.code}</button>)}
+        {allowedCats.map((c) => <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => { setCategoryId(c.id); setEventId(""); }}>{c.code}</button>)}
       </div>
+      {cats.rows.length > 0 && allowedCats.length === 0 && (
+        <p className="alert">Il tuo account non è abilitato a gestire Race Control per nessuna categoria. Chiedi a un amministratore di assegnarti una categoria dalla pagina Utenti.</p>
+      )}
 
       <div className="tabs">
         <button className={tab === "reports" ? "active" : ""} onClick={() => setTab("reports")}>Segnalazioni</button>
