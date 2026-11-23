@@ -96,6 +96,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 | `twitch` | Controllo della diretta (chiamata dal database ogni 2 minuti), avviso su Discord, video nel calendario, titolo della diretta. Richiede i secrets `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` |
 | `registrazione` | Registrazione di un pilota: crea l'account (senza accesso) e la richiesta che lo staff approva in Anagrafica iscritti |
 | `race-control-ai` | Suggerimento IA in Race Control: raccoglie segnalazione, difese, immagini, precedenti e patente, chiama Google Gemini (piano gratuito) e restituisce una proposta di decisione. Richiede il secret `GEMINI_API_KEY` |
+| `segnalazioni-sync` | Legge ogni 10 minuti le risposte del modulo Google delle segnalazioni e le trasforma in segnalazioni/difese vere in Race Control. Richiede il secret `GOOGLE_SHEETS_SERVICE_ACCOUNT` |
 
 ## Collegare un canale Discord
 
@@ -138,6 +139,18 @@ Dal 23/11/2026 un account "guest" può essere limitato a una o più categorie (e
 4. La restrizione vale anche per il Suggerimento IA e la chat IA di Race Control, non solo per le pagine della app.
 5. Gli amministratori non sono mai limitati, qualunque cosa sia impostata (possono sempre vedere e modificare tutto).
 
+## Segnalazioni automatiche dal modulo (Race Control)
+
+Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categoria, oggi F1 e F2) non cambia per i piloti: continuano a compilarlo esattamente come prima. Ogni risposta nuova — sia una nuova segnalazione sia una risposta a una segnalazione — viene letta automaticamente ogni 10 minuti e diventa una segnalazione/difesa vera in Race Control, pronta per i giudici con il Suggerimento IA esattamente come oggi.
+
+1. **Collegamento (una volta per categoria)**: un account di servizio Google (non una persona) viene aggiunto come "Visualizzatore" sul foglio delle risposte del modulo, e il suo ID viene salvato su `dsp.categories.report_sheet_id`/`report_sheet_gid`. Questo è già fatto per F1 e F2; per una nuova categoria con modulo va ripetuto (chiedere a Claude/allo sviluppatore).
+2. Il JSON della chiave dell'account di servizio sta **solo** nel secret di Supabase `GOOGLE_SHEETS_SERVICE_ACCOUNT`, mai nell'app, mai su GitHub, mai in chat.
+3. In **Race Control**, per una categoria collegata, compare il pulsante "Controlla modulo adesso" (permesso Race Control → Crea) per non aspettare il prossimo controllo automatico, con l'esito dell'ultimo controllo subito sotto.
+4. L'importazione via CSV resta disponibile come riserva manuale (es. se il collegamento automatico si ferma per qualche motivo).
+5. Una risposta già letta non viene mai duplicata, anche rileggendo lo stesso modulo più volte (stessa impronta usata dall'importazione CSV: le due si accordano sulle stesse righe).
+6. Una "Risposta a Segnalazione" si collega alla segnalazione originale tramite l'ID che il modulo genera per ogni riga (colonna "ID GENERATO"/"ID SEGNALAZIONE"); se il pilota lo digita in modo errato o non lo compila, la risposta non viene collegata e resta visibile nell'esito del controllo, per essere gestita a mano.
+7. Round non ancora presenti nel calendario, o scritti in modo non riconoscibile, vengono saltati e segnalati nell'esito del controllo (non creano segnalazioni sbagliate).
+
 ## Sicurezza
 
 - Nell'app c'è solo la chiave **pubblica** di Supabase. La chiave segreta (service_role) non va mai nell'app né su GitHub.
@@ -150,6 +163,10 @@ Dal 23/11/2026 un account "guest" può essere limitato a una o più categorie (e
 ---
 
 ## Versioni
+
+### 0.18.12 – 23/11/2026
+- **Segnalazioni automatiche dal modulo (Race Control)**: richiesta DSP, le segnalazioni restano fatte dai piloti nel modulo Google già in uso (nulla cambia per loro), ma ogni risposta nuova (segnalazione o risposta a una segnalazione) diventa automaticamente una segnalazione/difesa vera in Race Control, pronta per i giudici con il Suggerimento IA esattamente come oggi — invece di dover importare il CSV a mano. Controllo automatico ogni 10 minuti, più un pulsante "Controlla modulo adesso" in Race Control. Oggi collegate le categorie F1 e F2. Vedi "Segnalazioni automatiche dal modulo" sopra. Verificato sui dati reali dei due moduli (100 risposte lette: segnalazioni e difese create correttamente, round/pilota/media abbinati); restano segnalate (non create, per non inventare dati) le righe di prova col testo letterale "ROUND" al posto del numero e 2 risposte con un ID digitato in modo errato.
+- Nuove colonne `dsp.categories.report_sheet_id`/`report_sheet_gid` (foglio collegato per categoria) e `dsp.incident_reports.external_id` (ID del modulo, per collegare le risposte); nuova tabella `dsp.segnalazioni_settings` (stato/attiva-disattiva, come per Le Mans Ultimate).
 
 ### 0.18.11 – 23/11/2026
 - **Giudici per categoria (Race Control)**: richiesta DSP, ora un account guest può essere limitato a una o più categorie (es. account "giudice F1", "giudice F2", "giudice F3", ognuno vede solo la propria categoria). Si assegna dalla pagina Utenti → Permessi → "Categorie Race Control"; nessuna selezione = nessuna restrizione (comportamento di sempre, nessun impatto su chi usa già l'app senza questa limitazione). Vale anche per il Suggerimento IA e la chat IA, non solo per le pagine della app (controllo lato database con RLS + controllo equivalente nella funzione server, dato che quella funzione usa la chiave di servizio e non passa dalle policy). Vedi "Giudici per categoria" sopra. Nota: al momento del rilascio esistono solo le categorie F1 e F2 nel campionato attivo — per un account "giudice F3" va prima creata la categoria F3 dalla pagina Categorie.

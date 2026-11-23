@@ -57,6 +57,27 @@ export default function RaceControl() {
   const [prefill, setPrefill] = useState<{ reportId: string; n: number; fields: Row; suggestionId: string | null } | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Segnalazioni automatiche dal modulo (23/11/2026): dsp.categories.report_sheet_id/gid
+  // indica se QUESTA categoria ha un modulo collegato. Il controllo vero è ogni 10 minuti;
+  // questo pulsante serve solo a non aspettare.
+  const [segSettings, setSegSettings] = useState<Row | null>(null);
+  const [segSyncing, setSegSyncing] = useState(false);
+  useEffect(() => {
+    void supabase.from("segnalazioni_settings").select("*").eq("id", 1).maybeSingle().then(({ data }) => setSegSettings(data as Row | null));
+  }, [tick]);
+  async function syncSegnalazioni() {
+    setSegSyncing(true); setMsg(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("segnalazioni-sync", { body: {} });
+      if (error) {
+        let text = error.message;
+        try { const ctx = (error as { context?: Response }).context; if (ctx) text = ((await ctx.json()) as { error?: string }).error ?? text; } catch { /* generico */ }
+        throw new Error(text);
+      }
+      setMsg({ ok: true, text: `Controllo fatto: ${((data as { report?: string[] })?.report ?? []).join(" · ")}` });
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+    setSegSyncing(false); setTick((t) => t + 1);
+  }
 
   useEffect(() => {
     if (eventId && !events.rows.some((e) => e.id === eventId)) setEventId("");
@@ -189,9 +210,16 @@ export default function RaceControl() {
           {can("race_control", "create") && (
             <button className="btn" onClick={() => setMode(mode === "import" ? "" : "import")}>Importa dal modulo (CSV)</button>
           )}
+          {can("race_control", "create") && catRow?.report_sheet_id && (
+            <button className="btn" disabled={segSyncing} onClick={() => void syncSegnalazioni()}>{segSyncing ? "Controllo…" : "Controlla modulo adesso"}</button>
+          )}
         </div>
       </div>
-      <p className="small-note">Le segnalazioni le invia il pilota dalla sua area ("Segnalazioni"), oppure arrivano da qui tramite importazione del modulo esterno. Race Control serve allo staff per leggerle, gestire le difese e registrare la decisione.</p>
+      <p className="small-note">Le segnalazioni le invia il pilota dalla sua area ("Segnalazioni"), oppure dal modulo Google già in uso: chi ha un modulo collegato (oggi F1 e F2) le riceve qui automaticamente ogni 10 minuti, senza che i piloti cambino nulla.</p>
+      {catRow?.report_sheet_id && (
+        <p className="small-note">Modulo {catRow.code}: {segSettings?.auto_import === false ? "importazione automatica spenta" : segSettings?.last_import_at ? `ultimo controllo ${new Date(segSettings.last_import_at as string).toLocaleString("it-IT")}` : "attivo, primo controllo in corso"}.
+          {segSettings?.last_import_result ? ` Ultimo esito: ${segSettings.last_import_result}` : ""}</p>
+      )}
 
       {mode === "import" && (
         <ImportPanel events={events.rows} driverCands={driverCands} reports={reports}
