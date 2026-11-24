@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.18.12** (23/11/2026)
+**Versione attuale: 0.19.0** (24/11/2026)
 
 ---
 
@@ -10,14 +10,14 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 
 | Area | Funzioni |
 |---|---|
-| Accesso e utenti | Login con "ricorda accesso", massimo 5 amministratori, collaboratori con permessi per modulo (vedi / crea / modifica / elimina / approva), registro operazioni non modificabile |
+| Accesso e utenti | Login con "ricorda accesso", massimo 5 amministratori, collaboratori con permessi per modulo (vedi / crea / modifica / elimina / approva), **Registro operazioni** non modificabile (chi ha fatto cosa e quando, con filtri e dettaglio prima/dopo) |
 | Anagrafica iscritti | Sezione **Generale**: tutti gli iscritti DSP (una scheda per persona), con i giochi a cui partecipano (F1, Le Mans Ultimate o entrambi) e i contatti riservati agli amministratori. In ogni gioco, la voce **Piloti** mostra solo chi gioca a quel gioco |
 | Gestionale sportivo | Giochi (F1, Le Mans Ultimate), campionati, stagioni, categorie con logo, team con colori, anagrafica piloti, iscrizioni (Pilota ufficiale / Wild card), calendario con circuiti |
 | Contatti piloti | Email e telefono visibili **solo agli amministratori** |
 | Risultati di gara | Solo staff (amministratori e collaboratori con il permesso). Lettura automatica del PNG dei risultati (Gara e Sprint) dentro l'app, controllo e conferma; risultati provvisori / ufficiali |
-| Classifiche | Piloti e costruttori calcolate dal database (regolamento 1.6 e 6.2), wild card e sostituti secondo il 5.4.2 |
+| Classifiche | Piloti e costruttori calcolate dal database (regolamento 1.6 e 6.2), wild card e sostituti secondo il 5.4.2. La classifica piloti mostra anche i **punti gara per gara** (una colonna per ogni appuntamento, con piazzamento, ritiri e squalifiche) |
 | Race Control | Segnalazioni create dai piloti (dalla propria area) o **importate in automatico ogni 10 minuti dal modulo Google** già in uso (oltre all'importazione CSV manuale, sempre disponibile, e a un pulsante "Controlla modulo adesso" per non aspettare); lo staff non crea più segnalazioni a mano da qui. Difese (con link a immagini e **video**), scadenze del regolamento 7.3, decisioni dei giudici, **chat tra giudici** per discutere ogni segnalazione (l'IA risponde solo se interpellata). **Suggerimento IA**: per ogni pilota coinvolto, un pulsante chiede a Google Gemini (piano gratuito, fino a 5 tentativi, con **riserva Groq** automatica se Gemini resta sovraccarico) un'analisi e una proposta di decisione (legge segnalazione, difese, immagini e video allegati, precedenti simili, patente del pilota e il regolamento); il giudice la usa per precompilare il modulo, la verifica, la modifica se serve e registra sempre lui la decisione finale. **Giudici per categoria**: un account guest può essere limitato a una o più categorie (nessuna selezione = vede tutto, come sempre) |
-| Penalità | Secondi, posizioni, squalifica, punti patente, warning, reprimende, ultima posizione, punti in classifica; annullabili |
+| Penalità | Registro di tutte le decisioni della stagione con **totale per pilota** e filtri per gara e pilota; secondi, posizioni, squalifica, punti patente, warning, reprimende, ultima posizione, punti in classifica; annullabili. In Race Control e qui la penalità si può applicare a **qualsiasi gara del calendario**, anche prima che il risultato sia caricato |
 | Reclami e ricorsi | Solo il pilota coinvolto in una decisione dei giudici può reclamarla, dalla propria area, entro **48 ore** dalla decisione. Lo staff accoglie o respinge con una risposta scritta; un reclamo accolto registra solo l'esito, la decisione va comunque corretta o annullata a mano in Penalità o Race Control |
 | Regolamenti | Testo integrale dei due regolamenti DSP (generale e campionati), modificabile da chi ha il permesso; è lo stesso testo che legge il Suggerimento IA di Race Control. Riquadro con quante proposte del Suggerimento IA sono state usate senza modifiche, usate ma modificate o mai usate |
 | Patenti a punti | Saldo automatico (massimo 8, a 0 squalifica e ripartenza da 2), 2 warning = -1 punto, storico movimenti |
@@ -165,6 +165,14 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.19.0 – 24/11/2026
+- **Classifica piloti gara per gara**: richiesta DSP, nella pagina Classifiche ogni pilota ha una colonna per ogni appuntamento con i punti (Gara + Sprint), il piazzamento in piccolo, RIT per ritirato e SQ per squalificato; passando il mouse si vede il dettaglio. Una colonna "Giudici" compare solo se ci sono punti aggiunti o tolti dalle decisioni non legati a una gara, così il totale torna sempre. Vale anche per wild card e piloti senza sedile.
+- **Race Control: penalità su qualsiasi gara**: prima si potevano scegliere solo le gare con un risultato già caricato (es. solo R5 Olanda). Ora il menu mostra tutte le gare del calendario (e le Sprint dove previste); se il risultato non c'è ancora, la penalità si applica da sola appena viene caricato. La gara della segnalazione resta preselezionata.
+- **Registro operazioni attivo**: il modulo non era mai stato costruito e mostrava "non ancora sviluppato". Ora elenca tutte le operazioni con utente, modulo, tipo e motivo, filtri (modulo, operazione, date, ricerca) e, cliccando una riga, i campi cambiati prima/dopo. Sola lettura.
+- **Penalità non è più una copia di Race Control**: ora è il registro della stagione con totale per pilota (decisioni, secondi, posizioni, squalifiche, punti patente, warning, reprimende, punti classifica), filtri per gara e pilota, annulla/riattiva e "Decisione senza segnalazione" (es. punti tolti per assenze). Le decisioni sulle segnalazioni restano in Race Control.
+- Nota: scegliere una gara senza risultato crea una sessione vuota provvisoria; nella pagina Risultati si compila con il PNG o con "+ Aggiungi riga".
+- Database: migrazione 0029 (funzioni `driver_round_points` ed `ensure_session`).
 
 ### 0.18.12 – 23/11/2026
 - **Segnalazioni automatiche dal modulo (Race Control)**: richiesta DSP, le segnalazioni restano fatte dai piloti nel modulo Google già in uso (nulla cambia per loro), ma ogni risposta nuova (segnalazione o risposta a una segnalazione) diventa automaticamente una segnalazione/difesa vera in Race Control, pronta per i giudici con il Suggerimento IA esattamente come oggi — invece di dover importare il CSV a mano. Controllo automatico ogni 10 minuti, più un pulsante "Controlla modulo adesso" in Race Control. Oggi collegate le categorie F1 e F2. Vedi "Segnalazioni automatiche dal modulo" sopra. Verificato sui dati reali dei due moduli (100 risposte lette: segnalazioni e difese create correttamente, round/pilota/media abbinati); restano segnalate (non create, per non inventare dati) le righe di prova col testo letterale "ROUND" al posto del numero e 2 risposte con un ID digitato in modo errato.

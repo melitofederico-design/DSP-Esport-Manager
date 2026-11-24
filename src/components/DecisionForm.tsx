@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Row } from "./CrudPage";
 import { supabase } from "../lib/supabase";
+import { parseNewSession } from "../lib/sessionOptions";
 
 // Modulo per registrare la decisione dei giudici su un pilota.
 // La decisione aggiorna da sola risultato, classifica e patente (vedi migrazione 0010).
@@ -50,9 +51,18 @@ export default function DecisionForm(p: Props) {
     if (sanction && !needsSession && !num(f.licence_points) && !num(f.standings_points) && !f.warning && !f.reprimand && !f.back_of_grid_next)
       return setErr("Indica almeno una sanzione, oppure scegli \"Nessuna azione\".");
     setBusy(true);
+    // Gara scelta senza risultato ancora caricato: si crea la sessione (vuota) e la penalità
+    // si applica da sola quando il risultato viene caricato.
+    let targetId: string | null = sanction ? f.target_session_id || null : null;
+    const fresh = targetId ? parseNewSession(targetId) : null;
+    if (fresh) {
+      const r = await supabase.rpc("ensure_session", { p_event: fresh.eventId, p_kind: fresh.kind });
+      if (r.error) { setBusy(false); return setErr(r.error.message); }
+      targetId = r.data as string;
+    }
     const row = {
       season_id: p.seasonId, category_id: p.categoryId || null, event_id: p.eventId || null, report_id: p.reportId || null,
-      driver_id: f.driver_id, outcome: f.outcome, target_session_id: sanction ? f.target_session_id || null : null,
+      driver_id: f.driver_id, outcome: f.outcome, target_session_id: targetId,
       time_penalty_seconds: sanction ? num(f.time_penalty_seconds) : null,
       position_penalty: sanction ? num(f.position_penalty) : null,
       licence_points: sanction ? num(f.licence_points) : null,
@@ -100,7 +110,7 @@ export default function DecisionForm(p: Props) {
               <option value="">— nessuna —</option>
               {p.sessions.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
-            <small className="muted">Regolamento 7.5: se il pilota si è ritirato nella Sprint, scegli la prima gara utile.</small>
+            <small className="muted">Regolamento 7.5: se il pilota si è ritirato nella Sprint, scegli la prima gara utile. Puoi scegliere qualsiasi gara del calendario: se il risultato non è ancora stato caricato, la penalità si applica da sola appena lo carichi.</small>
           </label>
           <label className="check"><input type="checkbox" checked={!!f.warning} onChange={(e) => set("warning", e.target.checked)} />Warning (2 = -1 punto patente)</label>
           <label className="check"><input type="checkbox" checked={!!f.reprimand} onChange={(e) => set("reprimand", e.target.checked)} />Reprimenda (2 = ultima posizione)</label>

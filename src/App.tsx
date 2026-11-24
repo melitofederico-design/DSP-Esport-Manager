@@ -29,12 +29,13 @@ import Licenses from "./pages/Licenses";
 import Exports from "./pages/Exports";
 import Twitch from "./pages/Twitch";
 import Endurance from "./pages/Endurance";
+import AuditLog from "./pages/AuditLog";
 import { useGame } from "./lib/game";
 import { useTheme } from "./lib/theme";
 import wordmark from "./assets/dsp-logo-testo.jpg";
 
 // Pagine già sviluppate; le altre mostrano "modulo non ancora sviluppato"
-const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "appeals", "licenses", "regulations", "exports", "twitch", "endurance", "registry"];
+const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "appeals", "licenses", "regulations", "exports", "twitch", "endurance", "registry", "audit"];
 
 export default function App() {
   const { session, profile, loading, error, can, signOut, reload } = useAuth();
@@ -155,6 +156,7 @@ export default function App() {
         {page === "hall_of_fame" && can("standings", "view") && <HallOfFame />}
         {page === "twitch" && can("calendar", "view") && <Twitch />}
         {page === "endurance" && can("endurance", "view") && <Endurance />}
+        {page === "audit" && can("audit", "view") && <AuditLog />}
         {!READY.includes(page) && <Placeholder title={title} />}
       </main>
     </div>

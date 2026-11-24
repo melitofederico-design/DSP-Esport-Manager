@@ -9,6 +9,7 @@ import { parseCsv, rowKey } from "../lib/csv";
 import { useGame } from "../lib/game";
 import { bestMatch, type Candidate } from "../lib/match";
 import { itDate, useRows } from "../lib/options";
+import { buildSessionOptions, sessionIdFor } from "../lib/sessionOptions";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
 
@@ -105,12 +106,8 @@ export default function RaceControl() {
 
   const nick = (id: unknown) => drivers.rows.find((d) => d.id === id)?.nickname as string | undefined;
   const evOf = (id: unknown) => events.rows.find((e) => e.id === id);
-  const sessionOptions = useMemo(() => sessions.rows
-    .map((x) => ({ x, e: evOf(x.event_id) }))
-    .sort((a, b) => String(a.e?.starts_on).localeCompare(String(b.e?.starts_on)) || (a.x.kind === "sprint" ? -1 : 1))
-    .map(({ x, e }) => ({ id: x.id as string, label: `R${e?.round_number ?? "?"} · ${e?.title ?? ""} · ${x.kind === "sprint" ? "Sprint" : "Gara"}` })),
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  [sessions.rows, events.rows]);
+  // Tutte le gare del calendario (non solo quelle con il risultato già caricato)
+  const sessionOptions = useMemo(() => buildSessionOptions(events.rows, sessions.rows), [sessions.rows, events.rows]);
 
   const driverCands: Candidate<string>[] = useMemo(() => [
     ...drivers.rows.map((d) => ({ text: d.nickname as string, value: d.id as string })),
@@ -291,10 +288,10 @@ export default function RaceControl() {
                   <DecisionForm key={`${r.id}-${prefill && prefill.reportId === r.id ? prefill.n : 0}`}
                     seasonId={s.seasonId} categoryId={cat} eventId={r.event_id} reportId={r.id}
                     drivers={involved} allDrivers={drivers.rows} sessions={sessionOptions}
-                    defaultSessionId={sessions.rows.find((x) => x.event_id === r.event_id && x.kind === (r.session_kind === "sprint" ? "sprint" : "race"))?.id}
+                    defaultSessionId={sessionIdFor(sessions.rows, r.event_id as string, r.session_kind === "sprint" ? "sprint" : "race")}
                     initial={prefill && prefill.reportId === r.id ? prefill.fields : undefined}
                     aiSuggestionId={prefill && prefill.reportId === r.id ? prefill.suggestionId : null}
-                    onSaved={() => { setPrefill(null); setTick((t) => t + 1); }} />
+                    onSaved={() => { setPrefill(null); setTick((t) => t + 1); void sessions.reload(); }} />
                 )}
 
                 <RaceControlChat reportId={r.id} />
