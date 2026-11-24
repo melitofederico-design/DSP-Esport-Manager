@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import * as XLSX from "xlsx";
 import { isTauri } from "./supabase";
 import { trTable } from "./i18n";
+import type { StandingsSheet } from "./standingsImage";
 
 export type Table = {
   title: string;
@@ -12,6 +13,7 @@ export type Table = {
   colors?: (string | null)[];   // colore per riga
   teamCol?: number;             // colonna del team: segno colorato del team (stesso colore)
   posCol?: number;              // colonna della posizione: podio oro / argento / bronzo
+  sheet?: StandingsSheet;       // classifica gara per gara: l'immagine usa questo disegno (piloti + costruttori)
 };
 
 // Salva i byte di un file: nell'app con la finestra "Salva con nome", nel browser come download

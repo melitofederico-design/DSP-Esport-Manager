@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.19.0** (24/11/2026)
+**Versione attuale: 0.19.1** (24/11/2026)
 
 ---
 
@@ -23,7 +23,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Patenti a punti | Saldo automatico (massimo 8, a 0 squalifica e ripartenza da 2), 2 warning = -1 punto, storico movimenti |
 | Assenze | Indisponibilità, conteggio assenze, sanzioni **proposte** allo staff (conferma o scarta) |
 | Statistiche e Hall of Fame | Statistiche per pilota e confronto, albo d'oro dal 2017, vittorie di sempre, record |
-| Esportazioni | Classifiche e risultati di gara con la **stessa grafica** (podio oro/argento/bronzo, pilota sul colore della vettura, segno colorato del team). "Gara + classifiche" esporta insieme risultato, classifica piloti e costruttori. Immagine PNG e PDF a colori, Excel e CSV (solo dati); anche calendario, statistiche e decisioni |
+| Esportazioni | **Immagine della classifica nello stile DSP** (piloti e costruttori insieme, una colonna per gara con la bandiera, celle colorate per 1°/2°/3°, vincitore Sprint, pole, giro veloce, warning, DNF/DSQ/DNP, legenda). Classifiche e risultati di gara con la **stessa grafica** (podio oro/argento/bronzo, pilota sul colore della vettura, segno colorato del team). "Gara + classifiche" esporta insieme risultato, classifica piloti e costruttori. Immagine PNG e PDF a colori, Excel e CSV (solo dati); anche calendario, statistiche e decisioni |
 | Discord | Pubblicazione nei canali del server DSP (immagine in stile DSP + testo) di classifiche, risultati, calendario, statistiche e decisioni (**senza motivazione**). Quando un risultato diventa ufficiale, risultato e classifiche partono in automatico nei canali scelti |
 | Google Calendar | Indirizzi di calendario (iCal) da aggiungere una volta a Google Calendar, iPhone o Outlook: F1, F2, Le Mans Ultimate o tutto. Si aggiornano da soli (gare in ora italiana, circuito, link alla diretta e al video) |
 | Twitch (DSP Live TV) | Stato della diretta in Dashboard, avviso automatico su Discord quando parte la diretta, video registrato collegato da solo alla gara nel calendario, titolo della diretta impostato da solo prima della gara. Controllo ogni 2 minuti anche ad app chiusa |
@@ -165,6 +165,11 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.19.1 – 24/11/2026
+- **Immagine della classifica esportata come quella pubblicata da DSP**: richiesta DSP (con l'esempio del GP del Brasile). Piloti e costruttori stanno nella stessa immagine, tema chiaro, con una colonna per ogni gara (bandiera del paese e nome; le Sprint hanno la loro colonna "SPRINT 1", "SPRINT 2"), totale, distacco, punti patente (PP) e reprimende (R). Celle colorate: 1° giallo-verde, 2° grigio, 3° marrone, vincitore Sprint rosa, pole sottolineata, giro veloce in viola, warning giallo a puntini, DNF / DNP / DSQ come nella legenda; le gare non ancora disputate mostrano "-". Titolo laterale con bandiera, stagione, round e GP dell'ultimo appuntamento. Vale per l'esportazione PNG e per la pubblicazione su Discord (anche in "Gara + classifiche": la classifica compare una volta sola).
+- Bandiere dal progetto open source flag-icons (licenza MIT, inclusa in `src/assets/flags`). I loghi degli sponsor dell'esempio non sono inclusi (servono i file originali).
+- Database: migrazione 0030 (funzione `standings_grid`).
 
 ### 0.19.0 – 24/11/2026
 - **Classifica piloti gara per gara**: richiesta DSP, nella pagina Classifiche ogni pilota ha una colonna per ogni appuntamento con i punti (Gara + Sprint), il piazzamento in piccolo, RIT per ritirato e SQ per squalificato; passando il mouse si vede il dettaglio. Una colonna "Giudici" compare solo se ci sono punti aggiunti o tolti dalle decisioni non legati a una gara, così il totale torna sempre. Vale anche per wild card e piloti senza sedile.

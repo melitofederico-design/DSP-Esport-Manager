@@ -3,6 +3,7 @@ import { describeDecision } from "../components/DecisionForm";
 import type { Table } from "./exporter";
 import { itDate } from "./options";
 import { supabase } from "./supabase";
+import { fetchStandingsSheet } from "./standingsImage";
 
 // Tabelle pronte da esportare (Excel/CSV/PDF) o da pubblicare su Discord.
 // Leggono da sole i dati che servono, così si possono usare da qualunque pagina.
@@ -62,14 +63,16 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
   if (kind === "drivers") {
     const { data } = await supabase.rpc("driver_standings", { p_season: c.seasonId, p_category: c.categoryId });
     const rows = ((data ?? []) as Row[]).filter((r) => r.listed);
-    return { title: `Classifica piloti ${c.catCode}`, subtitle: c.label, columns: ["Pos.", "Pilota", "N°", "Team", "Vittorie", "Gare", "Punti"], colorCol: 1, teamCol: 3, posCol: 0,
+    const sheet = (await fetchStandingsSheet(c.seasonId, c.categoryId, c.catCode)) ?? undefined;
+    return { sheet, title: `Classifica piloti ${c.catCode}`, subtitle: c.label, columns: ["Pos.", "Pilota", "N°", "Team", "Vittorie", "Gare", "Punti"], colorCol: 1, teamCol: 3, posCol: 0,
       rows: rows.map((r) => [r.rank_position, r.nickname, r.race_number, team(r.team_id)?.name ?? "", r.wins, r.starts, r.points]),
       colors: rows.map((r) => team(r.team_id)?.color ?? null) };
   }
   if (kind === "teams") {
     const { data } = await supabase.rpc("team_standings", { p_season: c.seasonId, p_category: c.categoryId });
     const rows = (data ?? []) as Row[];
-    return { title: `Classifica costruttori ${c.catCode}`, subtitle: c.label, columns: ["Pos.", "Team", "Punti"], colorCol: 1, posCol: 0,
+    const sheet = (await fetchStandingsSheet(c.seasonId, c.categoryId, c.catCode)) ?? undefined;
+    return { sheet, title: `Classifica costruttori ${c.catCode}`, subtitle: c.label, columns: ["Pos.", "Team", "Punti"], colorCol: 1, posCol: 0,
       rows: rows.map((r) => [r.rank_position, r.name, r.points]), colors: rows.map((r) => r.color ?? null) };
   }
   if (kind === "race") {

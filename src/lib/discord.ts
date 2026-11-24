@@ -5,6 +5,7 @@ import { itDate } from "./options";
 import { supabase } from "./supabase";
 import type { Topic } from "./tables";
 import { tr, trTable } from "./i18n";
+import { renderStandingsCanvas } from "./standingsImage";
 
 export type Channel = { id: string; name: string; topics: Topic[] };
 
@@ -57,6 +58,7 @@ export const PODIUM: Record<number, { bg: string; fg: string }> = {
 const hex = (c?: string | null) => (c && /^#?[0-9a-f]{6}$/i.test(c) ? (c.startsWith("#") ? c : `#${c}`) : null);
 
 async function renderTableCanvas(t0: Table, logo?: string): Promise<HTMLCanvasElement> {
+  if (t0.sheet) return renderStandingsCanvas(t0.sheet, logo);   // classifica: stesso disegno per piloti e costruttori
   const t = trTable(t0);
   await Promise.all([
     document.fonts.load(`500 18px ${FONT}`), document.fonts.load(`600 18px ${FONT}`), document.fonts.load(`700 30px ${DISPLAY}`),
@@ -150,12 +152,16 @@ async function renderTableCanvas(t0: Table, logo?: string): Promise<HTMLCanvasEl
 const toPng = (c: HTMLCanvasElement) =>
   new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("Immagine non creata"))), "image/png"));
 
+// Piloti e costruttori escono nella stessa immagine: se ci sono entrambe le classifiche se ne disegna una sola
+const forImages = (tables: Table[]) => { let seen = false; return tables.filter((t) => { if (!t.sheet) return true; if (seen) return false; seen = true; return true; }); };
+
 export async function renderTablePng(t: Table, logo?: string): Promise<Blob> {
   return toPng(await renderTableCanvas(t, logo));
 }
 
 // Più tabelle una sotto l'altra in un'unica immagine (es. "Gara + classifiche")
 export async function renderTablesPng(tables: Table[], logo?: string): Promise<Blob> {
+  tables = forImages(tables);
   if (tables.length === 1) return renderTablePng(tables[0], logo);
   const parts = await Promise.all(tables.map((t) => renderTableCanvas(t, logo)));
   const gap = 24 * 2;
@@ -199,6 +205,7 @@ export async function postToDiscord(channelId: string, title: string, content: s
 
 // Più tabelle nello stesso messaggio: un'immagine per tabella (es. risultato + classifiche)
 export async function publishTables(channelIds: string[], tables: Table[], content: string, logo?: string): Promise<{ ok: string[]; failed: string[] }> {
+  tables = forImages(tables);
   const pngs = await Promise.all(tables.map((t) => renderTablePng(t, logo)));
   const chans = await listChannels();
   const out = { ok: [] as string[], failed: [] as string[] };
