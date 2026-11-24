@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.19.1** (24/11/2026)
+**Versione attuale: 0.19.2** (24/11/2026)
 
 ---
 
@@ -165,6 +165,10 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.19.2 – 24/11/2026
+- **Immagine della classifica tutta in italiano**: richiesta DSP. Titoli "CLASSIFICA PILOTI" e "CLASSIFICA COSTRUTTORI", intestazioni (PILOTA, DIST.), titolo laterale ("STAGIONE 1 ROUND 6 - GP …") e legenda (punti patente, reprimende, vincitore Sprint, giro veloce, non ha finito, squalificato, non ha partecipato).
+- **Sponsor**: loghi Track Titan e DirectDrive Italia (forniti da DSP) in basso a destra nell'immagine della classifica.
 
 ### 0.19.1 – 24/11/2026
 - **Immagine della classifica esportata come quella pubblicata da DSP**: richiesta DSP (con l'esempio del GP del Brasile). Piloti e costruttori stanno nella stessa immagine, tema chiaro, con una colonna per ogni gara (bandiera del paese e nome; le Sprint hanno la loro colonna "SPRINT 1", "SPRINT 2"), totale, distacco, punti patente (PP) e reprimende (R). Celle colorate: 1° giallo-verde, 2° grigio, 3° marrone, vincitore Sprint rosa, pole sottolineata, giro veloce in viola, warning giallo a puntini, DNF / DNP / DSQ come nella legenda; le gare non ancora disputate mostrano "-". Titolo laterale con bandiera, stagione, round e GP dell'ultimo appuntamento. Vale per l'esportazione PNG e per la pubblicazione su Discord (anche in "Gara + classifiche": la classifica compare una volta sola).

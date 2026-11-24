@@ -1,4 +1,6 @@
 import mascot from "../assets/dsp-logo-mascotte.jpg";
+import trackTitan from "../assets/sponsors/track-titan.png";
+import directDrive from "../assets/sponsors/directdrive.png";
 import wordmark from "../assets/dsp-logo-testo.jpg";
 import type { Row } from "../components/CrudPage";
 import { textOn } from "./color";
@@ -151,7 +153,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 export async function renderStandingsCanvas(sh: StandingsSheet, logo?: string): Promise<HTMLCanvasElement> {
   await Promise.all([document.fonts.load(`700 18px ${FONT}`), document.fonts.load(`700 40px ${DISPLAY}`)]).catch(() => undefined);
   const flagUrls = [...new Set([...sh.cols.map((c) => c.flag), sh.roundFlag].filter(Boolean))] as string[];
-  const [catImg, mark, mas, ...flagImgs] = await Promise.all([logo ? loadImage(logo) : Promise.resolve(null), loadImage(wordmark), loadImage(mascot), ...flagUrls.map(loadImage)]);
+  const [catImg, mark, mas, sp1, sp2, ...flagImgs] = await Promise.all([logo ? loadImage(logo) : Promise.resolve(null), loadImage(wordmark), loadImage(mascot), loadImage(trackTitan), loadImage(directDrive), ...flagUrls.map(loadImage)]);
   const flagImg = (u: string | null) => (u ? flagImgs[flagUrls.indexOf(u)] ?? null : null);
 
   const scale = 2, M = 22, stripW = 116, rowH = 30, cellW = 76;
@@ -160,7 +162,7 @@ export async function renderStandingsCanvas(sh: StandingsSheet, logo?: string): 
   const tableW = left + wTot + wGap + sh.cols.length * cellW;
   const X0 = M + stripW;
   const W = X0 + tableW + M;
-  const titleH = 70, headH = 56, legendH = 120;
+  const titleH = 70, headH = 56, legendH = 140;
   const secH = (n: number) => titleH + headH + n * rowH;
   const H = M + secH(sh.drivers.length) + 24 + secH(sh.teams.length) + legendH + M;
 
@@ -196,8 +198,8 @@ export async function renderStandingsCanvas(sh: StandingsSheet, logo?: string): 
     ctx.fillStyle = COL.ink; ctx.font = `600 12px ${FONT}`; ctx.textAlign = "left";
     ctx.fillText(firstLabel, X0 + wPos + 4, y + 40);
     ctx.textAlign = "center";
-    if (firstLabel === "DRIVER") { ctx.fillText("N°", X0 + wPos + wName - 16, y + 40); ctx.fillText("PP", X0 + wPos + wName + wPP / 2, y + 40); ctx.fillText("R", X0 + wPos + wName + wPP + wR / 2, y + 40); }
-    ctx.fillText("TOT", X0 + left + wTot / 2, y + 40); ctx.fillText("GAP", X0 + left + wTot + wGap / 2, y + 40);
+    if (firstLabel === "PILOTA") { ctx.fillText("N°", X0 + wPos + wName - 16, y + 40); ctx.fillText("PP", X0 + wPos + wName + wPP / 2, y + 40); ctx.fillText("R", X0 + wPos + wName + wPP + wR / 2, y + 40); }
+    ctx.fillText("TOT", X0 + left + wTot / 2, y + 40); ctx.fillText("DIST.", X0 + left + wTot + wGap / 2, y + 40);
     sh.cols.forEach((c, i) => {
       const cx = X0 + left + wTot + wGap + i * cellW + cellW / 2;
       const img = flagImg(c.flag);
@@ -241,9 +243,9 @@ export async function renderStandingsCanvas(sh: StandingsSheet, logo?: string): 
   // ---- sezione piloti
   let y = M;
   if (catImg) { const h = 108, w = (catImg.width / catImg.height) * h; ctx.drawImage(catImg, M, y, w, h); }
-  title("DRIVER", "STANDINGS", y);
+  title("CLASSIFICA", "PILOTI", y);
   if (mark) { const h = 44, w = (mark.width / mark.height) * h; ctx.drawImage(mark, W - M - w, y + 4, w, h); }
-  header(y + titleH - 10, "DRIVER");
+  header(y + titleH - 10, "PILOTA");
   const dy = y + titleH + headH - 10;
   rows(sh.drivers, dy, true);
   // striscia laterale: bandiera e nome dell'appuntamento
@@ -254,8 +256,8 @@ export async function renderStandingsCanvas(sh: StandingsSheet, logo?: string): 
   ctx.save();
   ctx.translate(M + stripW / 2 - 14, stripTop + stripH - 6); ctx.rotate(-Math.PI / 2);
   ctx.textAlign = "left"; ctx.fillStyle = COL.ink;
-  const season = sh.season.toUpperCase(), rnd = sh.round ? `ROUND ${sh.round}` : "";
-  const parts: [string, string][] = [[season + " ", COL.ink], [rnd ? rnd + " " : "", COL.accent], [rnd ? `- ${sh.roundTitle.toUpperCase()} GP` : "", COL.ink]];
+  const season = sh.season.replace(/^season/i, "Stagione").toUpperCase(), rnd = sh.round ? `ROUND ${sh.round}` : "";
+  const parts: [string, string][] = [[season + " ", COL.ink], [rnd ? rnd + " " : "", COL.accent], [rnd ? `- GP ${sh.roundTitle.toUpperCase()}` : "", COL.ink]];
   // il titolo laterale si rimpicciolisce per stare nello spazio sotto la bandiera
   const avail = stripH - (rf ? 96 : 20);
   let fs = 34;
@@ -269,21 +271,21 @@ export async function renderStandingsCanvas(sh: StandingsSheet, logo?: string): 
 
   // ---- sezione costruttori
   y = dy + stripH + 24;
-  title("CONSTRUCTOR", "STANDINGS", y);
+  title("CLASSIFICA", "COSTRUTTORI", y);
   header(y + titleH - 10, "TEAM");
   const ty = y + titleH + headH - 10;
   rows(sh.teams, ty, false);
 
   // ---- legenda
   const ly = ty + sh.teams.length * rowH + 22;
-  ctx.fillStyle = COL.ink; ctx.font = `700 26px ${DISPLAY}`; ctx.textAlign = "left"; ctx.fillText("LEGEND:", X0 + 4, ly + 34);
+  ctx.fillStyle = COL.ink; ctx.font = `700 26px ${DISPLAY}`; ctx.textAlign = "left"; ctx.fillText("LEGENDA:", X0 + 4, ly + 34);
   const items: { sample: SheetCell; l1: string; l2?: string }[] = [
-    { sample: { text: "PP" }, l1: "LICENSE", l2: "POINTS" }, { sample: { text: "R" }, l1: "REPRIMANDS" },
+    { sample: { text: "PP" }, l1: "PUNTI", l2: "PATENTE" }, { sample: { text: "R" }, l1: "REPRIMENDE" },
     { sample: { text: "25", bg: COL.p1.bg }, l1: "1°" }, { sample: { text: "18", bg: COL.p2.bg }, l1: "2°" }, { sample: { text: "15", bg: COL.p3.bg, fg: "#fff" }, l1: "3°" },
-    { sample: { text: "8", bg: COL.sprint.bg }, l1: "SPRINT", l2: "WINNER" }, { sample: { text: "1", underline: true }, l1: "POLE", l2: "POSITION" },
-    { sample: { text: "1", bg: COL.warn, dotted: true }, l1: "WARNING" }, { sample: { text: "1", fg: COL.fastest }, l1: "FASTEST", l2: "LAP" },
-    { sample: { text: "DNF", fg: COL.dnf }, l1: "DO NOT", l2: "FINISH" }, { sample: { text: "DSQ", bg: COL.dsq.bg, fg: "#fff" }, l1: "DISQUALIFIED" },
-    { sample: { text: "DNP", fg: COL.dnp }, l1: "DO NOT", l2: "PARTICIPATE" },
+    { sample: { text: "8", bg: COL.sprint.bg }, l1: "VINCITORE", l2: "SPRINT" }, { sample: { text: "1", underline: true }, l1: "POLE", l2: "POSITION" },
+    { sample: { text: "1", bg: COL.warn, dotted: true }, l1: "WARNING" }, { sample: { text: "1", fg: COL.fastest }, l1: "GIRO", l2: "VELOCE" },
+    { sample: { text: "DNF", fg: COL.dnf }, l1: "NON HA", l2: "FINITO" }, { sample: { text: "DSQ", bg: COL.dsq.bg, fg: "#fff" }, l1: "SQUALIFICATO" },
+    { sample: { text: "DNP", fg: COL.dnp }, l1: "NON HA", l2: "PARTECIPATO" },
   ];
   let lx = X0 + 150;
   const sw = 62;
@@ -293,6 +295,13 @@ export async function renderStandingsCanvas(sh: StandingsSheet, logo?: string): 
     const iw = Math.max(sw, ctx.measureText(it.l1).width + 20, it.l2 ? ctx.measureText(it.l2).width + 20 : 0);
     ctx.fillText(it.l1, lx + iw / 2, ly + 48); if (it.l2) ctx.fillText(it.l2, lx + iw / 2, ly + 61);
     lx += iw;
+  });
+  // sponsor in basso a destra (loghi forniti da DSP, su fondo nero come negli originali)
+  let sx = W - M;
+  [sp2, sp1].forEach((img) => {
+    if (!img) return;
+    const ar = img.width / img.height, h = Math.min(46, 200 / ar), w = ar * h;   // altezza uguale, ma il logo molto largo si restringe
+    sx -= w; ctx.drawImage(img, sx, H - M - 50 + (46 - h) / 2, w, h); sx -= 14;
   });
   if (mas) { const h = 96, w = (mas.width / mas.height) * h; ctx.drawImage(mas, M, H - M - h - 6, w, h); }
   return cv;
