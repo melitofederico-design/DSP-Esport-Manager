@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.19.2** (24/11/2026)
+**Versione attuale: 0.20.0** (25/11/2026)
 
 ---
 
@@ -28,6 +28,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Google Calendar | Indirizzi di calendario (iCal) da aggiungere una volta a Google Calendar, iPhone o Outlook: F1, F2, Le Mans Ultimate o tutto. Si aggiornano da soli (gare in ora italiana, circuito, link alla diretta e al video) |
 | Twitch (DSP Live TV) | Stato della diretta in Dashboard, avviso automatico su Discord quando parte la diretta, video registrato collegato da solo alla gara nel calendario, titolo della diretta impostato da solo prima della gara. Controllo ogni 2 minuti anche ad app chiusa |
 | Le Mans Ultimate | Special events ufficiali letti ogni giorno dalla pagina ufficiale (nuovi eventi e "TBA" aggiornati da soli, mai sopra le modifiche dello staff), chiusi da soli a fine settimana, evento "In corso" e "Prossimo" evidenziati, presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
+| **Versione Android** | Stessa app (staff e area piloti) sul telefono: menu a scomparsa con barra in alto, tabelle scorrevoli, esportazioni tramite "Condividi". Si installa da un file **APK** (non Play Store); gli aggiornamenti si scaricano da "Cerca aggiornamenti". Costruita dal workflow "Build APK Android" |
 | Lingua | Italiano o inglese, scelta da ogni utente (in basso a sinistra o nella schermata di accesso) e salvata nel profilo. Si traduce l'interfaccia, comprese immagini, PDF ed Excel esportati; i dati (nomi, note, decisioni, regolamenti) restano come sono |
 | Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura. Regola: tutto ciò che l'app produce è a colori, mai in bianco e nero |
 | **Area piloti** | I piloti si registrano da soli (email, password, nickname); lo staff approva la richiesta in **Anagrafica iscritti → Richieste di accesso piloti** e la collega alla scheda giusta (nuova o già presente). Da lì il pilota vede solo la propria area: calendario, risultati ufficiali, classifiche, Hall of Fame, le proprie statistiche, patente e decisioni **con motivazione (solo le sue)**; può segnalare da solo l'indisponibilità (entro le 20:00 del giorno di gara), le presenze a Le Mans Ultimate (ci sono / forse / no, classe, fasce orarie) e inviare segnalazioni e difese. Non vede l'anagrafica degli altri, i contatti, il registro operazioni né le decisioni altrui |
@@ -165,6 +166,13 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.20.0 – 25/11/2026
+- **Versione Android**: richiesta DSP. L'app (gestione e area piloti) ora si costruisce anche come APK per Android, dalla stessa base di codice. Sul telefono: barra in alto con pulsante "Menu" (il menu laterale si apre a scomparsa), contenuto a tutta larghezza, tabelle che scorrono di lato, campi leggibili senza zoom automatico. Le esportazioni (immagini, Excel, CSV) si inviano con il menu "Condividi" del telefono. La sessione resta nello spazio privato dell'app; la password **non** viene mai salvata (l'opzione "Ricorda la password" esiste solo su Windows).
+- **Aggiornamenti Android**: l'APK viene caricato nello stesso spazio privato degli installer Windows; "Cerca aggiornamenti" apre il link temporaneo e il telefono propone l'installazione. L'APK è firmato con una chiave DSP che deve restare sempre la stessa, altrimenti Android rifiuta gli aggiornamenti.
+- Come si costruisce: prima la build Windows (crea la versione nel registro), poi il workflow **Build APK Android** (lo stesso numero di versione). Servono nei secrets di GitHub `ANDROID_KEYSTORE_BASE64` e `ANDROID_KEYSTORE_PASSWORD`; senza, l'APK esce firmato con una chiave temporanea, solo per prove, e non viene pubblicato.
+- Parte nativa: i componenti solo-computer (aggiornamento automatico, "Salva con nome", Credential Manager) sono esclusi dalla build Android; permessi separati per computer e telefono.
+- Database: migrazione 0031 (colonne `android_path` e `android_size_bytes` in `app_releases`); funzione server `aggiornamenti` con le azioni `upload_android` e `publish_android`.
 
 ### 0.19.2 – 24/11/2026
 - **Immagine della classifica tutta in italiano**: richiesta DSP. Titoli "CLASSIFICA PILOTI" e "CLASSIFICA COSTRUTTORI", intestazioni (PILOTA, DIST.), titolo laterale ("STAGIONE 1 ROUND 6 - GP …") e legenda (punti patente, reprimende, vincitore Sprint, giro veloce, non ha finito, squalificato, non ha partecipato).

@@ -1,6 +1,6 @@
 [package]
 name = "dsp-esport-manager"
-version = "0.19.2"
+version = "0.20.0"
 description = "DSP eSport Manager - gestionale campionati"
 edition = "2021"
 
@@ -13,10 +13,14 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
-tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Solo computer (Windows): aggiornamento automatico, finestra "Salva con nome", Credential Manager.
+# Su Android non servono (e non si compilano): lì si usano il browser per scaricare l'APK e lo spazio privato dell'app.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+tauri-plugin-dialog = "2"
 keyring = { version = "3", features = ["windows-native"] }

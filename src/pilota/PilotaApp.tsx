@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import LanguagePicker from "../components/LanguagePicker";
 import UpdateBanner from "../components/UpdateBanner";
+import MobileBar from "../components/MobileBar";
 import UpdateCheckButton from "../components/UpdateCheckButton";
 import wordmark from "../assets/dsp-logo-testo.jpg";
 import { useAuth } from "../lib/auth";
@@ -27,6 +28,7 @@ export default function PilotaApp() {
   const { profile, signOut } = useAuth();
   const [theme, toggleTheme] = useTheme();
   const [page, setPage] = useState<PageKey>("home");
+  const [menuOpen, setMenuOpen] = useState(false);   // menu laterale su telefono
   const [me, setMe] = useState<J | null>(null);
   const [seasons, setSeasons] = useState<J[]>([]);
   const [err, setErr] = useState("");
@@ -43,14 +45,16 @@ export default function PilotaApp() {
   const ctx = { me, seasons, defaultSeason, go: setPage };
 
   return (
-    <div className="app">
+    <div className={`app${menuOpen ? " menu-open" : ""}`}>
+      <MobileBar title={PAGES.find((p) => p.key === page)?.label ?? "Area pilota"} onMenu={() => setMenuOpen(true)} />
+      <div className="menu-veil" onClick={() => setMenuOpen(false)} />
       <aside className="sidebar">
         <img src={wordmark} alt="DSP eSport Community" className="side-logo" />
         <div className="driver-badge">
           <small className="muted">Area pilota</small>
           <strong>{me?.driver?.nickname ?? profile?.display_name ?? "…"}</strong>
         </div>
-        <nav>
+        <nav onClick={(e) => { if ((e.target as HTMLElement).closest("button")) setMenuOpen(false); }}>
           {PAGES.map((p) => (
             <button key={p.key} className={page === p.key ? "active" : ""} onClick={() => setPage(p.key)}>{p.label}</button>
           ))}

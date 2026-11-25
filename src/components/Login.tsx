@@ -1,7 +1,7 @@
 import LanguagePicker from "./LanguagePicker";
 import DriverRegister from "./DriverRegister";
 import { FormEvent, useEffect, useState } from "react";
-import { supabase, configMissing, secureStorage, isTauri } from "../lib/supabase";
+import { supabase, configMissing, secureStorage, hasKeyring } from "../lib/supabase";
 import logo from "../assets/dsp-logo-mascotte.jpg";
 
 type Mode = "login" | "forgot" | "verify";
@@ -35,7 +35,7 @@ export default function Login() {
       try {
         const e = await secureStorage.getItem(KEY_EMAIL);
         if (e) { setEmail(e); setRememberEmail(true); }
-        if (isTauri) {
+        if (hasKeyring) {
           const p = await secureStorage.getItem(KEY_PW);
           if (p) { setPassword(p); setSavedPw(p); setRememberPw(true); setRememberEmail(true); }
         }
@@ -47,7 +47,7 @@ export default function Login() {
     try {
       if (rememberEmail) await secureStorage.setItem(KEY_EMAIL, email.trim());
       else await secureStorage.removeItem(KEY_EMAIL);
-      if (isTauri && rememberPw) await secureStorage.setItem(KEY_PW, password);
+      if (hasKeyring && rememberPw) await secureStorage.setItem(KEY_PW, password);
       else await secureStorage.removeItem(KEY_PW);
     } catch { /* il login resta valido anche se il salvataggio fallisce */ }
   }
@@ -135,7 +135,7 @@ export default function Login() {
                 onChange={(e) => { setRememberEmail(e.target.checked); if (!e.target.checked) setRememberPw(false); }} />
               Ricorda la mia email
             </label>
-            {isTauri && (
+            {hasKeyring && (
               <label className="check">
                 <input type="checkbox" checked={rememberPw}
                   onChange={(e) => { setRememberPw(e.target.checked); if (e.target.checked) setRememberEmail(true); }} />

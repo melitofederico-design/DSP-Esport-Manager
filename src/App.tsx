@@ -4,6 +4,7 @@ import { MODULES } from "./lib/permissions";
 import Login from "./components/Login";
 import ChangePassword from "./components/ChangePassword";
 import UpdateBanner from "./components/UpdateBanner";
+import MobileBar from "./components/MobileBar";
 import UpdateCheckButton from "./components/UpdateCheckButton";
 import LanguagePicker from "./components/LanguagePicker";
 import PendingAccess from "./components/PendingAccess";
@@ -40,6 +41,7 @@ const READY = ["dashboard", "users", "championships", "categories", "teams", "dr
 export default function App() {
   const { session, profile, loading, error, can, signOut, reload } = useAuth();
   const [page, setPage] = useState("dashboard");
+  const [menuOpen, setMenuOpen] = useState(false);   // menu laterale su telefono
   const { games, game, setGameId } = useGame();
   const [theme, toggleTheme] = useTheme();
 
@@ -87,7 +89,9 @@ export default function App() {
   };
 
   return (
-    <div className="app">
+    <div className={`app${menuOpen ? " menu-open" : ""}`}>
+      <MobileBar title={title || "DSP eSport Manager"} onMenu={() => setMenuOpen(true)} />
+      <div className="menu-veil" onClick={() => setMenuOpen(false)} />
       <aside className="sidebar">
         <img src={wordmark} alt="DSP eSport Community" className="side-logo" />
         {games.length > 0 && (
@@ -97,7 +101,7 @@ export default function App() {
             </select>
           </label>
         )}
-        <nav>
+        <nav onClick={(e) => { if ((e.target as HTMLElement).closest("button")) setMenuOpen(false); }}>
           <button className={page === "dashboard" ? "active" : ""} onClick={() => setPage("dashboard")}>Dashboard</button>
           {(visiblePilot.length > 0 || !isLmu) && <div className="nav-sep">Visibile anche ai piloti</div>}
           {visiblePilot.map((m) => (

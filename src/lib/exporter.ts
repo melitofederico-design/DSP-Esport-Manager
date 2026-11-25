@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import * as XLSX from "xlsx";
-import { isTauri } from "./supabase";
+import { isAndroid, isTauri } from "./supabase";
 import { trTable } from "./i18n";
 import type { StandingsSheet } from "./standingsImage";
 
@@ -18,8 +18,16 @@ export type Table = {
 
 // Salva i byte di un file: nell'app con la finestra "Salva con nome", nel browser come download
 export async function saveBytes(name: string, bytes: Uint8Array): Promise<boolean> {
-  if (isTauri) return invoke<boolean>("save_file", { name, data: Array.from(bytes) });
+  if (isTauri && !isAndroid) return invoke<boolean>("save_file", { name, data: Array.from(bytes) });
   const blob = new Blob([bytes as BlobPart]);
+  // Android: si apre il menu "Condividi" del telefono (Drive, WhatsApp, Discord, Salva…)
+  if (isAndroid && typeof navigator.share === "function") {
+    const file = new File([blob], name);
+    if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return true; }
+      catch (e) { if (e instanceof DOMException && e.name === "AbortError") return false; /* altrimenti prova il download */ }
+    }
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = name; a.click();

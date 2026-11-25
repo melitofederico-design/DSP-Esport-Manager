@@ -1,0 +1,120 @@
+name: Build APK Android
+
+# Da lanciare DOPO la build Windows della stessa versione (la versione deve già esistere nel registro aggiornamenti).
+on:
+  workflow_dispatch:
+    inputs:
+      pubblica:
+        description: "Pubblica l'APK come aggiornamento Android (richiede la chiave di firma nei secrets)"
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      ANDROID_API: "34"
+      BUILD_TOOLS: "34.0.0"
+      NDK_VER: "26.3.11579264"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Installa SDK e NDK Android
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-${ANDROID_API}" "build-tools;${BUILD_TOOLS}" "ndk;${NDK_VER}" >/dev/null
+          echo "NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VER}" >> "$GITHUB_ENV"
+
+      - name: Installa dipendenze
+        run: npm install
+
+      - name: Icone e progetto Android
+        run: |
+          npx tauri icon src-tauri/app-icon.png
+          npx tauri android init --ci
+
+      - name: Compila l'APK
+        run: npx tauri android build --apk -t aarch64 armv7 --ci
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+
+      - name: Firma l'APK
+        id: sign
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          SRC=$(ls src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk | head -n 1)
+          BT="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          OUT="DSP-eSport-Manager_${VERSION}.apk"
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/dsp.jks"
+            echo "real=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Chiave di firma DSP non impostata nei secrets: uso una chiave temporanea. L'APK serve solo per prove e NON viene pubblicato."
+            KS_PASS=$(openssl rand -hex 12)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/dsp.jks" -alias dsp -keyalg RSA -keysize 2048 -validity 30 -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=DSP prova" >/dev/null 2>&1
+            echo "real=false" >> "$GITHUB_OUTPUT"
+          fi
+          "$BT/zipalign" -p -f 4 "$SRC" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/dsp.jks" --ks-key-alias dsp --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" --out "$OUT" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify "$OUT"
+          echo "file=$OUT" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          ls -la "$OUT"
+
+      - name: Salva l'APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DSP-eSport-Manager-android
+          path: ${{ steps.sign.outputs.file }}
+          if-no-files-found: error
+
+      - name: Pubblica l'aggiornamento Android
+        if: ${{ inputs.pubblica && steps.sign.outputs.real == 'true' }}
+        shell: bash
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FILE: ${{ steps.sign.outputs.file }}
+          VERSION: ${{ steps.sign.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RELEASE_TOKEN}" ]; then echo "Manca il secret RELEASE_TOKEN su GitHub"; exit 1; fi
+          BASE=$(node -e "console.log(new URL(process.env.SUPABASE_URL.trim()).origin)")
+          FN="$BASE/functions/v1/aggiornamenti"
+          UP=$(curl -sS --fail-with-body -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" -d "{\"action\":\"upload_android\",\"version\":\"$VERSION\"}")
+          URL=$(node -e "console.log(JSON.parse(process.argv[1]).upload_url)" "$UP")
+          case "$URL" in http*) ;; *) URL="$BASE/storage/v1$URL" ;; esac
+          curl -sS --fail-with-body -X PUT "$URL" -H "Content-Type: application/vnd.android.package-archive" --data-binary "@$FILE" > /dev/null
+          curl -sS --fail-with-body -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" -d "{\"action\":\"publish_android\",\"version\":\"$VERSION\"}"
+          echo
+          echo "APK $VERSION pubblicato: le app Android lo vedranno con Cerca aggiornamenti."
+          # lo stesso file anche nella release GitHub (per la prima installazione)
+          if gh release view "v$VERSION" >/dev/null 2>&1; then gh release upload "v$VERSION" "$FILE" --clobber; fi

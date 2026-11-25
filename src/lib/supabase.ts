@@ -2,18 +2,22 @@ import { createClient } from "@supabase/supabase-js";
 import { invoke } from "@tauri-apps/api/core";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+// Versione Android (stessa app dentro una WebView): non ha Credential Manager né "Salva con nome"
+export const isAndroid = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+// Credential Manager di Windows: solo nell'app per computer
+export const hasKeyring = isTauri && !isAndroid;
 
 // Nell'app Windows la sessione è salvata in Windows Credential Manager (parte nativa Rust).
-// Solo in sviluppo da browser si usa il localStorage.
+// Su Android (e in sviluppo da browser) si usa lo spazio privato dell'app (localStorage), non leggibile dalle altre app.
 export const secureStorage = {
   getItem: async (key: string): Promise<string | null> =>
-    isTauri ? await invoke<string | null>("secret_get", { key }) : window.localStorage.getItem(key),
+    hasKeyring ? await invoke<string | null>("secret_get", { key }) : window.localStorage.getItem(key),
   setItem: async (key: string, value: string): Promise<void> => {
-    if (isTauri) await invoke("secret_set", { key, value });
+    if (hasKeyring) await invoke("secret_set", { key, value });
     else window.localStorage.setItem(key, value);
   },
   removeItem: async (key: string): Promise<void> => {
-    if (isTauri) await invoke("secret_delete", { key });
+    if (hasKeyring) await invoke("secret_delete", { key });
     else window.localStorage.removeItem(key);
   },
 };

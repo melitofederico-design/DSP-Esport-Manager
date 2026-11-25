@@ -1,15 +1,21 @@
+#[cfg(desktop)]
 use keyring::Entry;
+#[cfg(desktop)]
 use tauri_plugin_dialog::DialogExt;
 
+#[cfg(desktop)]
 const SERVICE: &str = "it.dspesport.manager";
 // Windows Credential Manager accetta ~2500 byte per voce: la sessione (più lunga)
 // viene quindi divisa in blocchi da 900 caratteri.
+#[cfg(desktop)]
 const CHUNK: usize = 900;
 
+#[cfg(desktop)]
 fn entry(name: &str) -> Result<Entry, String> {
     Entry::new(SERVICE, name).map_err(|e| e.to_string())
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn secret_delete(key: String) -> Result<(), String> {
     if let Ok(count) = entry(&format!("{key}.n"))?.get_password() {
@@ -22,6 +28,7 @@ fn secret_delete(key: String) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn secret_set(key: String, value: String) -> Result<(), String> {
     secret_delete(key.clone())?;
@@ -38,6 +45,7 @@ fn secret_set(key: String, value: String) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn secret_get(key: String) -> Result<Option<String>, String> {
     let n = match entry(&format!("{key}.n"))?.get_password() {
@@ -58,6 +66,7 @@ fn secret_get(key: String) -> Result<Option<String>, String> {
 
 // Salva un file esportato (Excel, CSV...) dove sceglie l'utente.
 // Il percorso viene SOLO dalla finestra "Salva con nome": l'app non può scrivere altrove.
+#[cfg(desktop)]
 #[tauri::command]
 async fn save_file(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result<bool, String> {
     let ext = std::path::Path::new(&name)
@@ -126,12 +135,17 @@ fn install_update(app: tauri::AppHandle, url: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![secret_get, secret_set, secret_delete, save_file, open_url, install_update])
+        .invoke_handler(tauri::generate_handler![secret_get, secret_set, secret_delete, save_file, open_url, install_update]);
+    // Android: solo l'apertura di indirizzi web (il resto lo fa l'app web dentro la WebView)
+    #[cfg(mobile)]
+    let builder = builder.invoke_handler(tauri::generate_handler![open_url]);
+    builder
         .run(tauri::generate_context!())
         .expect("errore all'avvio di DSP eSport Manager");
 }
