@@ -38,12 +38,11 @@ jobs:
         with:
           workspaces: "./src-tauri -> target"
 
-      - uses: android-actions/setup-android@v3
-
-      - name: Installa SDK e NDK Android
+      - name: Prepara SDK e NDK Android (già presenti sul runner)
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-${ANDROID_API}" "build-tools;${BUILD_TOOLS}" "ndk;${NDK_VER}" >/dev/null
+          SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n 1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" "platforms;android-${ANDROID_API}" "build-tools;${BUILD_TOOLS}" "ndk;${NDK_VER}" >/dev/null
           echo "NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VER}" >> "$GITHUB_ENV"
 
       - name: Installa dipendenze
