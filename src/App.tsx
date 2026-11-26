@@ -28,6 +28,7 @@ import Appeals from "./pages/Appeals";
 import Regulations from "./pages/Regulations";
 import Licenses from "./pages/Licenses";
 import Exports from "./pages/Exports";
+import Announcements from "./pages/Announcements";
 import Twitch from "./pages/Twitch";
 import Endurance from "./pages/Endurance";
 import AuditLog from "./pages/AuditLog";
@@ -36,7 +37,7 @@ import { useTheme } from "./lib/theme";
 import wordmark from "./assets/dsp-logo-testo.jpg";
 
 // Pagine già sviluppate; le altre mostrano "modulo non ancora sviluppato"
-const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "appeals", "licenses", "regulations", "exports", "twitch", "endurance", "registry", "audit"];
+const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "appeals", "licenses", "regulations", "announcements", "exports", "twitch", "endurance", "registry", "audit"];
 
 export default function App() {
   const { session, profile, loading, error, can, signOut, reload } = useAuth();
@@ -70,7 +71,7 @@ export default function App() {
 
   // Il menu cambia in base al gioco scelto: si vede solo quello che serve per quel gioco.
   const isLmu = game?.code === "lmu";
-  const F1_PAGES = ["championships", "categories", "drivers", "teams", "calendar", "results", "standings", "race_control", "penalties", "appeals", "licenses", "regulations", "exports"];
+  const F1_PAGES = ["championships", "categories", "drivers", "teams", "calendar", "results", "standings", "race_control", "penalties", "appeals", "licenses", "regulations", "announcements", "exports"];
   const LMU_PAGES = ["drivers", "endurance"];
   const COMMON = ["audit"];
   // Tab visibili anche ai piloti (consultazione): le stesse che i piloti vedono nella loro area.
@@ -156,6 +157,7 @@ export default function App() {
         {page === "appeals" && can("appeals", "view") && <Appeals />}
         {page === "regulations" && can("regulations", "view") && <Regulations />}
         {page === "licenses" && can("licenses", "view") && <Licenses />}
+        {page === "announcements" && can("announcements", "view") && <Announcements />}
         {page === "exports" && can("exports", "view") && <Exports />}
         {page === "hall_of_fame" && can("standings", "view") && <HallOfFame />}
         {page === "twitch" && can("calendar", "view") && <Twitch />}

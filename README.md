@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.20.0** (25/11/2026)
+**Versione attuale: 0.21.0** (26/11/2026)
 
 ---
 
@@ -10,6 +10,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 
 | Area | Funzioni |
 |---|---|
+| Comunicati | Comunicati ufficiali della direzione gara con numero progressivo, tipo (informativo, regolamento, penalità, urgente), gara e categoria collegate, testo con elenchi e grassetto, firma personalizzabile; si pubblicano su Discord da Esportazioni come immagine DSP |
 | Accesso e utenti | Login con "ricorda accesso", massimo 5 amministratori, collaboratori con permessi per modulo (vedi / crea / modifica / elimina / approva), **Registro operazioni** non modificabile (chi ha fatto cosa e quando, con filtri e dettaglio prima/dopo) |
 | Anagrafica iscritti | Sezione **Generale**: tutti gli iscritti DSP (una scheda per persona), con i giochi a cui partecipano (F1, Le Mans Ultimate o entrambi) e i contatti riservati agli amministratori. In ogni gioco, la voce **Piloti** mostra solo chi gioca a quel gioco |
 | Gestionale sportivo | Giochi (F1, Le Mans Ultimate), campionati, stagioni, categorie con logo, team con colori, anagrafica piloti, iscrizioni (Pilota ufficiale / Wild card), calendario con circuiti |
@@ -166,6 +167,12 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.21.0 – 26/11/2026
+- **Modulo Comunicati**: richiesta DSP. Gli amministratori (e chi ha il permesso "Comunicati") scrivono comunicati ufficiali con numero progressivo automatico per campionato, tipo (Informativo, Regolamento, Penalità, Urgente), categoria e gara facoltative, data, firma personalizzabile (predefinita "La Direzione Gara · DSP eSport Community") e testo con elenchi puntati (`- `), **grassetto** (`**parola**`) e paragrafi. Anteprima immagine nella pagina.
+- **Pubblicazione**: in Esportazioni, voce "Comunicato": anteprima, download dell'immagine e pubblicazione sui canali Discord con l'argomento nuovo "Comunicati" (impostabile in Canali Discord). Dopo l'invio il comunicato risulta "pubblicato su Discord".
+- **Un solo template per tutte le esportazioni**: richiesta DSP. Immagini di risultati, calendario, decisioni, statistiche e comunicati ora usano lo stesso stile chiaro delle classifiche (cornice nera, titolo arancione e nero con fascia a strisce, tabella con posizioni su quadrato nero, mascotte e sponsor in basso). Anche il PDF segue lo stesso aspetto. Sempre a colori.
+- Database: migrazione 0032 (tabella `announcements`, modulo permessi `announcements`, argomento Discord `announcements`, registro operazioni attivo).
 
 ### 0.20.0 – 25/11/2026
 - **Versione Android**: richiesta DSP. L'app (gestione e area piloti) ora si costruisce anche come APK per Android, dalla stessa base di codice. Sul telefono: barra in alto con pulsante "Menu" (il menu laterale si apre a scomparsa), contenuto a tutta larghezza, tabelle che scorrono di lato, campi leggibili senza zoom automatico. Le esportazioni (immagini, Excel, CSV) si inviano con il menu "Condividi" del telefono. La sessione resta nello spazio privato dell'app; la password **non** viene mai salvata (l'opzione "Ricorda la password" esiste solo su Windows).

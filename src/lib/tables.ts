@@ -17,12 +17,13 @@ export const TABLE_KINDS: { value: TableKind; label: string; topic: Topic }[] = 
   { value: "stats", label: "Statistiche piloti", topic: "stats" },
   { value: "penalties", label: "Decisioni dei giudici", topic: "decisions" },
 ];
-export type Topic = "results" | "standings" | "calendar" | "decisions" | "stats" | "live" | "lmu";
+export type Topic = "results" | "standings" | "calendar" | "decisions" | "stats" | "live" | "lmu" | "announcements";
 export const TOPICS: { value: Topic; label: string }[] = [
   { value: "results", label: "Risultati" },
   { value: "standings", label: "Classifiche" },
   { value: "calendar", label: "Calendario" },
   { value: "decisions", label: "Decisioni dei giudici" },
+  { value: "announcements", label: "Comunicati" },
   { value: "stats", label: "Statistiche" },
   { value: "live", label: "Dirette Twitch" },
   { value: "lmu", label: "Le Mans Ultimate" },

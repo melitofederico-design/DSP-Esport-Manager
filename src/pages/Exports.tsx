@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import AnnouncementExport from "../components/AnnouncementExport";
 import DiscordChannels from "../components/DiscordChannels";
 import DiscordPublish from "../components/DiscordPublish";
 import DriverTag from "../components/DriverTag";
 import wordmark from "../assets/dsp-logo-testo.jpg";
+import mascot from "../assets/dsp-logo-mascotte.jpg";
+import trackTitan from "../assets/sponsors/track-titan.png";
+import directDrive from "../assets/sponsors/directdrive.png";
 import { useAuth } from "../lib/auth";
 import { textOn } from "../lib/color";
 import { PODIUM, renderTablesPng } from "../lib/discord";
@@ -26,7 +30,7 @@ export default function Exports() {
   const events = useRows("events", "starts_on", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat).eq("kind", "race"), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
   const eventIds = events.rows.map((e) => e.id as string);
   const sessions = useRows("sessions", "created_at", (q) => q.in("event_id", eventIds), eventIds.join(","), eventIds.length > 0);
-  const [kind, setKind] = useState<TableKind>("drivers");
+  const [kind, setKind] = useState<TableKind | "announcement">("drivers");
   const [sessionId, setSessionId] = useState("");
   const [roundId, setRoundId] = useState("");
   const [tables, setTables] = useState<Table[]>([]);
@@ -40,16 +44,17 @@ export default function Exports() {
   const label = `${s.options.find((o) => o.value === s.seasonId)?.label ?? ""} · ${catRow?.name ?? ""}`;
   const sessOptions = [...sessions.rows].sort((a, b) => sessionLabel(a, events.rows).localeCompare(sessionLabel(b, events.rows), "it", { numeric: true }));
   const logo = catRow?.logo_key ? CATEGORY_LOGOS[catRow.logo_key as string] : undefined;
-  const topic = TABLE_KINDS.find((k) => k.value === kind)!.topic;
+  const isAnn = kind === "announcement";
+  const topic = TABLE_KINDS.find((k) => k.value === kind)?.topic ?? "standings";
 
   useEffect(() => {
-    if (!s.seasonId || !cat) { setTables([]); setPublicTables([]); return; }
+    if (isAnn || !s.seasonId || !cat) { setTables([]); setPublicTables([]); return; }
     let alive = true;
     const ctx = { seasonId: s.seasonId, categoryId: cat, catCode: (catRow?.code as string) ?? "", label, sessionId, eventId: kind === "penalties" ? roundId : undefined };
     (async () => {
-      const t = await buildTables(kind, ctx);
+      const t = await buildTables(kind as TableKind, ctx);
       // versione per Discord: le decisioni escono senza motivazione
-      const p = kind === "penalties" ? await buildTables(kind, { ...ctx, publicView: true }) : t;
+      const p = kind === "penalties" ? await buildTables(kind as TableKind, { ...ctx, publicView: true }) : t;
       if (alive) { setTables(t); setPublicTables(p); }
     })();
     return () => { alive = false; };
@@ -91,8 +96,9 @@ export default function Exports() {
           </select>
         </label>
         <label>Cosa esportare
-          <select value={kind} onChange={(e) => setKind(e.target.value as TableKind)}>
+          <select value={kind} onChange={(e) => setKind(e.target.value as TableKind | "announcement")}>
             {TABLE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+            {can("announcements", "view") && <option value="announcement">Comunicato</option>}
           </select>
         </label>
         {(kind === "race" || kind === "pack") && (
@@ -112,6 +118,8 @@ export default function Exports() {
           </label>
         )}
       </div>
+      {isAnn && <AnnouncementExport champId={champId} seasonId={s.seasonId} />}
+      {!isAnn && <>
       <div className="pills" role="group" aria-label="Categoria">
         {cats.rows.map((c) => <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => setCategoryId(c.id)}>{c.code}</button>)}
       </div>
@@ -133,7 +141,8 @@ export default function Exports() {
           <TableView t={t} />
         </section>
       ))}
-      {hasRows && printing && createPortal(
+      </>}
+      {!isAnn && hasRows && printing && createPortal(
         <div className="print-area">
           {tables.map((t, i) => (
             <div key={t.title} className={i > 0 ? "print-page" : ""}>
@@ -145,8 +154,14 @@ export default function Exports() {
                 </div>
                 {logo && <img className="print-cat" src={logo} alt="" />}
               </div>
+              <div className="print-hatch" />
               <TableView t={t} print />
-              <p className="print-foot">DSP eSport Community · generato il {itDate(new Date().toISOString().slice(0, 10))}</p>
+              <div className="print-foot">
+                <img className="print-mascot" src={mascot} alt="" />
+                <span>DSP eSport Community · generato il {itDate(new Date().toISOString().slice(0, 10))}</span>
+                <img className="print-sp" src={directDrive} alt="" />
+                <img className="print-sp" src={trackTitan} alt="" />
+              </div>
             </div>
           ))}
         </div>,

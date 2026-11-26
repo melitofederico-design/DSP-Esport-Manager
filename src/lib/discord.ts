@@ -1,7 +1,6 @@
-import wordmark from "../assets/dsp-logo-testo.jpg";
+import { FONT, FOOTER_H, FRAME, drawBorder, drawFooter, drawHeader, loadBrand, loadFonts, loadImage, newCanvas } from "./exportFrame";
 import { textOn } from "./color";
 import type { Table } from "./exporter";
-import { itDate } from "./options";
 import { supabase } from "./supabase";
 import type { Topic } from "./tables";
 import { tr, trTable } from "./i18n";
@@ -19,20 +18,9 @@ export async function listChannels(): Promise<Channel[]> {
 export const defaultMessage = (t: Table) => `**${tr(t.title)}**${t.subtitle ? `\n${tr(t.subtitle)}` : ""}`;
 
 // ---------------------------------------------------------------------------
-// Immagine PNG in stile DSP (tema scuro), con i piloti sul colore della vettura
+// Immagine PNG in stile DSP (tema chiaro, telaio comune a tutte le esportazioni)
 // ---------------------------------------------------------------------------
-const C = { bg: "#111317", panel: "#191c22", band: "#1f232b", line: "#2a2e37", text: "#e8eaee", muted: "#9aa1ae", accent: "#ff6a3d" };
-const FONT = `"Inter", "Segoe UI", system-ui, sans-serif`;
-const DISPLAY = `"Space Grotesk", "Segoe UI", system-ui, sans-serif`;
-
-function loadImage(src: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
+const C = { text: FRAME.ink, muted: FRAME.muted, accent: FRAME.accent, line: FRAME.line };
 
 function fit(ctx: CanvasRenderingContext2D, s: string, max: number): string {
   if (ctx.measureText(s).width <= max) return s;
@@ -56,72 +44,66 @@ export const PODIUM: Record<number, { bg: string; fg: string }> = {
   1: { bg: "#e8b923", fg: "#1b1400" }, 2: { bg: "#c4ccd6", fg: "#13161b" }, 3: { bg: "#cd7f32", fg: "#1b0d00" },
 };
 const hex = (c?: string | null) => (c && /^#?[0-9a-f]{6}$/i.test(c) ? (c.startsWith("#") ? c : `#${c}`) : null);
+// righe sul colore del team: tinta chiara per mantenere leggibile il testo nero
+const tint = (c: string, k = 0.78) => { const n = parseInt(c.slice(1), 16); const m = (v: number) => Math.round(v + (255 - v) * k); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 
 async function renderTableCanvas(t0: Table, logo?: string): Promise<HTMLCanvasElement> {
   if (t0.sheet) return renderStandingsCanvas(t0.sheet, logo);   // classifica: stesso disegno per piloti e costruttori
   const t = trTable(t0);
-  await Promise.all([
-    document.fonts.load(`500 18px ${FONT}`), document.fonts.load(`600 18px ${FONT}`), document.fonts.load(`700 30px ${DISPLAY}`),
-  ]).catch(() => undefined);
-  const [mark, cat] = await Promise.all([loadImage(wordmark), logo ? loadImage(logo) : Promise.resolve(null)]);
+  await loadFonts();
+  const [brand, cat] = await Promise.all([loadBrand(), logo ? loadImage(logo) : Promise.resolve(null)]);
 
-  const scale = 2;                    // immagine nitida anche su schermi ad alta densità
-  const pad = 32, rowH = 40, headH = 120, theadH = 40, footH = 44;
+  const pad = 40, rowH = 42, theadH = 44;
   const measure = document.createElement("canvas").getContext("2d")!;
   // larghezza delle colonne in base al contenuto (con un minimo e un massimo)
   const widths = t.columns.map((c, i) => {
-    measure.font = `600 14px ${FONT}`;
+    measure.font = `800 14px ${FONT}`;
     let w = measure.measureText(c.toUpperCase()).width;
-    measure.font = `500 17px ${FONT}`;
+    measure.font = `600 18px ${FONT}`;
     t.rows.forEach((r) => { w = Math.max(w, measure.measureText(String(r[i] ?? "")).width + (i === t.colorCol ? 24 : i === t.teamCol ? 18 : 0)); });
-    return Math.min(Math.max(w + 28, 56), i === t.colorCol ? 300 : 340);
+    return Math.min(Math.max(w + 28, 60), i === t.colorCol ? 300 : 340);
   });
   const tableW = widths.reduce((a, b) => a + b, 0);
-  const W = Math.max(900, tableW + pad * 2);
-  const H = headH + theadH + Math.max(1, t.rows.length) * rowH + footH + pad;
+  const W = Math.max(1000, tableW + pad * 2);
+  const headH = 26 + 84;
+  const subH = t.subtitle ? 50 : 14;
+  const body = theadH + Math.max(1, t.rows.length) * rowH;
+  const H = headH + subH + body + 28 + FOOTER_H;
+  const { cv: canvas, ctx } = newCanvas(W, H);
 
-  const canvas = document.createElement("canvas");
-  canvas.width = W * scale; canvas.height = H * scale;
-  const ctx = canvas.getContext("2d")!;
-  ctx.scale(scale, scale);
-  ctx.textBaseline = "middle";
-
-  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = C.accent; ctx.fillRect(0, 0, W, 5);
-
-  // intestazione: logo DSP, titolo, logo categoria
-  let x = pad;
-  if (mark) { const h = 64, w = (mark.width / mark.height) * h; roundRect(ctx, x, 26, w, h, 10); ctx.save(); ctx.clip(); ctx.drawImage(mark, x, 26, w, h); ctx.restore(); x += w + 22; }
-  ctx.fillStyle = C.text; ctx.font = `700 30px ${DISPLAY}`;
-  ctx.fillText(fit(ctx, t.title, W - x - pad - 110), x, 48);
-  if (t.subtitle) { ctx.fillStyle = C.muted; ctx.font = `500 16px ${FONT}`; ctx.fillText(fit(ctx, t.subtitle, W - x - pad - 110), x, 80); }
-  if (cat) { const h = 64, w = (cat.width / cat.height) * h; ctx.drawImage(cat, W - pad - w, 26, w, h); }
+  drawHeader(ctx, W, pad, brand, cat, t.title);
+  if (t.subtitle) {
+    ctx.font = `700 17px ${FONT}`; ctx.textAlign = "left";
+    ctx.fillStyle = C.text; ctx.fillText(fit(ctx, t.subtitle.toUpperCase(), W - pad * 2), pad, headH + 28);
+  }
 
   // tabella
   const left = (W - tableW) / 2;
-  let y = headH;
-  ctx.fillStyle = C.panel; roundRect(ctx, left - 8, y, tableW + 16, theadH + Math.max(1, t.rows.length) * rowH + 8, 12); ctx.fill();
-  ctx.font = `600 14px ${FONT}`; ctx.fillStyle = C.muted;
+  let y = headH + subH;
+  ctx.fillStyle = C.text; ctx.fillRect(left, y, tableW, theadH);
+  ctx.font = `800 14px ${FONT}`; ctx.fillStyle = "#fff"; ctx.textAlign = "left";
   let cx = left;
   t.columns.forEach((c, i) => { ctx.fillText(fit(ctx, c.toUpperCase(), widths[i] - 16), cx + 12, y + theadH / 2); cx += widths[i]; });
-  ctx.fillStyle = C.line; ctx.fillRect(left, y + theadH - 1, tableW, 1);
   y += theadH;
 
   t.rows.forEach((r, ri) => {
-    if (ri % 2 === 1) { ctx.fillStyle = C.band; ctx.fillRect(left, y, tableW, rowH); }
+    const rc = hex(t.colors?.[ri]);
+    ctx.fillStyle = rc && t.colorCol === undefined && t.teamCol === undefined ? tint(rc, 0.85) : ri % 2 === 1 ? "#f5f5f5" : "#ffffff";
+    ctx.fillRect(left, y, tableW, rowH);
+    ctx.fillStyle = C.line; ctx.fillRect(left, y + rowH - 1, tableW, 1);
     cx = left;
     r.forEach((v, i) => {
       const s = v === null || v === undefined ? "" : String(v);
       const color = hex(t.colors?.[ri]);
       const pod = i === t.posCol ? PODIUM[Number(s)] : undefined;
-      if (pod) {
-        // posizione sul podio: cerchio oro / argento / bronzo
-        ctx.fillStyle = pod.bg; ctx.beginPath(); ctx.arc(cx + 26, y + rowH / 2, 14, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = pod.fg; ctx.font = `700 16px ${FONT}`; ctx.textAlign = "center";
-        ctx.fillText(s, cx + 26, y + rowH / 2 + 1); ctx.textAlign = "left";
+      if (i === t.posCol && s) {
+        // posizione: quadrato nero (oro / argento / bronzo sul podio)
+        ctx.fillStyle = pod ? pod.bg : C.text; ctx.fillRect(cx + 10, y + 7, 34, rowH - 14);
+        ctx.fillStyle = pod ? pod.fg : "#fff"; ctx.font = `800 17px ${FONT}`; ctx.textAlign = "center";
+        ctx.fillText(s, cx + 27, y + rowH / 2 + 1); ctx.textAlign = "left";
       } else if (i === t.colorCol && color) {
         // pilota (o team) sul colore della vettura
-        ctx.font = `600 16px ${FONT}`;
+        ctx.font = `700 17px ${FONT}`;
         const label = fit(ctx, s, widths[i] - 30);
         const w = ctx.measureText(label).width + 20;
         ctx.fillStyle = color;
@@ -130,11 +112,11 @@ async function renderTableCanvas(t0: Table, logo?: string): Promise<HTMLCanvasEl
         ctx.fillText(label, cx + 16, y + rowH / 2 + 1);
       } else if (i === t.teamCol && color && s) {
         // team: barretta del colore del team
-        ctx.fillStyle = color; roundRect(ctx, cx + 10, y + 10, 5, rowH - 20, 2); ctx.fill();
-        ctx.font = `500 17px ${FONT}`; ctx.fillStyle = C.text;
-        ctx.fillText(fit(ctx, s, widths[i] - 32), cx + 24, y + rowH / 2 + 1);
+        ctx.fillStyle = color; ctx.fillRect(cx + 10, y + 9, 6, rowH - 18);
+        ctx.font = `600 18px ${FONT}`; ctx.fillStyle = C.text;
+        ctx.fillText(fit(ctx, s, widths[i] - 32), cx + 26, y + rowH / 2 + 1);
       } else {
-        ctx.font = i === 0 ? `600 17px ${FONT}` : `500 17px ${FONT}`;
+        ctx.font = i === 0 ? `800 18px ${FONT}` : `600 18px ${FONT}`;
         ctx.fillStyle = /^(DNF|DNP|DSQ)$/.test(s) ? C.muted : C.text;
         ctx.fillText(fit(ctx, s, widths[i] - 20), cx + 12, y + rowH / 2 + 1);
       }
@@ -144,8 +126,8 @@ async function renderTableCanvas(t0: Table, logo?: string): Promise<HTMLCanvasEl
   });
   if (t.rows.length === 0) { ctx.fillStyle = C.muted; ctx.font = `500 17px ${FONT}`; ctx.fillText(tr("Nessun dato."), left + 12, y + rowH / 2); y += rowH; }
 
-  ctx.fillStyle = C.muted; ctx.font = `500 14px ${FONT}`;
-  ctx.fillText(`DSP eSport Community · ${itDate(new Date().toISOString().slice(0, 10))}`, pad, H - footH / 2 - 6);
+  drawFooter(ctx, W, pad, H - FOOTER_H, brand);
+  drawBorder(ctx, W, H);
   return canvas;
 }
 
@@ -170,12 +152,12 @@ export async function renderTablesPng(tables: Table[], logo?: string): Promise<B
   const out = document.createElement("canvas");
   out.width = W; out.height = H;
   const ctx = out.getContext("2d")!;
-  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H);
   let y = 0;
   parts.forEach((c, i) => {
     ctx.drawImage(c, Math.round((W - c.width) / 2), y);
     y += c.height;
-    if (i < parts.length - 1) { ctx.fillStyle = C.accent; ctx.fillRect(0, y + gap / 2 - 2, W, 4); y += gap; }
+    if (i < parts.length - 1) { y += gap; }
   });
   return toPng(out);
 }

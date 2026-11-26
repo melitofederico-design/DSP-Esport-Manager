@@ -11,6 +11,7 @@ export const MODULES = [
   { key: "appeals", label: "Reclami e ricorsi" },
   { key: "licenses", label: "Patenti a punti" },
   { key: "regulations", label: "Regolamenti" },
+  { key: "announcements", label: "Comunicati" },
   { key: "exports", label: "Esportazioni" },
   { key: "endurance", label: "Le Mans Ultimate" },
   { key: "audit", label: "Registro operazioni" },
