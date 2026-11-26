@@ -9,6 +9,12 @@ on:
         type: boolean
         default: true
 
+  workflow_call:
+    inputs:
+      pubblica:
+        type: boolean
+        default: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -130,7 +136,13 @@ jobs:
           URL=$(node -e "console.log(JSON.parse(process.argv[1]).upload_url)" "$UP")
           case "$URL" in http*) ;; *) URL="$BASE/storage/v1$URL" ;; esac
           curl -sS --fail-with-body -X PUT "$URL" -H "Content-Type: application/vnd.android.package-archive" --data-binary "@$FILE" > /dev/null
-          curl -sS --fail-with-body -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" -d "{\"action\":\"publish_android\",\"version\":\"$VERSION\"}"
+          # se parte insieme alla build Windows, la versione compare nel registro solo quando l'installer è caricato: si aspetta fino a 25 minuti
+          for i in $(seq 1 50); do
+            CODE=$(curl -sS -o "$RUNNER_TEMP/pub.json" -w "%{http_code}" -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" -d "{\"action\":\"publish_android\",\"version\":\"$VERSION\"}")
+            if [ "$CODE" = "200" ]; then cat "$RUNNER_TEMP/pub.json"; break; fi
+            if grep -q "non esiste ancora" "$RUNNER_TEMP/pub.json" && [ "$i" -lt 50 ]; then echo "In attesa della versione Windows nel registro ($i/50)..."; sleep 30; continue; fi
+            cat "$RUNNER_TEMP/pub.json"; exit 1
+          done
           echo
           echo "APK $VERSION pubblicato: le app Android lo vedranno con Cerca aggiornamenti."
           # lo stesso file anche nella release GitHub (per la prima installazione)

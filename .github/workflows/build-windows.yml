@@ -7,6 +7,11 @@ on:
         description: "Pubblica come aggiornamento (le app installate lo troveranno con \"Cerca aggiornamenti\")"
         type: boolean
         default: true
+  workflow_call:
+    inputs:
+      pubblica:
+        type: boolean
+        default: true
   push:
     tags: ["v*"]
 

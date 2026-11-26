@@ -1,0 +1,29 @@
+name: Rilascio (Windows + Android)
+
+# Un solo comando: costruisce e pubblica insieme l'installer Windows e l'APK Android della versione in package.json.
+on:
+  workflow_dispatch:
+    inputs:
+      pubblica:
+        description: "Pubblica come aggiornamento (Windows e Android)"
+        type: boolean
+        default: true
+
+jobs:
+  windows:
+    name: Windows
+    uses: ./.github/workflows/build-windows.yml
+    secrets: inherit
+    permissions:
+      contents: write
+    with:
+      pubblica: ${{ inputs.pubblica }}
+
+  android:
+    name: Android
+    uses: ./.github/workflows/build-android.yml
+    secrets: inherit
+    permissions:
+      contents: write
+    with:
+      pubblica: ${{ inputs.pubblica }}
