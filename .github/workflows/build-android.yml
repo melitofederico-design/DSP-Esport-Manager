@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       pubblica:
-        description: "Pubblica l'APK come aggiornamento Android (richiede la chiave di firma nei secrets)"
+        description: "Pubblica l'APK come aggiornamento Android (la chiave di firma è nello spazio privato di Supabase)"
         type: boolean
         default: true
 
@@ -63,26 +63,43 @@ jobs:
         id: sign
         shell: bash
         env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
         run: |
           set -euo pipefail
           VERSION=$(node -p "require('./package.json').version")
           SRC=$(ls src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk | head -n 1)
           BT="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
           OUT="DSP-eSport-Manager_${VERSION}.apk"
-          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/dsp.jks"
-            echo "real=true" >> "$GITHUB_OUTPUT"
+          BASE=$(node -e "console.log(new URL(process.env.SUPABASE_URL.trim()).origin)")
+          FN="$BASE/functions/v1/aggiornamenti"
+          KS="$RUNNER_TEMP/dsp.jks"
+          REAL=false
+          if [ -n "${RELEASE_TOKEN:-}" ]; then
+            # La chiave di firma sta nello spazio privato di Supabase (stessa chiave a ogni build, altrimenti Android rifiuta gli aggiornamenti)
+            RES=$(curl -sS --fail-with-body -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" -d '{"action":"android_key_get"}')
+            if [ "$(node -p "JSON.parse(process.argv[1]).exists" "$RES")" = "true" ]; then
+              node -e "const r=JSON.parse(process.argv[1]);require('fs').writeFileSync(process.argv[2],Buffer.from(r.keystore_b64,'base64'));require('fs').writeFileSync(process.argv[3],r.password)" "$RES" "$KS" "$RUNNER_TEMP/ks.pass"
+              echo "Chiave DSP trovata."
+            else
+              echo "Prima build Android: creo la chiave di firma DSP e la salvo nello spazio privato."
+              openssl rand -hex 16 > "$RUNNER_TEMP/ks.pass"
+              keytool -genkeypair -keystore "$KS" -alias dsp -keyalg RSA -keysize 2048 -validity 10000 -storepass "$(cat "$RUNNER_TEMP/ks.pass")" -keypass "$(cat "$RUNNER_TEMP/ks.pass")" -dname "CN=DSP eSport Community, O=DSP eSport Community, C=IT" >/dev/null 2>&1
+              node -e "const f=require('fs');console.log(JSON.stringify({action:'android_key_put',keystore_b64:f.readFileSync(process.argv[1]).toString('base64'),password:f.readFileSync(process.argv[2],'utf8').trim()}))" "$KS" "$RUNNER_TEMP/ks.pass" > "$RUNNER_TEMP/put.json"
+              curl -sS --fail-with-body -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" --data-binary "@$RUNNER_TEMP/put.json" > /dev/null
+              rm -f "$RUNNER_TEMP/put.json"
+            fi
+            REAL=true
           else
-            echo "::warning::Chiave di firma DSP non impostata nei secrets: uso una chiave temporanea. L'APK serve solo per prove e NON viene pubblicato."
-            KS_PASS=$(openssl rand -hex 12)
-            keytool -genkeypair -keystore "$RUNNER_TEMP/dsp.jks" -alias dsp -keyalg RSA -keysize 2048 -validity 30 -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=DSP prova" >/dev/null 2>&1
-            echo "real=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::RELEASE_TOKEN mancante: uso una chiave temporanea. L'APK serve solo per prove e NON viene pubblicato."
+            openssl rand -hex 12 > "$RUNNER_TEMP/ks.pass"
+            keytool -genkeypair -keystore "$KS" -alias dsp -keyalg RSA -keysize 2048 -validity 30 -storepass "$(cat "$RUNNER_TEMP/ks.pass")" -keypass "$(cat "$RUNNER_TEMP/ks.pass")" -dname "CN=DSP prova" >/dev/null 2>&1
           fi
           "$BT/zipalign" -p -f 4 "$SRC" "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/dsp.jks" --ks-key-alias dsp --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" --out "$OUT" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias dsp --ks-pass "file:$RUNNER_TEMP/ks.pass" --key-pass "file:$RUNNER_TEMP/ks.pass" --out "$OUT" "$RUNNER_TEMP/aligned.apk"
           "$BT/apksigner" verify "$OUT"
+          rm -f "$KS" "$RUNNER_TEMP/ks.pass"
+          echo "real=$REAL" >> "$GITHUB_OUTPUT"
           echo "file=$OUT" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           ls -la "$OUT"

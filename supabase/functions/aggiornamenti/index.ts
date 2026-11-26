@@ -5,6 +5,9 @@
 //     { action: "publish", version, notes }  → la versione diventa disponibile per tutti
 //     { action: "upload_android", version }  → come "upload", per il file APK di Android
 //     { action: "publish_android", version } → l'APK entra nella versione (che deve già esistere)
+//     { action: "android_key_get" }          → chiave di firma Android (conservata nello spazio privato; serve per firmare ogni APK con la stessa chiave)
+//     { action: "android_key_put", keystore_b64, password } → salva la chiave la prima volta (non sovrascrive mai)
+// - Pubblico: GET ?apk=1 → porta al download dell'ultimo APK Android (link temporaneo generato al momento).
 // L'installer sta in uno spazio privato di Supabase (bucket "aggiornamenti").
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -30,8 +33,19 @@ function sameToken(a: string, b: string) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json(405, { error: "Metodo non consentito" });
   const url = Deno.env.get("SUPABASE_URL")!;
+  // link pubblico di download dell'APK (la prima installazione: l'app poi si aggiorna da sola)
+  if (req.method === "GET" && new URL(req.url).searchParams.has("apk")) {
+    const dbg = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false }, db: { schema: "dsp" } });
+    const { data: rels } = await dbg.from("app_releases").select("version, android_path").eq("published", true).not("android_path", "is", null);
+    const l = ((rels ?? []) as { version: string; android_path: string }[]).filter((r) => VERSION.test(r.version));
+    if (!l.length) return json(404, { error: "Nessun APK pubblicato" });
+    const top = l.reduce((a, b) => (newer(b.version, a.version) ? b : a));
+    const { data } = await dbg.storage.from(BUCKET).createSignedUrl(top.android_path, 60 * 60, { download: `DSP-eSport-Manager_${top.version}.apk` });
+    if (!data?.signedUrl) return json(500, { error: "Link non disponibile" });
+    return new Response(null, { status: 302, headers: { ...cors, Location: data.signedUrl } });
+  }
+  if (req.method !== "POST") return json(405, { error: "Metodo non consentito" });
   const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const db = createClient(url, service, { auth: { persistSession: false }, db: { schema: "dsp" } });
@@ -46,6 +60,28 @@ Deno.serve(async (req) => {
       const expected = Deno.env.get("RELEASE_TOKEN") ?? "";
       if (!expected) return json(503, { error: "RELEASE_TOKEN non impostato nei secrets della funzione" });
       if (!sameToken(token, expected)) return json(401, { error: "Codice di pubblicazione non valido" });
+      // chiave di firma Android: nello spazio privato, mai nei log né nel repository
+      const KEY_JKS = "_android-key/dsp.jks", KEY_PASS = "_android-key/pass.txt";
+      if (action === "android_key_get") {
+        const a = await db.storage.from(BUCKET).download(KEY_JKS);
+        const b = await db.storage.from(BUCKET).download(KEY_PASS);
+        if (a.error || b.error || !a.data || !b.data) return json(200, { exists: false });
+        const bytes = new Uint8Array(await a.data.arrayBuffer());
+        let bin = ""; bytes.forEach((c) => { bin += String.fromCharCode(c); });
+        return json(200, { exists: true, keystore_b64: btoa(bin), password: (await b.data.text()).trim() });
+      }
+      if (action === "android_key_put") {
+        const exists = await db.storage.from(BUCKET).download(KEY_JKS);
+        if (!exists.error) return json(409, { error: "La chiave esiste già: non si sovrascrive" });
+        const ks = Uint8Array.from(atob(String(body?.keystore_b64 ?? "")), (c) => c.charCodeAt(0));
+        const pw = String(body?.password ?? "");
+        if (ks.length < 500 || pw.length < 8) return json(400, { error: "Chiave non valida" });
+        const u1 = await db.storage.from(BUCKET).upload(KEY_JKS, ks, { upsert: false, contentType: "application/octet-stream" });
+        if (u1.error) return json(500, { error: u1.error.message });
+        const u2 = await db.storage.from(BUCKET).upload(KEY_PASS, new TextEncoder().encode(pw), { upsert: false, contentType: "text/plain" });
+        if (u2.error) return json(500, { error: u2.error.message });
+        return json(200, { ok: true });
+      }
       const version = String(body?.version ?? "");
       if (!VERSION.test(version)) return json(400, { error: "Versione non valida" });
       const path = `${version}/DSP-eSport-Manager_${version}_x64-setup.exe`;
