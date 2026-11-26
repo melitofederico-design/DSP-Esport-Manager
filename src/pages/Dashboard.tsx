@@ -4,6 +4,7 @@ import TrackOutline from "../components/TrackOutline";
 import TwitchStatus from "../components/TwitchStatus";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
+import { CATEGORY_LOGOS } from "../lib/logos";
 import { itDate } from "../lib/options";
 import { supabase } from "../lib/supabase";
 
@@ -33,6 +34,25 @@ export default function Dashboard() {
       })));
     })();
   }, [can]);
+  // numeri della stagione (solo quelli che l'utente può vedere)
+  const [counts, setCounts] = useState<{ drivers?: number; open?: number; posted?: number }>({});
+  useEffect(() => {
+    void (async () => {
+      const c: { drivers?: number; open?: number; posted?: number } = {};
+      if (can("drivers", "view")) c.drivers = (await supabase.from("drivers").select("id", { count: "exact", head: true })).count ?? undefined;
+      if (can("race_control", "view")) c.open = (await supabase.from("incident_reports").select("id", { count: "exact", head: true }).eq("status", "open")).count ?? undefined;
+      if (can("announcements", "view")) c.posted = (await supabase.from("announcements").select("id", { count: "exact", head: true }).not("discord_posted_at", "is", null)).count ?? undefined;
+      setCounts(c);
+    })();
+  }, [can]);
+  // conto alla rovescia verso la prossima gara
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  const startsAt = next?.starts_on ? new Date(`${next.starts_on}T${String(next.start_time ?? "00:00").slice(0, 5)}:00`).getTime() : NaN;
+  const left = Number.isFinite(startsAt) ? Math.max(0, startsAt - now) : NaN;
+  const dd = Math.floor(left / 864e5), hh = Math.floor((left % 864e5) / 36e5), mm = Math.floor((left % 36e5) / 6e4);
+  const heroLogo = next?.categoria ? CATEGORY_LOGOS[String(next.categoria).toLowerCase()] : undefined;
+
   useEffect(() => {
     if (!can("calendar", "view")) return;
     supabase.rpc("twitch_next_race").then(({ data }) => setNext(((data ?? []) as Row[])[0] ?? null));
@@ -41,24 +61,35 @@ export default function Dashboard() {
   return (
     <>
       <h2>Ciao{profile?.display_name ? `, ${profile.display_name}` : ""}</h2>
+      {!isLmu && can("calendar", "view") && (
+        <section className="hero">
+          {next ? (
+            <>
+              {heroLogo ? <img className="hero-logo" src={heroLogo} alt="" /> : <TrackOutline names={[next.circuito as string, next.gp as string]} size={96} />}
+              <div className="hero-main">
+                <span className="hero-kicker">Prossima gara · {next.categoria} · Round {next.round_number}</span>
+                <h3>{next.gp}</h3>
+                <span className="hero-sub">{next.circuito ? `${next.circuito} · ` : ""}{itDate(next.starts_on)}{next.start_time ? ` · partenza ${String(next.start_time).slice(0, 5)}` : ""}</span>
+              </div>
+              {Number.isFinite(left) && (
+                <div className="countdown" aria-label="Tempo alla partenza">
+                  <div><b>{dd}</b><span>GIORNI</span></div>
+                  <div><b>{String(hh).padStart(2, "0")}</b><span>ORE</span></div>
+                  <div><b>{String(mm).padStart(2, "0")}</b><span>MIN</span></div>
+                </div>
+              )}
+            </>
+          ) : <div className="hero-main"><span className="hero-kicker">Prossima gara</span><h3>Nessuna gara in programma</h3></div>}
+        </section>
+      )}
+      <div className="tiles">
+        {counts.drivers !== undefined && <div className="card tile"><span className="muted">Piloti iscritti</span><strong>{counts.drivers}</strong></div>}
+        {counts.open !== undefined && <div className="card tile"><span className="muted">Segnalazioni aperte</span><strong>{counts.open}</strong></div>}
+        {counts.posted !== undefined && <div className="card tile"><span className="muted">Comunicati su Discord</span><strong>{counts.posted}</strong></div>}
+        <div className="card tile"><span className="muted">Ruolo</span><strong style={{ fontSize: 22 }}>{profile?.role === "admin" ? "Amministratore" : "Collaboratore"}</strong></div>
+      </div>
       <div className="grid twitch-grid">
         <TwitchStatus compact />
-        {!isLmu && can("calendar", "view") && (
-          <div className="card race-tile">
-            <h3>Prossima gara</h3>
-            {next ? (
-              <>
-                <div className="race-tile-body">
-                  <div>
-                    <p><strong>{next.categoria} · R{next.round_number} {next.gp}</strong></p>
-                    <p className="muted small">{itDate(next.starts_on)}{next.start_time ? ` · ore ${String(next.start_time).slice(0, 5)}` : ""}{next.circuito ? ` · ${next.circuito}` : ""}</p>
-                  </div>
-                  <TrackOutline names={[next.circuito as string, next.gp as string]} />
-                </div>
-              </>
-            ) : <p className="muted">Nessuna gara in programma.</p>}
-          </div>
-        )}
         {isLmu && lmu.length === 0 && <div className="card"><h3>Special events</h3><p className="muted">Nessun evento in programma.</p></div>}
         {isLmu && lmu.map((e) => (
           <div key={e.id} className="card lmu-dash race-tile">
@@ -73,7 +104,6 @@ export default function Dashboard() {
             </div>
           </div>
         ))}
-        <div className="card stat"><span className="muted">Ruolo</span><strong>{profile?.role === "admin" ? "Amministratore" : "Collaboratore"}</strong></div>
       </div>
       <div className="card">
         <h3>Promemoria</h3>

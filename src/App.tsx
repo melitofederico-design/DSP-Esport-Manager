@@ -29,6 +29,7 @@ import Regulations from "./pages/Regulations";
 import Licenses from "./pages/Licenses";
 import Exports from "./pages/Exports";
 import Announcements from "./pages/Announcements";
+import NavIcon from "./components/NavIcon";
 import Twitch from "./pages/Twitch";
 import Endurance from "./pages/Endurance";
 import AuditLog from "./pages/AuditLog";
@@ -96,38 +97,38 @@ export default function App() {
       <aside className="sidebar">
         <img src={wordmark} alt="DSP eSport Community" className="side-logo" />
         {games.length > 0 && (
-          <label className="game-pick">Gioco
-            <select value={game?.id ?? ""} onChange={(e) => changeGame(e.target.value)}>
-              {games.filter((g) => g.active || g.id === game?.id).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-            </select>
-          </label>
+          <div className="game-seg" role="group" aria-label="Gioco">
+            {games.filter((g) => g.active || g.id === game?.id).map((g) => (
+              <button key={g.id} className={g.id === game?.id ? "on" : ""} aria-pressed={g.id === game?.id} onClick={() => changeGame(g.id)}>{g.code === "lmu" ? "Le Mans Ultimate" : g.name}</button>
+            ))}
+          </div>
         )}
         <nav onClick={(e) => { if ((e.target as HTMLElement).closest("button")) setMenuOpen(false); }}>
-          <button className={page === "dashboard" ? "active" : ""} onClick={() => setPage("dashboard")}>Dashboard</button>
+          <button className={page === "dashboard" ? "active" : ""} onClick={() => setPage("dashboard")}><NavIcon k="dashboard" />Dashboard</button>
           {(visiblePilot.length > 0 || !isLmu) && <div className="nav-sep">Visibile anche ai piloti</div>}
           {visiblePilot.map((m) => (
-            <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}>{label(m.key, m.label)}</button>
+            <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}><NavIcon k={m.key} />{label(m.key, m.label)}</button>
           ))}
           {!isLmu && can("standings", "view") && <>
-            <button className={page === "statistics" ? "active" : ""} onClick={() => setPage("statistics")}>Statistiche</button>
-            <button className={page === "hall_of_fame" ? "active" : ""} onClick={() => setPage("hall_of_fame")}>Hall of Fame</button>
+            <button className={page === "statistics" ? "active" : ""} onClick={() => setPage("statistics")}><NavIcon k="statistics" />Statistiche</button>
+            <button className={page === "hall_of_fame" ? "active" : ""} onClick={() => setPage("hall_of_fame")}><NavIcon k="hall_of_fame" />Hall of Fame</button>
           </>}
           {visible.length > 0 && <div className="nav-sep">Gestione (solo staff)</div>}
           {visible.map((m) => (
-            <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}>{label(m.key, m.label)}</button>
+            <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}><NavIcon k={m.key} />{label(m.key, m.label)}</button>
           ))}
           {(common.length > 0 || profile.role === "admin" || can("drivers", "view") || can("calendar", "view")) && <div className="nav-sep">Generale</div>}
           {can("drivers", "view") && (
-            <button className={page === "registry" ? "active" : ""} onClick={() => setPage("registry")}>Anagrafica iscritti</button>
+            <button className={page === "registry" ? "active" : ""} onClick={() => setPage("registry")}><NavIcon k="registry" />Anagrafica iscritti</button>
           )}
           {common.map((m) => (
-            <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}>{m.label}</button>
+            <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}><NavIcon k={m.key} />{m.label}</button>
           ))}
           {can("calendar", "view") && (
-            <button className={page === "twitch" ? "active" : ""} onClick={() => setPage("twitch")}>Twitch</button>
+            <button className={page === "twitch" ? "active" : ""} onClick={() => setPage("twitch")}><NavIcon k="twitch" />Twitch</button>
           )}
           {profile.role === "admin" && (
-            <button className={page === "users" ? "active" : ""} onClick={() => setPage("users")}>Utenti e permessi</button>
+            <button className={page === "users" ? "active" : ""} onClick={() => setPage("users")}><NavIcon k="users" />Utenti e permessi</button>
           )}
         </nav>
         <div className="side-user">

@@ -1,6 +1,6 @@
 /* DSP eSport Manager – stile "App moderna" (proposta C) con piloti sul colore del team (dalla proposta B) */
 :root {
-  --bg: #111317; --panel: #191c22; --panel2: #262a33; --line: #2a2e37;
+  --bg: #0b0d11; --panel: #12151b; --panel2: #1d212a; --line: #1f232c;
   --text: #e8eaee; --soft: #c5cad3; --muted: #9aa1ae;
   --accent: #ff6a3d; --accent2: #ffb59c; --accent-bg: #3a2318;
   --ok: #3ecf8e; --danger: #ff6b6f;
@@ -32,18 +32,41 @@ h3 { font-size: 19px; }
 .center { display: grid; place-items: center; height: 100%; }
 
 /* Struttura: menu a sinistra, contenuto in un pannello arrotondato */
-.app { display: grid; grid-template-columns: 250px 1fr; height: 100%; }
-.sidebar { display: flex; flex-direction: column; padding: 18px 14px; gap: 14px; overflow-y: auto; }
+.app { display: grid; grid-template-columns: 262px 1fr; gap: 14px; padding: 14px; height: 100%; }
+.sidebar { display: flex; flex-direction: column; padding: 18px 14px; gap: 14px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; }
 .side-logo { width: 100%; height: 92px; object-fit: cover; border-radius: 12px; background: #000; }
 .sidebar nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-.sidebar nav button { text-align: left; background: none; border: 0; color: var(--soft); min-height: 40px; padding: 0 12px; border-radius: 10px; cursor: pointer; font: inherit; }
-.sidebar nav button:hover { background: var(--panel); color: var(--strong); }
-.sidebar nav button.active { background: var(--panel2); color: var(--strong); font-weight: 600; }
+.sidebar nav button { display: flex; align-items: center; gap: 12px; text-align: left; background: none; border: 0; color: var(--soft); min-height: 42px; padding: 0 12px; border-radius: 12px; cursor: pointer; font: inherit; }
+.nav-ico { flex: 0 0 19px; opacity: .85; }
+.sidebar nav button:hover { background: var(--panel2); color: var(--strong); }
+.sidebar nav button.active { background: var(--panel2); color: var(--strong); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.sidebar nav button.active .nav-ico { color: var(--accent); opacity: 1; }
 .sidebar nav .nav-sep { margin: 14px 12px 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
-.sidebar nav button.active::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 10px; }
 .side-user { border-top: 1px solid var(--line); padding: 12px 6px 0; display: flex; flex-direction: column; gap: 6px; }
 .game-pick { margin: 0; padding: 0 2px; }
-.content { margin: 14px 14px 14px 0; padding: 26px 28px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
+.content { margin: 0; padding: 26px 28px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; }
+
+/* Selettore del gioco: due pulsanti affiancati */
+.game-seg { display: flex; gap: 4px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; }
+.game-seg button { flex: 1; min-height: 38px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.game-seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+
+/* Dashboard: riquadro "Prossima gara" e numeri */
+.hero { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: 24px; border-radius: 24px; padding: 28px 32px; margin-bottom: 16px; background: linear-gradient(115deg, #1b1410 0%, #14171d 55%, #0f1217 100%); border: 1px solid #2a2118; color: #e9ebf0; }
+.hero::after { content: ""; position: absolute; right: -50px; top: -70px; width: 340px; height: 340px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 106, 61, .32) 0%, transparent 68%); pointer-events: none; }
+.hero > * { position: relative; z-index: 1; }
+.hero-logo { width: 104px; height: 104px; object-fit: contain; }
+.hero-main { flex: 1 1 280px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hero-kicker { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #ff6a3d; }
+.hero h3 { margin: 0; font-size: 38px; line-height: 1.05; color: #fff; }
+.hero-sub { color: #b6bcc8; }
+.countdown { display: flex; gap: 10px; }
+.countdown div { min-width: 74px; text-align: center; background: rgba(11, 13, 17, .8); border: 1px solid #2b303a; border-radius: 16px; padding: 12px 8px; }
+.countdown b { display: block; font-family: var(--display); font-size: 32px; line-height: 1.1; color: #fff; }
+.countdown span { font-size: 11px; letter-spacing: .1em; color: #9aa1ae; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 16px; }
+.tile { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 18px 20px; border-radius: 20px; }
+.tile strong { font-family: var(--display); font-size: 34px; line-height: 1.05; color: var(--strong); }
 
 /* Riquadri */
 .card { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
@@ -156,7 +179,8 @@ td.actions .btn { margin-left: 6px; }
   .mobile-bar { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 20; background: var(--panel); border-bottom: 1px solid var(--line); padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
   .mobile-bar .btn { min-height: 40px; }
   .mobile-title { font-family: var(--display); font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: min(84vw, 310px); z-index: 30; background: var(--bg); transform: translateX(-102%); transition: transform .2s ease; box-shadow: 4px 0 24px rgba(0, 0, 0, .35); padding-top: calc(18px + env(safe-area-inset-top, 0px)); }
+  .app { display: block; padding: 0; }
+  .sidebar { border-radius: 0; border-width: 0 1px 0 0; position: fixed; top: 0; bottom: 0; left: 0; width: min(84vw, 310px); z-index: 30; background: var(--bg); transform: translateX(-102%); transition: transform .2s ease; box-shadow: 4px 0 24px rgba(0, 0, 0, .35); padding-top: calc(18px + env(safe-area-inset-top, 0px)); }
   .app.menu-open .sidebar { transform: none; }
   .app.menu-open .menu-veil { display: block; position: fixed; inset: 0; z-index: 25; background: var(--veil); }
   .content { margin: 0; padding: 16px 14px calc(24px + env(safe-area-inset-bottom, 0px)); border: 0; border-radius: 0; overflow: visible; }

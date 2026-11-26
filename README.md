@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.21.2** (26/11/2026)
+**Versione attuale: 0.22.0** (26/11/2026)
 
 ---
 
@@ -167,6 +167,11 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.22.0 – 26/11/2026
+- **Nuovo layout, primo passo**: richiesta DSP (dopo la simulazione grafica approvata). Menu laterale come pannello a sé, con icone per ogni voce e voce attiva evidenziata sul bordo; selettore del gioco con due pulsanti (Formula 1 / Le Mans Ultimate) al posto del menu a tendina; colori di sfondo più scuri e angoli più morbidi su tutta l'app. Tema chiaro invariato.
+- **Dashboard**: grande riquadro "Prossima gara" con logo della categoria, circuito, data, ora e conto alla rovescia; sotto i numeri veri della stagione (piloti iscritti, segnalazioni aperte, comunicati pubblicati su Discord), mostrati solo se l'utente ha il permesso di vederli.
+- Restano per i prossimi passi: barra di navigazione in basso sul telefono e restyling delle singole pagine.
 
 ### 0.21.2 – 26/11/2026
 - **Le Mans Ultimate**: richiesta DSP. In "Special events" nuovo pulsante "Apri la pagina ufficiale degli special events": apre nel browser la pagina dalla quale l'app legge gli eventi (l'ultima delle pagine controllate).

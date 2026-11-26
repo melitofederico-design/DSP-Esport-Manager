@@ -1,0 +1,30 @@
+// Icone del menu laterale (tratto sottile, stesso stile per tutte le voci)
+const P: Record<string, string> = {
+  dashboard: "M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z",
+  calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  standings: "M5 20V10M12 20V4M19 20v-7",
+  statistics: "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z",
+  hall_of_fame: "M8 4h8v6a4 4 0 01-8 0zM5 5h3M16 5h3M12 14v4M8 20h8",
+  championships: "M5 21V4M5 4h11l-2 4 2 4H5",
+  categories: "M5 21V4M5 4h11l-2 4 2 4H5",
+  endurance: "M5 21V4M5 4h11l-2 4 2 4H5",
+  drivers: "M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3 3-5 6-5s6 2 6 5M17 11a3 3 0 000-6M21 20c0-2.5-1.8-4.2-4-4.8",
+  teams: "M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3 3-5 6-5s6 2 6 5M17 11a3 3 0 000-6M21 20c0-2.5-1.8-4.2-4-4.8",
+  results: "M12 4v11M7 10l5 5 5-5M5 20h14",
+  exports: "M12 4v11M7 10l5 5 5-5M5 20h14",
+  race_control: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+  appeals: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+  penalties: "M14 5l5 5M9 10l5 5M4 20l6-6M12 3l3 3-5 5-3-3z",
+  licenses: "M4 6h16v12H4zM8 11h4M8 14h8",
+  regulations: "M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM9 8h6",
+  registry: "M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM9 8h6",
+  announcements: "M4 10v4l12 5V5zM4 12H2M18 8a4 4 0 010 8",
+  twitch: "M3 6h18v12H3zM8 21h8",
+  audit: "M6 4h12v16H6zM9 9h6M9 13h6M9 17h4",
+  users: "M14 10a4 4 0 11-3.3-3.9L20 15v3h-3v-2h-2v-2h-2",
+};
+export default function NavIcon({ k }: { k: string }) {
+  return (
+    <svg className="nav-ico" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[k] ?? P.dashboard} /></svg>
+  );
+}
