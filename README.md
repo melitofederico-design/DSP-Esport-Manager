@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.22.0** (26/11/2026)
+**Versione attuale: 0.22.1** (26/11/2026)
 
 ---
 
@@ -167,6 +167,9 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.22.1 – 26/11/2026
+- **Android**: richiesta DSP. L'app installata mostrava l'icona generica: ora ha la mascotte DSP (icona adattiva su fondo nero, più versione tonda). Le icone stanno in `src-tauri/android-icons` e vengono copiate nel progetto Android a ogni build.
 
 ### 0.22.0 – 26/11/2026
 - **Nuovo layout, primo passo**: richiesta DSP (dopo la simulazione grafica approvata). Menu laterale come pannello a sé, con icone per ogni voce e voce attiva evidenziata sul bordo; selettore del gioco con due pulsanti (Formula 1 / Le Mans Ultimate) al posto del menu a tendina; colori di sfondo più scuri e angoli più morbidi su tutta l'app. Tema chiaro invariato.

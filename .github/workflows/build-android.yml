@@ -58,6 +58,11 @@ jobs:
         run: |
           npx tauri icon src-tauri/app-icon.png
           npx tauri android init --ci
+          # icona dell'app: il progetto Android parte con quella generica, qui si sostituisce con la mascotte DSP
+          RES=src-tauri/gen/android/app/src/main/res
+          find "$RES" -name 'ic_launcher*' -delete
+          cp -r src-tauri/android-icons/res/. "$RES"/
+          ls "$RES"/mipmap-xxxhdpi
 
       - name: Compila l'APK
         run: npx tauri android build --apk -t aarch64 armv7 --ci
