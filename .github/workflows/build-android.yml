@@ -96,7 +96,8 @@ jobs:
             keytool -genkeypair -keystore "$KS" -alias dsp -keyalg RSA -keysize 2048 -validity 30 -storepass "$(cat "$RUNNER_TEMP/ks.pass")" -keypass "$(cat "$RUNNER_TEMP/ks.pass")" -dname "CN=DSP prova" >/dev/null 2>&1
           fi
           "$BT/zipalign" -p -f 4 "$SRC" "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign --ks "$KS" --ks-key-alias dsp --ks-pass "file:$RUNNER_TEMP/ks.pass" --key-pass "file:$RUNNER_TEMP/ks.pass" --out "$OUT" "$RUNNER_TEMP/aligned.apk"
+          export KSPASS="$(cat "$RUNNER_TEMP/ks.pass")"
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias dsp --ks-pass env:KSPASS --key-pass env:KSPASS --out "$OUT" "$RUNNER_TEMP/aligned.apk"
           "$BT/apksigner" verify "$OUT"
           rm -f "$KS" "$RUNNER_TEMP/ks.pass"
           echo "real=$REAL" >> "$GITHUB_OUTPUT"
