@@ -71,9 +71,9 @@ export default function App() {
 
   // Il menu cambia in base al gioco scelto: si vede solo quello che serve per quel gioco.
   const isLmu = game?.code === "lmu";
-  const F1_PAGES = ["championships", "categories", "drivers", "teams", "calendar", "results", "standings", "race_control", "penalties", "appeals", "licenses", "regulations", "announcements", "exports"];
+  const F1_PAGES = ["championships", "categories", "drivers", "teams", "calendar", "results", "standings", "race_control", "penalties", "appeals", "licenses", "regulations", "exports"];
   const LMU_PAGES = ["drivers", "endurance"];
-  const COMMON = ["audit"];
+  const COMMON = ["announcements", "audit"];   // sotto "Generale": non dipendono dal gioco
   // Tab visibili anche ai piloti (consultazione): le stesse che i piloti vedono nella loro area.
   const PILOT_VISIBLE = ["calendar", "standings", "endurance"];
   const visibleAll = MODULES.filter((m) => can(m.key, "view") && (isLmu ? LMU_PAGES : F1_PAGES).includes(m.key));
@@ -82,7 +82,7 @@ export default function App() {
   const common = MODULES.filter((m) => can(m.key, "view") && COMMON.includes(m.key));
   const label = (key: string, l: string) => (isLmu && key === "endurance" ? "Special events" : l);
   const title = page === "dashboard" ? "Dashboard" : page === "users" ? "Utenti" : page === "registry" ? "Anagrafica iscritti" : MODULES.find((m) => m.key === page)?.label ?? "";
-  const pageGame = (p: string) => (LMU_PAGES.includes(p) && F1_PAGES.includes(p) ? "all" : LMU_PAGES.includes(p) ? "lmu" : F1_PAGES.includes(p) || ["statistics", "hall_of_fame", "twitch"].includes(p) ? "f1" : "all");
+  const pageGame = (p: string) => (LMU_PAGES.includes(p) && F1_PAGES.includes(p) ? "all" : LMU_PAGES.includes(p) ? "lmu" : F1_PAGES.includes(p) || ["statistics", "hall_of_fame"].includes(p) ? "f1" : "all");
   const changeGame = (id: string) => {
     setGameId(id);
     const code = games.find((g) => g.id === id)?.code === "lmu" ? "lmu" : "f1";
@@ -116,16 +116,16 @@ export default function App() {
           {visible.map((m) => (
             <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}>{label(m.key, m.label)}</button>
           ))}
-          {!isLmu && can("calendar", "view") && (
-            <button className={page === "twitch" ? "active" : ""} onClick={() => setPage("twitch")}>Twitch</button>
-          )}
-          {(common.length > 0 || profile.role === "admin" || can("drivers", "view")) && <div className="nav-sep">Generale</div>}
+          {(common.length > 0 || profile.role === "admin" || can("drivers", "view") || can("calendar", "view")) && <div className="nav-sep">Generale</div>}
           {can("drivers", "view") && (
             <button className={page === "registry" ? "active" : ""} onClick={() => setPage("registry")}>Anagrafica iscritti</button>
           )}
           {common.map((m) => (
             <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}>{m.label}</button>
           ))}
+          {can("calendar", "view") && (
+            <button className={page === "twitch" ? "active" : ""} onClick={() => setPage("twitch")}>Twitch</button>
+          )}
           {profile.role === "admin" && (
             <button className={page === "users" ? "active" : ""} onClick={() => setPage("users")}>Utenti e permessi</button>
           )}

@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.21.0** (26/11/2026)
+**Versione attuale: 0.21.1** (26/11/2026)
 
 ---
 
@@ -167,6 +167,9 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.21.1 – 26/11/2026
+- **Menu**: richiesta DSP. **Comunicati** e **Twitch** passano sotto "Generale" perché non dipendono dal gioco scelto: restano visibili sia con F1 sia con Le Mans Ultimate.
 
 ### 0.21.0 – 26/11/2026
 - **Modulo Comunicati**: richiesta DSP. Gli amministratori (e chi ha il permesso "Comunicati") scrivono comunicati ufficiali con numero progressivo automatico per campionato, tipo (Informativo, Regolamento, Penalità, Urgente), categoria e gara facoltative, data, firma personalizzabile (predefinita "La Direzione Gara · DSP eSport Community") e testo con elenchi puntati (`- `), **grassetto** (`**parola**`) e paragrafi. Anteprima immagine nella pagina.
