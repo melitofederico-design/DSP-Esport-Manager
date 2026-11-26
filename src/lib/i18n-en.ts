@@ -254,6 +254,7 @@ export const EN: Record<string, string> = {
   "In programma": "Scheduled",
   "Incolla l'indirizzo webhook del canale.": "Paste the channel's webhook address.",
   "Incolla un indirizzo della pagina ufficiale (https://lemansultimate.com/…).": "Paste an address of the official page (https://lemansultimate.com/…).",
+  "Apri la pagina ufficiale degli special events": "Open the official special events page",
   'Indica almeno una sanzione, oppure scegli "Nessuna azione".': 'Enter at least one sanction, or choose "No action".',
   "Indica i punti (negativi per toglierli).": "Enter the points (negative to remove them).",
   "Indica i secondi.": "Enter the seconds.",
