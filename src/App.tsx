@@ -30,6 +30,7 @@ import Licenses from "./pages/Licenses";
 import Exports from "./pages/Exports";
 import Announcements from "./pages/Announcements";
 import NavIcon from "./components/NavIcon";
+import BottomBar from "./components/BottomBar";
 import Twitch from "./pages/Twitch";
 import Endurance from "./pages/Endurance";
 import AuditLog from "./pages/AuditLog";
@@ -94,6 +95,7 @@ export default function App() {
     <div className={`app${menuOpen ? " menu-open" : ""}`}>
       <MobileBar title={title || "DSP eSport Manager"} onMenu={() => setMenuOpen(true)} />
       <div className="menu-veil" onClick={() => setMenuOpen(false)} />
+      <BottomBar page={page} setPage={(p) => { setPage(p); setMenuOpen(false); }} visible={visibleAll.map((m) => m.key)} onMore={() => setMenuOpen(true)} />
       <aside className="sidebar">
         <img src={wordmark} alt="DSP eSport Community" className="side-logo" />
         {games.length > 0 && (

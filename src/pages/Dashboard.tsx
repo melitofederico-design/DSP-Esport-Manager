@@ -7,6 +7,7 @@ import { useGame } from "../lib/game";
 import { CATEGORY_LOGOS } from "../lib/logos";
 import { itDate } from "../lib/options";
 import { supabase } from "../lib/supabase";
+import { kindOf } from "../lib/announcementImage";
 
 export default function Dashboard() {
   const { profile, can } = useAuth();
@@ -44,6 +45,12 @@ export default function Dashboard() {
       if (can("announcements", "view")) c.posted = (await supabase.from("announcements").select("id", { count: "exact", head: true }).not("discord_posted_at", "is", null)).count ?? undefined;
       setCounts(c);
     })();
+  }, [can]);
+  // ultimi comunicati
+  const [news, setNews] = useState<Row[]>([]);
+  useEffect(() => {
+    if (!can("announcements", "view")) return;
+    void supabase.from("announcements").select("id, number, kind, title, issued_on, discord_posted_at").order("number", { ascending: false }).limit(4).then(({ data }) => setNews((data ?? []) as Row[]));
   }, [can]);
   // conto alla rovescia verso la prossima gara
   const [now, setNow] = useState(Date.now());
@@ -88,6 +95,19 @@ export default function Dashboard() {
         {counts.posted !== undefined && <div className="card tile"><span className="muted">Comunicati su Discord</span><strong>{counts.posted}</strong></div>}
         <div className="card tile"><span className="muted">Ruolo</span><strong style={{ fontSize: 22 }}>{profile?.role === "admin" ? "Amministratore" : "Collaboratore"}</strong></div>
       </div>
+      {news.length > 0 && (
+        <div className="home-cols">
+          <div className="card">
+            <h3>Ultimi comunicati</h3>
+            {news.map((n) => (
+              <div key={n.id} className="news-row">
+                <div className="news-meta"><span className="kind-chip" style={{ background: kindOf(n.kind).color }}>{kindOf(n.kind).label.toUpperCase()}</span>N. {n.number} · {itDate(n.issued_on)}{n.discord_posted_at ? " · su Discord" : ""}</div>
+                <strong>{n.title}</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="grid twitch-grid">
         <TwitchStatus compact />
         {isLmu && lmu.length === 0 && <div className="card"><h3>Special events</h3><p className="muted">Nessun evento in programma.</p></div>}
