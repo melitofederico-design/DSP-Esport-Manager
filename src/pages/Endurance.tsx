@@ -319,20 +319,30 @@ export default function Endurance() {
         const list2 = online.filter((r) => tier === "all" || r.tier === tier);
         const col: Record<string, string> = { beginner: "#1f9d55", intermediate: "#d69e2e", advanced: "#d81e2a" };
         if (!list2.length) return <p className="muted">Nessuna gara ufficiale nelle prossime 24 ore{tier !== "all" ? " per questo livello" : ""}.</p>;
+        // una sola scheda per gara (livello + nome + circuito), con tutti gli orari
+        const groups: Row[] = [];
+        for (const r of list2) {
+          const g = groups.find((x) => x.tier === r.tier && x.name === r.name && x.track === r.track);
+          if (g) (g.times as string[]).push(r.starts_at as string);
+          else groups.push({ ...r, times: [r.starts_at as string] });
+        }
+        const hm = (iso: string) => new Date(iso).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
+        const dd = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Rome" });
         return (
           <div className="lmu-events">
-            {list2.map((r) => (
-              <div key={r.id as string} className="card lmu-event">
-                <div className="lmu-event-main">
-                  <span className="class-tag" style={{ background: col[r.tier as string] ?? "#5b6170" }}>{r.tier as string}</span>
-                  <strong>{r.name as string}</strong>
-                  <span className="muted small">
-                    {new Date(r.starts_at as string).toLocaleString("it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" })}
-                    {r.duration_min ? ` · ${r.duration_min} min` : ""}{r.track ? ` · ${r.track}` : ""}
-                  </span>
+            {groups.map((g) => {
+              const times = g.times as string[];
+              return (
+                <div key={g.id as string} className="card lmu-event">
+                  <div className="lmu-event-main">
+                    <span className="class-tag" style={{ background: col[g.tier as string] ?? "#5b6170" }}>{g.tier as string}</span>
+                    <strong>{g.name as string}</strong>
+                    <span className="muted small">{g.track ? `${g.track}` : ""}{g.duration_min ? `${g.track ? " · " : ""}${g.duration_min} min` : ""}</span>
+                    <span className="small">{times.map((t, i) => (i === 0 || dd(t) !== dd(times[i - 1]) ? `${i ? " — " : ""}${dd(t)}: ${hm(t)}` : hm(t))).join(", ").replace(", — ", " — ")}</span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         );
       })()}

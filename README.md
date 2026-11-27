@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.24.0** (27/11/2026)
+**Versione attuale: 0.24.1** (27/11/2026)
 
 ---
 
@@ -167,6 +167,9 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.24.1 – 27/11/2026
+- **Le Mans Ultimate – gare online**: richiesta DSP. La stessa gara compare ora in una sola scheda con tutti i suoi orari (invece di una scheda per ogni ora), così ci sono meno elementi da scorrere.
 
 ### 0.24.0 – 27/11/2026
 - **Le Mans Ultimate – gare online ufficiali**: nella pagina Le Mans Ultimate c'è una nuova sezione con le gare giornaliere ufficiali delle **prossime 24 ore**, con filtro per livello (Beginner / Intermediate / Advanced), orari in ora italiana e link a RaceControl.gg. I dati si aggiornano da soli ogni 3 ore (migrazione 0033, tabella `lmu_online_races`). Gare settimanali e campionati ufficiali non sono inclusi: non esiste un elenco pubblico leggibile. L'importazione degli special events è invariata.
