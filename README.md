@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.25.0** (27/11/2026)
+**Versione attuale: 0.26.0** (27/11/2026)
 
 ---
 
@@ -167,6 +167,9 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.26.0 – 28/11/2026
+- **Dashboard**: nuovi riquadri "Classifica piloti" (primi 5 della prima categoria, con il colore della vettura; per chi ha il permesso Classifiche) e "Attività recente" (ultime 6 operazioni del registro; per chi ha il permesso Registro operazioni), come nella simulazione del layout.
 
 ### 0.25.0 – 27/11/2026
 - **Controlli di coerenza dati**: nuova scheda "Controlli di coerenza" accanto al Registro operazioni (Generale). Ricalcola da sola e segnala: punti diversi da quelli stampati nel PNG, punti patente non allineati ai movimenti, titoli dell'albo d'oro "da verificare" o collegati a un pilota non più presente. È solo un avviso, non modifica nulla (usa la funzione del database della migrazione 0025). Provata sui dati reali: oggi segnala 1 titolo da verificare (F4 2018, Matty).

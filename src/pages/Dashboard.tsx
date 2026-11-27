@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import TrackOutline from "../components/TrackOutline";
+import DriverTag from "../components/DriverTag";
 import TwitchStatus from "../components/TwitchStatus";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { CATEGORY_LOGOS } from "../lib/logos";
-import { itDate } from "../lib/options";
+import { itDate, useRows } from "../lib/options";
+import { useSeasons } from "../lib/seasons";
+import { MODULES } from "../lib/permissions";
 import { supabase } from "../lib/supabase";
 import { kindOf } from "../lib/announcementImage";
 
@@ -46,6 +49,28 @@ export default function Dashboard() {
       setCounts(c);
     })();
   }, [can]);
+  // classifica piloti in miniatura (prima categoria della stagione) e attività recente
+  const seasons = useSeasons();
+  const champId = seasons.season?.championship_id as string | undefined;
+  const gid = game?.id;
+  const cats = useRows("categories", "sort_order", (q) => q.eq("championship_id", champId), champId, !!champId);
+  const teams = useRows("teams", "name", (q) => q.eq("game_id", gid), gid, !!gid);
+  const catRow = cats.rows[0];
+  const [top, setTop] = useState<Row[]>([]);
+  useEffect(() => {
+    if (isLmu || !can("standings", "view") || !seasons.seasonId || !catRow) { setTop([]); return; }
+    let alive = true;
+    void supabase.rpc("driver_standings", { p_season: seasons.seasonId, p_category: catRow.id }).then(({ data }) => {
+      if (alive) setTop(((data ?? []) as Row[]).filter((d) => Number(d.points ?? 0) > 0 || Number(d.starts ?? 0) > 0).slice(0, 5));
+    });
+    return () => { alive = false; };
+  }, [can, isLmu, seasons.seasonId, catRow?.id]);
+  const [activity, setActivity] = useState<Row[]>([]);
+  useEffect(() => {
+    if (!can("audit", "view")) return;
+    void supabase.from("audit_log").select("id, at, operation, module, actor_email").order("at", { ascending: false }).limit(6).then(({ data }) => setActivity((data ?? []) as Row[]));
+  }, [can]);
+  const OPL: Record<string, string> = { INSERT: "Creato", UPDATE: "Modificato", DELETE: "Eliminato" };
   // ultimi comunicati
   const [news, setNews] = useState<Row[]>([]);
   useEffect(() => {
@@ -95,8 +120,32 @@ export default function Dashboard() {
         {counts.posted !== undefined && <div className="card tile"><span className="muted">Comunicati su Discord</span><strong>{counts.posted}</strong></div>}
         <div className="card tile"><span className="muted">Ruolo</span><strong style={{ fontSize: 22 }}>{profile?.role === "admin" ? "Amministratore" : "Collaboratore"}</strong></div>
       </div>
-      {news.length > 0 && (
+      {(top.length > 0 || news.length > 0 || activity.length > 0) && (
         <div className="home-cols">
+          {top.length > 0 && (
+            <div className="card">
+              <h3>Classifica piloti{catRow ? ` · ${catRow.code ?? catRow.name}` : ""}</h3>
+              {top.map((d) => (
+                <div key={d.driver_id as string} className="news-row" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                  <strong style={{ width: 22 }}>{d.rank_position as number}</strong>
+                  <span style={{ flex: 1 }}><DriverTag name={d.nickname as string} color={teams.rows.find((t) => t.id === d.team_id)?.color as string | undefined} number={d.race_number as number} /></span>
+                  <strong>{d.points as number}</strong>
+                </div>
+              ))}
+            </div>
+          )}
+          {activity.length > 0 && (
+            <div className="card">
+              <h3>Attività recente</h3>
+              {activity.map((a) => (
+                <div key={a.id as string} className="news-row">
+                  <strong>{OPL[a.operation as string] ?? String(a.operation)} · {MODULES.find((m) => m.key === a.module)?.label ?? String(a.module ?? "—")}</strong>
+                  <span className="muted small">{new Date(a.at as string).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {(a.actor_email as string) ?? "sistema"}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {news.length > 0 && (
           <div className="card">
             <h3>Ultimi comunicati</h3>
             {news.map((n) => (
@@ -106,6 +155,7 @@ export default function Dashboard() {
               </div>
             ))}
           </div>
+          )}
         </div>
       )}
       <div className="grid twitch-grid">
