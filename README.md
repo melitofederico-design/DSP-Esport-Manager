@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.23.0** (27/11/2026)
+**Versione attuale: 0.23.1** (27/11/2026)
 
 ---
 
@@ -167,6 +167,9 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.23.1 – 27/11/2026
+- **Menu**: richiesta DSP. Nel menu laterale "Cerca aggiornamenti" (con la versione) passa sotto la scelta della lingua. Sul telefono sparisce la barra in alto con "☰ Menu": si apre il menu dal pulsante "Altro" della barra in basso.
 
 ### 0.23.0 – 27/11/2026
 - **Restyling, secondo passo**: richiesta DSP. Sul telefono compare una barra di navigazione in basso (Home, Calendario, Classifiche, Altro: quest'ultima apre il menu completo). Riquadri, tabelle (intestazioni in maiuscoletto, riga evidenziata al passaggio), pulsanti, campi, etichette e finestre hanno ora gli stessi angoli morbidi del nuovo layout.

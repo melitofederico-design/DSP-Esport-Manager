@@ -136,8 +136,8 @@ export default function App() {
         <div className="side-user">
           <div>{profile.display_name || profile.email}</div>
           <small className="muted">{profile.role === "admin" ? "Amministratore" : "Collaboratore"}</small>
-          <UpdateCheckButton />
           <LanguagePicker saveToProfile />
+          <UpdateCheckButton />
           <button className="btn small theme-toggle" onClick={toggleTheme}>{theme === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"}</button>
           <button className="btn small" onClick={signOut}>Esci</button>
         </div>
