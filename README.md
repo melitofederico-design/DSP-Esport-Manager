@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.23.1** (27/11/2026)
+**Versione attuale: 0.24.0** (27/11/2026)
 
 ---
 
@@ -28,7 +28,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Discord | Pubblicazione nei canali del server DSP (immagine in stile DSP + testo) di classifiche, risultati, calendario, statistiche e decisioni (**senza motivazione**). Quando un risultato diventa ufficiale, risultato e classifiche partono in automatico nei canali scelti |
 | Google Calendar | Indirizzi di calendario (iCal) da aggiungere una volta a Google Calendar, iPhone o Outlook: F1, F2, Le Mans Ultimate o tutto. Si aggiornano da soli (gare in ora italiana, circuito, link alla diretta e al video) |
 | Twitch (DSP Live TV) | Stato della diretta in Dashboard, avviso automatico su Discord quando parte la diretta, video registrato collegato da solo alla gara nel calendario, titolo della diretta impostato da solo prima della gara. Controllo ogni 2 minuti anche ad app chiusa |
-| Le Mans Ultimate | Special events ufficiali letti ogni giorno dalla pagina ufficiale (nuovi eventi e "TBA" aggiornati da soli, mai sopra le modifiche dello staff), chiusi da soli a fine settimana, evento "In corso" e "Prossimo" evidenziati, presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
+| Le Mans Ultimate | Gare online ufficiali delle prossime 24 ore (filtro per livello), special events ufficiali letti ogni giorno dalla pagina ufficiale (nuovi eventi e "TBA" aggiornati da soli, mai sopra le modifiche dello staff), chiusi da soli a fine settimana, evento "In corso" e "Prossimo" evidenziati, presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
 | **Versione Android** | Stessa app (staff e area piloti) sul telefono: menu a scomparsa con barra in alto, tabelle scorrevoli, esportazioni tramite "Condividi". Si installa da un file **APK** (non Play Store); gli aggiornamenti si scaricano da "Cerca aggiornamenti". Costruita dal workflow "Build APK Android" |
 | Lingua | Italiano o inglese, scelta da ogni utente (in basso a sinistra o nella schermata di accesso) e salvata nel profilo. Si traduce l'interfaccia, comprese immagini, PDF ed Excel esportati; i dati (nomi, note, decisioni, regolamenti) restano come sono |
 | Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura. Regola: tutto ciò che l'app produce è a colori, mai in bianco e nero |
@@ -167,6 +167,9 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.24.0 – 27/11/2026
+- **Le Mans Ultimate – gare online ufficiali**: nella pagina Le Mans Ultimate c'è una nuova sezione con le gare giornaliere ufficiali delle **prossime 24 ore**, con filtro per livello (Beginner / Intermediate / Advanced), orari in ora italiana e link a RaceControl.gg. I dati si aggiornano da soli ogni 3 ore (migrazione 0033, tabella `lmu_online_races`). Gare settimanali e campionati ufficiali non sono inclusi: non esiste un elenco pubblico leggibile. L'importazione degli special events è invariata.
 
 ### 0.23.1 – 27/11/2026
 - **Menu**: richiesta DSP. Nel menu laterale "Cerca aggiornamenti" (con la versione) passa sotto la scelta della lingua. Sul telefono sparisce la barra in alto con "☰ Menu": si apre il menu dal pulsante "Altro" della barra in basso.

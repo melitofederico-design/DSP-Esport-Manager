@@ -84,6 +84,8 @@ export default function Endurance() {
   const [settings, setSettings] = useState<Row | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [newUrl, setNewUrl] = useState("");
+  const [online, setOnline] = useState<Row[]>([]);
+  const [tier, setTier] = useState<string>("all");
 
   // La pagina si aggiorna da sola: ogni 5 minuti e quando si torna sull'app
   useEffect(() => {
@@ -95,11 +97,15 @@ export default function Endurance() {
 
   useEffect(() => {
     void (async () => {
-      const [{ data: ev }, { data: dr }, { data: st }] = await Promise.all([
+      const nowIso = new Date().toISOString();
+      const in24 = new Date(Date.now() + 24 * 3600_000).toISOString();
+      const [{ data: ev }, { data: dr }, { data: st }, { data: on }] = await Promise.all([
         supabase.from("lmu_events").select("*").order("week_start"),
         supabase.rpc("lmu_driver_list"),
         supabase.from("lmu_settings").select("*").eq("id", 1).maybeSingle(),
+        supabase.from("lmu_online_races").select("*").gte("starts_at", nowIso).lte("starts_at", in24).order("starts_at"),
       ]);
+      setOnline((on ?? []) as Row[]);
       const rows = (ev ?? []) as Row[];
       setEvents(rows); setDrivers((dr ?? []) as Row[]); setSettings(st as Row | null);
       setSelId((cur) => {
@@ -302,6 +308,36 @@ export default function Endurance() {
         <button className="btn small" onClick={() => void openLink(((settings?.source_urls as string[] | undefined) ?? []).slice(-1)[0] ?? "https://lemansultimate.com/special-events-calendar-q3-4-2026/")}>Apri la pagina ufficiale degli special events</button>
         {canC && <button className="btn small" disabled={syncing} onClick={() => void syncNow()}>{syncing ? "Controllo…" : "Controlla adesso"}</button>}
       </div>
+      <h3 style={{ marginTop: 24 }}>Gare online ufficiali · prossime 24 ore</h3>
+      <p className="small-note">Le gare giornaliere organizzate da Le Mans Ultimate (fonte: RaceControl.gg). Orari in ora italiana, aggiornati ogni 3 ore.</p>
+      <div className="pills">
+        {[["all", "Tutti i livelli"], ["beginner", "Beginner"], ["intermediate", "Intermediate"], ["advanced", "Advanced"]].map(([k, l]) => (
+          <button key={k} className={tier === k ? "active" : ""} onClick={() => setTier(k)}>{l}</button>
+        ))}
+      </div>
+      {(() => {
+        const list2 = online.filter((r) => tier === "all" || r.tier === tier);
+        const col: Record<string, string> = { beginner: "#1f9d55", intermediate: "#d69e2e", advanced: "#d81e2a" };
+        if (!list2.length) return <p className="muted">Nessuna gara ufficiale nelle prossime 24 ore{tier !== "all" ? " per questo livello" : ""}.</p>;
+        return (
+          <div className="lmu-events">
+            {list2.map((r) => (
+              <div key={r.id as string} className="card lmu-event">
+                <div className="lmu-event-main">
+                  <span className="class-tag" style={{ background: col[r.tier as string] ?? "#5b6170" }}>{r.tier as string}</span>
+                  <strong>{r.name as string}</strong>
+                  <span className="muted small">
+                    {new Date(r.starts_at as string).toLocaleString("it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" })}
+                    {r.duration_min ? ` · ${r.duration_min} min` : ""}{r.track ? ` · ${r.track}` : ""}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
+      <button className="btn small" onClick={() => void openLink("https://racecontrol.gg/")}>Apri RaceControl.gg</button>
+
       {settings?.last_import_result && <p className="small-note">Ultimo esito: {settings.last_import_result}</p>}
       <p className="small-note">Per aggiungere solo gli special event che ti interessano (e non tutti), apri l'evento qui sopra e usa "Aggiungi questo evento a Google Calendar". Il calendario sotto invece li aggiunge tutti insieme, come abbonamento che si aggiorna da solo.</p>
       <CalendarFeed scopes={[{ code: "lmu", label: "Solo Le Mans Ultimate" }, { code: "tutto", label: "Tutto DSP (F1, F2 e Le Mans Ultimate)" }]} />

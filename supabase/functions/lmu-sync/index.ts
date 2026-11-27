@@ -53,6 +53,70 @@ export function parseEvents(html: string, url: string): Ev[] {
   return out.filter((e, i) => out.findIndex((x) => x.week_start === e.week_start && x.name.toLowerCase() === e.name.toLowerCase()) === i);
 }
 
+// ---------------------------------------------------------------------------------------------
+// Gare online ufficiali (giornaliere): home di RaceControl.gg, la piattaforma ufficiale di Le Mans Ultimate.
+// Ogni scheda ha livello, nome, durata, circuito e gli orari di partenza.
+// ---------------------------------------------------------------------------------------------
+const RACECONTROL = "https://racecontrol.gg/";
+type Daily = { tier: string; name: string; track: string | null; duration_min: number | null; starts_at: string };
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const clean = (t: string) => t.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+
+export function parseDailyRaces(html: string): Daily[] {
+  const start = html.indexOf("Upcoming Daily Races");
+  if (start < 0) return [];
+  const area = html.slice(start);
+  // ogni scheda finisce con il suo </li>: il resto della pagina (eventi delle community) non c'entra
+  const cards = area.split('scheduled-race-card').slice(1).map((x) => x.split('</li>')[0]);
+  const out: Daily[] = [];
+  for (const c of cards) {
+    const tier = (c.match(/tier-badge[^>]*>[\s\S]*?<\/i>\s*([a-z]+)/i) ?? [])[1]?.toLowerCase();
+    const name = clean((c.match(/<h4[^>]*>([\s\S]*?)<\/h4>/i) ?? [])[1] ?? "");
+    if (!tier || !["beginner", "intermediate", "advanced"].includes(tier) || !name) continue;
+    // righe "Duration ... valore" e "Track ... valore"
+    const row = (label: string) => {
+      const m = c.match(new RegExp(`${label}\\s*</span>[\\s\\S]*?<span[^>]*>([\\s\\S]*?)</span>`, "i"));
+      return m ? clean(m[1]) : "";
+    };
+    const dur = row("Duration");
+    let mins: number | null = null;
+    const h = dur.match(/(\d+)\s*h(?:ours?)?/i), mi = dur.match(/(\d+)\s*min/i);
+    if (h || mi) mins = (h ? Number(h[1]) * 60 : 0) + (mi ? Number(mi[1]) : 0);
+    const track = row("Track") || null;
+    const add = (d: Date) => { if (!isNaN(d.getTime())) out.push({ tier, name, track, duration_min: mins, starts_at: d.toISOString() }); };
+    // orari con data completa (<time datetime="2026-11-27T18:00:00Z">)
+    for (const t of c.matchAll(/datetime="(20\d\d-\d\d-\d\dT[\d:]+Z)"/g)) add(new Date(t[1]));
+    // orari scritti come "27 Nov at 6:10pm": la pagina li genera in UTC (il browser poi li converte)
+    const now = new Date();
+    for (const t of c.matchAll(/>\s*(\d{1,2}) ([A-Za-z]{3}) at\s+(\d{1,2}):(\d{2})\s*(am|pm)\s*</gi)) {
+      const mo = MONTHS.findIndex((m) => m.startsWith(t[2].toLowerCase()));
+      if (mo < 0) continue;
+      let hh = Number(t[3]) % 12; if (t[5].toLowerCase() === "pm") hh += 12;
+      let year = now.getUTCFullYear();
+      if (mo < now.getUTCMonth() - 6) year += 1;          // dicembre → gennaio
+      else if (mo > now.getUTCMonth() + 6) year -= 1;     // gennaio → dicembre
+      add(new Date(Date.UTC(year, mo, Number(t[1]), hh, Number(t[4]))));
+    }
+  }
+  return out.filter((e, i) => out.findIndex((x) => x.tier === e.tier && x.name === e.name && x.starts_at === e.starts_at) === i);
+}
+
+async function syncOnline(db: ReturnType<typeof createClient>): Promise<string> {
+  try {
+    const r = await fetch(RACECONTROL, { headers: { "User-Agent": "DSP-eSport-Manager" } });
+    if (!r.ok) return `gare online: RaceControl.gg ha risposto ${r.status}`;
+    const races = parseDailyRaces(await r.text());
+    if (!races.length) return "gare online: nessuna gara riconosciuta (la pagina potrebbe aver cambiato formato)";
+    // l'elenco della pagina sostituisce quello precedente per le gare future (orari cambiati o tolti)
+    await db.from("lmu_online_races").delete().gte("starts_at", new Date().toISOString());
+    const { error } = await db.from("lmu_online_races").upsert(races, { onConflict: "tier,name,starts_at" });
+    if (error) return `gare online: ${error.message}`;
+    // pulizia: via le gare finite da più di un giorno
+    await db.from("lmu_online_races").delete().lt("starts_at", new Date(Date.now() - 864e5).toISOString());
+    return `${races.length} orari di gare online letti da RaceControl.gg`;
+  } catch (e) { return `gare online: ${(e as Error).message}`; }
+}
+
 // Possibili indirizzi delle pagine dei trimestri successivi (lo schema usato finora è "q3-4-2026")
 function candidates(now = new Date()): string[] {
   const y = now.getUTCFullYear();
@@ -62,7 +126,8 @@ function candidates(now = new Date()): string[] {
   return out;
 }
 
-async function sync(db: ReturnType<typeof createClient>) {
+async function sync(db: ReturnType<typeof createClient>, onlineOnly = false) {
+  if (onlineOnly) return { ok: true, report: [await syncOnline(db)] };
   const { data: st } = await db.from("lmu_settings").select("*").eq("id", 1).single();
   const report: string[] = [];
   const { data: closed } = await db.rpc("lmu_auto_complete");
@@ -99,6 +164,7 @@ async function sync(db: ReturnType<typeof createClient>) {
     } catch (e) { report.push(`${u}: ${(e as Error).message}`); }
   }
   report.unshift(`${found} eventi letti, ${added} nuovi, ${updated} aggiornati`);
+  report.push(await syncOnline(db));
   await db.from("lmu_settings").update({ source_urls: urls, last_import_at: new Date().toISOString(), last_import_result: report.join(" · ") }).eq("id", 1);
   return { ok: true, report };
 }
@@ -116,14 +182,16 @@ Deno.serve(async (req) => {
       // stesso codice interno usato dal controllo Twitch
       const { data: p } = await db.from("twitch_private").select("cron_token").eq("id", 1).single();
       if (!p || p.cron_token !== cron) return json(401, { error: "Codice interno non valido" });
-      return json(200, await sync(db));
+      const b = await req.json().catch(() => ({}));
+      return json(200, await sync(db, b?.action === "online"));
     }
     const caller = createClient(url, anon, { db: { schema: "dsp" }, global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
     const { data: { user } } = await caller.auth.getUser();
     if (!user) return json(401, { error: "Non autenticato" });
     const { data: ok } = await caller.rpc("has_permission", { p_module: "endurance", p_action: "create" });
     if (ok !== true) return json(403, { error: "Serve il permesso Le Mans Ultimate → Crea" });
-    return json(200, await sync(db));
+    const b = await req.json().catch(() => ({}));
+    return json(200, await sync(db, b?.action === "online"));
   } catch (e) {
     return json(500, { error: e instanceof Error ? e.message : String(e) });
   }
