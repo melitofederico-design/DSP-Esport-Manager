@@ -1,3 +1,4 @@
+import ConsistencyChecks from "../components/ConsistencyChecks";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { MODULES } from "../lib/permissions";
 import { supabase } from "../lib/supabase";
@@ -21,7 +22,7 @@ function changes(r: Row): { k: string; from: unknown; to: unknown }[] {
   return diff.map((k) => ({ k, from: o[k], to: n[k] }));
 }
 
-export default function AuditLog() {
+function AuditList() {
   const [rows, setRows] = useState<Row[]>([]);
   const [limit, setLimit] = useState(PAGE);
   const [more, setMore] = useState(false);
@@ -126,5 +127,19 @@ export default function AuditLog() {
         {more && <button className="btn" style={{ marginTop: 10 }} onClick={() => setLimit((l) => l + PAGE)}>Carica altre</button>}
       </section>
     </>
+  );
+}
+
+// Registro operazioni + controlli di coerenza dei dati (stesso permesso)
+export default function AuditLog() {
+  const [tab, setTab] = useState<"log" | "checks">("log");
+  return (
+    <div>
+      <div className="pills">
+        <button className={tab === "log" ? "active" : ""} onClick={() => setTab("log")}>Registro operazioni</button>
+        <button className={tab === "checks" ? "active" : ""} onClick={() => setTab("checks")}>Controlli di coerenza</button>
+      </div>
+      {tab === "log" ? <AuditList /> : <ConsistencyChecks />}
+    </div>
   );
 }
