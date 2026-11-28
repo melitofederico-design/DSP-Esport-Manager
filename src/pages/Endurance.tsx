@@ -424,7 +424,7 @@ export default function Endurance() {
           </div>
 
           <div className="tabs">
-            <button className={tab === "attendance" ? "active" : ""} onClick={() => setTab("attendance")}>Presenze · {counts.yes} ci sono · {counts.maybe} forse</button>
+            <button className={tab === "attendance" ? "active" : ""} onClick={() => setTab("attendance")}>Presenze · {counts.yes} sì · {counts.maybe} forse</button>
             <button className={tab === "crews" ? "active" : ""} onClick={() => setTab("crews")}>Equipaggi · {crews.length}</button>
             <button className={tab === "stints" ? "active" : ""} onClick={() => setTab("stints")}>Piano stint</button>
           </div>
@@ -457,27 +457,27 @@ export default function Endurance() {
                   )}
                 </div>
               )}
-              <div className="card table-wrap">
+              <div className="card table-wrap stack">
                 <table>
                   <thead><tr><th>Pilota</th><th>Presenza</th><th>Classe</th><th>Fasce orarie</th><th>Note</th><th></th></tr></thead>
                   <tbody>
                     {sortedAtt.map((a) => (
                       <tr key={a.id}>
                         <td><strong>{nick(a.driver_id)}</strong></td>
-                        <td className="status-group">
+                        <td className="status-group" data-label="Presenza">
                           {STATUS.map((s) => (
                             <button key={s.value} disabled={!canU} className={`status-pill${a.status === s.value ? " on" : ""}`}
                               style={a.status === s.value ? { background: s.color, borderColor: s.color } : { borderColor: s.color }}
                               onClick={() => a.status !== s.value && void setPresence(a.driver_id, s.value)}>{s.label}</button>
                           ))}
                         </td>
-                        <td>
+                        <td data-label="Classe">
                           <select disabled={!canU} value={a.class ?? ""} onChange={(e) => void updAtt(a, { class: e.target.value || null })}>
                             <option value="">—</option>
                             {[...new Set([...(ev.classes ?? []), ...(a.class ? [a.class] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
                           </select>
                         </td>
-                        <td>
+                        <td data-label="Fasce orarie">
                           {(ev.slots ?? []).length === 0 ? <span className="muted small">orari non pubblicati</span> : (ev.slots as string[]).map((sl) => (
                             <label key={sl} className="check inline">
                               <input type="checkbox" disabled={!canU} checked={(a.slots ?? []).includes(sl)}
@@ -485,7 +485,7 @@ export default function Endurance() {
                             </label>
                           ))}
                         </td>
-                        <td><input disabled={!canU} defaultValue={a.notes ?? ""} onBlur={(e) => e.target.value !== (a.notes ?? "") && void updAtt(a, { notes: e.target.value || null })} /></td>
+                        <td data-label="Note"><input disabled={!canU} defaultValue={a.notes ?? ""} onBlur={(e) => e.target.value !== (a.notes ?? "") && void updAtt(a, { notes: e.target.value || null })} /></td>
                         <td className="actions">{canD && <button className="btn small" onClick={() => void delAtt(a)}>Togli</button>}</td>
                       </tr>
                     ))}

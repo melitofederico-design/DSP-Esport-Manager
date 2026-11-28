@@ -370,3 +370,24 @@ tbody tr:hover td { background: var(--panel2); }
 .news-row:first-of-type { border-top: 0; }
 .news-meta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
 .kind-chip { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: #fff; padding: 3px 9px; border-radius: 6px; }
+
+/* Telefono: tabelle "a schede" (ogni riga diventa una scheda con le etichette), schede in orizzontale, aggiunta pilota in colonna */
+@media (max-width: 860px) {
+  .table-wrap.stack { padding: 0; background: none; border: 0; box-shadow: none; overflow: visible; }
+  .stack table, .stack tbody, .stack tr, .stack td { display: block; width: 100%; }
+  .stack thead { display: none; }
+  .stack tr { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; }
+  .stack td { border: 0; padding: 6px 0; }
+  .stack td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .stack td.status-group { white-space: normal; display: flex; flex-wrap: wrap; gap: 6px; }
+  .stack td.status-group::before { width: 100%; }
+  .stack td select, .stack td input:not([type=checkbox]) { width: 100%; }
+  .stack td.actions { text-align: right; }
+  .tabs { display: flex; width: 100%; }
+  .tabs button { flex: 1 1 auto; padding: 0 10px; font-size: 14px; }
+  .lmu-add { flex-direction: column; align-items: stretch; }
+  .lmu-add select { width: 100%; min-width: 0; }
+  .lmu-add .status-btn { flex: 1; }
+  .lmu-new-driver { margin-left: 0; width: 100%; }
+  .lmu-new-driver input { flex: 1; width: auto; min-width: 0; }
+}

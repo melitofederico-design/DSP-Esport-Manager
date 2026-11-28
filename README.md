@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.27.0** (27/11/2026)
+**Versione attuale: 0.27.1** (27/11/2026)
 
 ---
 
@@ -167,6 +167,9 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.27.1 – 28/11/2026
+- **Telefono, Le Mans Ultimate**: richiesta DSP. Le presenze non si leggevano oltre la colonna "Presenza": su telefono ogni pilota è ora una scheda con tutte le voci (presenza, classe, fasce orarie, note) una sotto l'altra; le schede Presenze / Equipaggi / Piano stint occupano tutta la larghezza; l'aggiunta di un pilota va in colonna.
 
 ### 0.27.0 – 28/11/2026
 - **Le Mans Ultimate – Piano stint** (richiesta DSP): nuova scheda "Piano stint" negli special events. Per ogni equipaggio si decide chi guida e per quanto tempo, con orario dall'inizio della gara, note (carburante, gomme), controllo del totale rispetto alla durata dell'evento e pulsante "Genera turni" a rotazione. Pubblicabile su Discord come immagine a colori (migrazione 0034, tabella `lmu_stints`).
