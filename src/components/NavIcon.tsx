@@ -20,6 +20,7 @@ const P: Record<string, string> = {
   registry: "M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM9 8h6",
   announcements: "M4 10v4l12 5V5zM4 12H2M18 8a4 4 0 010 8",
   twitch: "M3 6h18v12H3zM8 21h8",
+  stint: "M12 8v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z",
   audit: "M6 4h12v16H6zM9 9h6M9 13h6M9 17h4",
   users: "M14 10a4 4 0 11-3.3-3.9L20 15v3h-3v-2h-2v-2h-2",
 };

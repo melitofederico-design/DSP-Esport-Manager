@@ -3,7 +3,6 @@ import type { Row } from "../components/CrudPage";
 import CalendarFeed from "../components/CalendarFeed";
 import DiscordPublish from "../components/DiscordPublish";
 import LmuHonours from "../components/LmuHonours";
-import LmuStints from "../components/LmuStints";
 import TrackOutline from "../components/TrackOutline";
 import { useAuth } from "../lib/auth";
 import type { Table } from "../lib/exporter";
@@ -81,7 +80,7 @@ export default function Endurance() {
   const isAdmin = profile?.role === "admin";
   const [events, setEvents] = useState<Row[]>([]);
   const [selId, setSelId] = useState("");
-  const [tab, setTab] = useState<"attendance" | "crews" | "stints">("attendance");
+  const [tab, setTab] = useState<"attendance" | "crews">("attendance");
   const [drivers, setDrivers] = useState<Row[]>([]);
   const [att, setAtt] = useState<Row[]>([]);
   const [crews, setCrews] = useState<Row[]>([]);
@@ -426,7 +425,6 @@ export default function Endurance() {
           <div className="tabs">
             <button className={tab === "attendance" ? "active" : ""} onClick={() => setTab("attendance")}>Presenze · {counts.yes} sì · {counts.maybe} forse</button>
             <button className={tab === "crews" ? "active" : ""} onClick={() => setTab("crews")}>Equipaggi · {crews.length}</button>
-            <button className={tab === "stints" ? "active" : ""} onClick={() => setTab("stints")}>Piano stint</button>
           </div>
 
           {tab === "attendance" && (
@@ -562,9 +560,6 @@ export default function Endurance() {
               {crews.length === 0 && !canC && <p className="muted">Nessun equipaggio.</p>}
               {can("exports", "create") && <DiscordPublish table={crewTable} topic="lmu" />}
             </section>
-          )}
-          {tab === "stints" && ev && (
-            <LmuStints ev={ev} crews={crews} members={members} nick={nick} color={classColor} canC={canC} canU={canU} canD={canD} canPublish={can("exports", "create")} />
           )}
         </>
       )}

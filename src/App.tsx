@@ -34,6 +34,7 @@ import BottomBar from "./components/BottomBar";
 import Twitch from "./pages/Twitch";
 import Endurance from "./pages/Endurance";
 import AuditLog from "./pages/AuditLog";
+import Stint from "./pages/Stint";
 import { useGame } from "./lib/game";
 import { useTheme } from "./lib/theme";
 import wordmark from "./assets/dsp-logo-testo.jpg";
@@ -74,7 +75,7 @@ export default function App() {
   // Il menu cambia in base al gioco scelto: si vede solo quello che serve per quel gioco.
   const isLmu = game?.code === "lmu";
   const F1_PAGES = ["championships", "categories", "drivers", "teams", "calendar", "results", "standings", "race_control", "penalties", "appeals", "licenses", "regulations", "exports"];
-  const LMU_PAGES = ["drivers", "endurance"];
+  const LMU_PAGES = ["drivers", "endurance", "stint"];
   const COMMON = ["announcements", "audit"];   // sotto "Generale": non dipendono dal gioco
   // Tab visibili anche ai piloti (consultazione): le stesse che i piloti vedono nella loro area.
   const PILOT_VISIBLE = ["calendar", "standings", "endurance"];
@@ -83,7 +84,7 @@ export default function App() {
   const visiblePilot = visibleAll.filter((m) => PILOT_VISIBLE.includes(m.key));
   const common = MODULES.filter((m) => can(m.key, "view") && COMMON.includes(m.key));
   const label = (key: string, l: string) => (isLmu && key === "endurance" ? "Special events" : l);
-  const title = page === "dashboard" ? "Dashboard" : page === "users" ? "Utenti" : page === "registry" ? "Anagrafica iscritti" : MODULES.find((m) => m.key === page)?.label ?? "";
+  const title = page === "dashboard" ? "Dashboard" : page === "users" ? "Utenti" : page === "registry" ? "Anagrafica iscritti" : page === "stint" ? "Stint" : MODULES.find((m) => m.key === page)?.label ?? "";
   const pageGame = (p: string) => (LMU_PAGES.includes(p) && F1_PAGES.includes(p) ? "all" : LMU_PAGES.includes(p) ? "lmu" : F1_PAGES.includes(p) || ["statistics", "hall_of_fame"].includes(p) ? "f1" : "all");
   const changeGame = (id: string) => {
     setGameId(id);
@@ -115,10 +116,13 @@ export default function App() {
             <button className={page === "statistics" ? "active" : ""} onClick={() => setPage("statistics")}><NavIcon k="statistics" />Statistiche</button>
             <button className={page === "hall_of_fame" ? "active" : ""} onClick={() => setPage("hall_of_fame")}><NavIcon k="hall_of_fame" />Hall of Fame</button>
           </>}
-          {visible.length > 0 && <div className="nav-sep">Gestione (solo staff)</div>}
+          {(visible.length > 0 || (isLmu && can("endurance", "view"))) && <div className="nav-sep">Gestione (solo staff)</div>}
           {visible.map((m) => (
             <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}><NavIcon k={m.key} />{label(m.key, m.label)}</button>
           ))}
+          {isLmu && can("endurance", "view") && (
+            <button className={page === "stint" ? "active" : ""} onClick={() => setPage("stint")}><NavIcon k="stint" />Stint</button>
+          )}
           {(common.length > 0 || profile.role === "admin" || can("drivers", "view") || can("calendar", "view")) && <div className="nav-sep">Generale</div>}
           {can("drivers", "view") && (
             <button className={page === "registry" ? "active" : ""} onClick={() => setPage("registry")}><NavIcon k="registry" />Anagrafica iscritti</button>
@@ -165,6 +169,7 @@ export default function App() {
         {page === "hall_of_fame" && can("standings", "view") && <HallOfFame />}
         {page === "twitch" && can("calendar", "view") && <Twitch />}
         {page === "endurance" && can("endurance", "view") && <Endurance />}
+        {page === "stint" && can("endurance", "view") && <Stint />}
         {page === "audit" && can("audit", "view") && <AuditLog />}
         {!READY.includes(page) && <Placeholder title={title} />}
       </main>

@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.27.1** (27/11/2026)
+**Versione attuale: 0.28.0** (27/11/2026)
 
 ---
 
@@ -28,7 +28,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Discord | Pubblicazione nei canali del server DSP (immagine in stile DSP + testo) di classifiche, risultati, calendario, statistiche e decisioni (**senza motivazione**). Quando un risultato diventa ufficiale, risultato e classifiche partono in automatico nei canali scelti |
 | Google Calendar | Indirizzi di calendario (iCal) da aggiungere una volta a Google Calendar, iPhone o Outlook: F1, F2, Le Mans Ultimate o tutto. Si aggiornano da soli (gare in ora italiana, circuito, link alla diretta e al video) |
 | Twitch (DSP Live TV) | Stato della diretta in Dashboard, avviso automatico su Discord quando parte la diretta, video registrato collegato da solo alla gara nel calendario, titolo della diretta impostato da solo prima della gara. Controllo ogni 2 minuti anche ad app chiusa |
-| Le Mans Ultimate | Piano stint per equipaggio, albo d'oro LMU, gare online ufficiali delle prossime 24 ore (filtro per livello), special events ufficiali letti ogni giorno dalla pagina ufficiale (nuovi eventi e "TBA" aggiornati da soli, mai sopra le modifiche dello staff), chiusi da soli a fine settimana, evento "In corso" e "Prossimo" evidenziati, presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
+| Le Mans Ultimate | Modulo Stint (calcolatore e piani salvati), albo d'oro LMU, gare online ufficiali delle prossime 24 ore (filtro per livello), special events ufficiali letti ogni giorno dalla pagina ufficiale (nuovi eventi e "TBA" aggiornati da soli, mai sopra le modifiche dello staff), chiusi da soli a fine settimana, evento "In corso" e "Prossimo" evidenziati, presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
 | **Versione Android** | Stessa app (staff e area piloti) sul telefono: menu a scomparsa con barra in alto, tabelle scorrevoli, esportazioni tramite "Condividi". Si installa da un file **APK** (non Play Store); gli aggiornamenti si scaricano da "Cerca aggiornamenti". Costruita dal workflow "Build APK Android" |
 | Lingua | Italiano o inglese, scelta da ogni utente (in basso a sinistra o nella schermata di accesso) e salvata nel profilo. Si traduce l'interfaccia, comprese immagini, PDF ed Excel esportati; i dati (nomi, note, decisioni, regolamenti) restano come sono |
 | Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura. Regola: tutto ciò che l'app produce è a colori, mai in bianco e nero |
@@ -167,6 +167,9 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.28.0 – 28/11/2026
+- **Modulo Stint a parte (Le Mans Ultimate)**: richiesta DSP. Nuova voce "Stint" nel menu Le Mans Ultimate, slegata dagli eventi (la scheda "Piano stint" dentro l'evento è stata tolta). È un calcolatore: da durata gara, tempo sul giro, consumo a giro (litri o % di energia virtuale per le Hypercar), serbatoio, riserva, tempi di sosta e cambio gomme calcola numero di soste, giri per stint, carburante e orari; assegna i piloti a rotazione (correggibile stint per stint) e avvisa se qualcuno supera il massimo di guida. I piani si salvano con un nome, con un evento collegato solo se vuoi (migrazione 0035, tabella `lmu_stint_plans`), e si pubblicano su Discord. I valori si inseriscono a mano (per esempio copiandoli dal widget carburante di TinyPedal); importazione da TinyPedal e lettura dal gioco non ancora fatte. La vecchia tabella `lmu_stints` resta nel database, non più usata.
 
 ### 0.27.1 – 28/11/2026
 - **Telefono, Le Mans Ultimate**: richiesta DSP. Le presenze non si leggevano oltre la colonna "Presenza": su telefono ogni pilota è ora una scheda con tutte le voci (presenza, classe, fasce orarie, note) una sotto l'altra; le schede Presenze / Equipaggi / Piano stint occupano tutta la larghezza; l'aggiunta di un pilota va in colonna.
