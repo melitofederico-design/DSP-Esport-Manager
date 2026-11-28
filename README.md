@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.26.0** (27/11/2026)
+**Versione attuale: 0.27.0** (27/11/2026)
 
 ---
 
@@ -28,7 +28,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Discord | Pubblicazione nei canali del server DSP (immagine in stile DSP + testo) di classifiche, risultati, calendario, statistiche e decisioni (**senza motivazione**). Quando un risultato diventa ufficiale, risultato e classifiche partono in automatico nei canali scelti |
 | Google Calendar | Indirizzi di calendario (iCal) da aggiungere una volta a Google Calendar, iPhone o Outlook: F1, F2, Le Mans Ultimate o tutto. Si aggiornano da soli (gare in ora italiana, circuito, link alla diretta e al video) |
 | Twitch (DSP Live TV) | Stato della diretta in Dashboard, avviso automatico su Discord quando parte la diretta, video registrato collegato da solo alla gara nel calendario, titolo della diretta impostato da solo prima della gara. Controllo ogni 2 minuti anche ad app chiusa |
-| Le Mans Ultimate | Gare online ufficiali delle prossime 24 ore (filtro per livello), special events ufficiali letti ogni giorno dalla pagina ufficiale (nuovi eventi e "TBA" aggiornati da soli, mai sopra le modifiche dello staff), chiusi da soli a fine settimana, evento "In corso" e "Prossimo" evidenziati, presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
+| Le Mans Ultimate | Piano stint per equipaggio, albo d'oro LMU, gare online ufficiali delle prossime 24 ore (filtro per livello), special events ufficiali letti ogni giorno dalla pagina ufficiale (nuovi eventi e "TBA" aggiornati da soli, mai sopra le modifiche dello staff), chiusi da soli a fine settimana, evento "In corso" e "Prossimo" evidenziati, presenze dei piloti (ci sono / forse / no, classe, fasce orarie), equipaggi da 2-3 piloti con avvisi, avviso in Dashboard, pubblicazione su Discord di presenze ed equipaggi |
 | **Versione Android** | Stessa app (staff e area piloti) sul telefono: menu a scomparsa con barra in alto, tabelle scorrevoli, esportazioni tramite "Condividi". Si installa da un file **APK** (non Play Store); gli aggiornamenti si scaricano da "Cerca aggiornamenti". Costruita dal workflow "Build APK Android" |
 | Lingua | Italiano o inglese, scelta da ogni utente (in basso a sinistra o nella schermata di accesso) e salvata nel profilo. Si traduce l'interfaccia, comprese immagini, PDF ed Excel esportati; i dati (nomi, note, decisioni, regolamenti) restano come sono |
 | Grafica | Tema scuro e chiaro, piloti mostrati sul colore della vettura. Regola: tutto ciò che l'app produce è a colori, mai in bianco e nero |
@@ -167,6 +167,11 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.27.0 – 28/11/2026
+- **Le Mans Ultimate – Piano stint** (richiesta DSP): nuova scheda "Piano stint" negli special events. Per ogni equipaggio si decide chi guida e per quanto tempo, con orario dall'inizio della gara, note (carburante, gomme), controllo del totale rispetto alla durata dell'evento e pulsante "Genera turni" a rotazione. Pubblicabile su Discord come immagine a colori (migrazione 0034, tabella `lmu_stints`).
+- **Gare online ufficiali**: ogni orario è un pulsante che aggiunge quella gara a Google Calendar; la lista mostrata (con il filtro scelto) si pubblica su Discord.
+- **Albo d'oro Le Mans Ultimate**: nuova sezione con i migliori piazzamenti DSP negli special events (anno, evento, classe, posizione di classe e assoluta, equipaggio, piloti), inseriti dallo staff e pubblicabili su Discord (tabella `lmu_honours`).
 
 ### 0.26.0 – 28/11/2026
 - **Dashboard**: nuovi riquadri "Classifica piloti" (primi 5 della prima categoria, con il colore della vettura; per chi ha il permesso Classifiche) e "Attività recente" (ultime 6 operazioni del registro; per chi ha il permesso Registro operazioni), come nella simulazione del layout.

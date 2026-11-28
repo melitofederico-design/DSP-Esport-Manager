@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import CalendarFeed from "../components/CalendarFeed";
 import DiscordPublish from "../components/DiscordPublish";
+import LmuHonours from "../components/LmuHonours";
+import LmuStints from "../components/LmuStints";
 import TrackOutline from "../components/TrackOutline";
 import { useAuth } from "../lib/auth";
 import type { Table } from "../lib/exporter";
@@ -30,6 +32,14 @@ export const classColor = (c?: string | null) => {
   if (k.includes("lmp3")) return "#7e3ff2";
   if (k.includes("gt3") || k.includes("gte")) return "#f28c28";
   return "#5b6170";
+};
+// Link "aggiungi a Google Calendar" per una gara online (orario esatto, in UTC)
+const gcalOnline = (r: Row) => {
+  const f = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const st = new Date(r.starts_at as string), en = new Date(st.getTime() + (Number(r.duration_min) || 60) * 60000);
+  const text = encodeURIComponent(`${r.name} (${r.tier}) – Le Mans Ultimate`);
+  const details = encodeURIComponent(`Gara online ufficiale Le Mans Ultimate, livello ${r.tier}.${r.track ? ` Circuito: ${r.track}.` : ""} Fonte: RaceControl.gg`);
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${text}&dates=${f(st)}/${f(en)}&details=${details}&location=${encodeURIComponent((r.track as string) ?? "")}`;
 };
 const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 const emptyEvent = (): Row => ({ id: "", name: "", track: "", duration_hours: "", week_start: "", race_day: "", classes: "Hypercar, LMGT3", slots: "", official_url: "", status: "scheduled", notes: "" });
@@ -71,7 +81,7 @@ export default function Endurance() {
   const isAdmin = profile?.role === "admin";
   const [events, setEvents] = useState<Row[]>([]);
   const [selId, setSelId] = useState("");
-  const [tab, setTab] = useState<"attendance" | "crews">("attendance");
+  const [tab, setTab] = useState<"attendance" | "crews" | "stints">("attendance");
   const [drivers, setDrivers] = useState<Row[]>([]);
   const [att, setAtt] = useState<Row[]>([]);
   const [crews, setCrews] = useState<Row[]>([]);
@@ -267,6 +277,23 @@ export default function Endurance() {
     colors: sortedAtt.map((a) => STATUS.find((s) => s.value === a.status)?.color ?? null),
   } : null, [ev, sortedAtt, counts, nick]);
 
+  const onlineTable = useMemo<Table>(() => {
+    const fmtT = (iso: string) => new Date(iso).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
+    const fmtD = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Rome" });
+    const colr: Record<string, string> = { beginner: "#1f9d55", intermediate: "#d69e2e", advanced: "#d81e2a" };
+    const groups: { r: Row; times: string[] }[] = [];
+    online.filter((r) => tier === "all" || r.tier === tier).forEach((r) => {
+      const g = groups.find((x) => x.r.tier === r.tier && x.r.name === r.name && x.r.track === r.track);
+      if (g) g.times.push(r.starts_at as string); else groups.push({ r, times: [r.starts_at as string] });
+    });
+    return {
+      title: "Gare online ufficiali · prossime 24 ore", subtitle: "Le Mans Ultimate · orari in ora italiana",
+      columns: ["Livello", "Gara", "Circuito", "Durata", "Orari"], colorCol: 0,
+      rows: groups.map((g) => [String(g.r.tier), String(g.r.name), (g.r.track as string) ?? "", g.r.duration_min ? `${g.r.duration_min} min` : "", Object.entries(g.times.reduce<Record<string, string[]>>((m, t) => { (m[fmtD(t)] ??= []).push(fmtT(t)); return m; }, {})).map(([d, ts]) => `${d}: ${ts.join(", ")}`).join(" · ")]),
+      colors: groups.map((g) => colr[g.r.tier as string] ?? null),
+    };
+  }, [online, tier]);
+
   const canC = can("endurance", "create"), canU = can("endurance", "update"), canD = can("endurance", "delete");
   const today = todayRome();
   const firstNext = events.find((e) => phaseOf(e, today) === "next")?.id;
@@ -338,7 +365,14 @@ export default function Endurance() {
                     <span className="class-tag" style={{ background: col[g.tier as string] ?? "#5b6170" }}>{g.tier as string}</span>
                     <strong>{g.name as string}</strong>
                     <span className="muted small">{g.track ? `${g.track}` : ""}{g.duration_min ? `${g.track ? " · " : ""}${g.duration_min} min` : ""}</span>
-                    <span className="small">{times.map((t, i) => (i === 0 || dd(t) !== dd(times[i - 1]) ? `${i ? " — " : ""}${dd(t)}: ${hm(t)}` : hm(t))).join(", ").replace(", — ", " — ")}</span>
+                    <span className="small" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                      {times.map((t, i) => (
+                        <span key={t} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                          {(i === 0 || dd(t) !== dd(times[i - 1])) && <b style={{ marginLeft: i ? 8 : 0 }}>{dd(t)}</b>}
+                          <button className="btn small" title="Aggiungi a Google Calendar" onClick={() => void openLink(gcalOnline({ ...g, starts_at: t }))}>{hm(t)}</button>
+                        </span>
+                      ))}
+                    </span>
                   </div>
                 </div>
               );
@@ -347,6 +381,8 @@ export default function Endurance() {
         );
       })()}
       <button className="btn small" onClick={() => void openLink("https://racecontrol.gg/")}>Apri RaceControl.gg</button>
+      <span className="muted small"> Tocca un orario per aggiungere quella gara a Google Calendar.</span>
+      {can("exports", "create") && onlineTable.rows.length > 0 && <DiscordPublish table={onlineTable} topic="lmu" />}
 
       {settings?.last_import_result && <p className="small-note">Ultimo esito: {settings.last_import_result}</p>}
       <p className="small-note">Per aggiungere solo gli special event che ti interessano (e non tutti), apri l'evento qui sopra e usa "Aggiungi questo evento a Google Calendar". Il calendario sotto invece li aggiunge tutti insieme, come abbonamento che si aggiorna da solo.</p>
@@ -390,6 +426,7 @@ export default function Endurance() {
           <div className="tabs">
             <button className={tab === "attendance" ? "active" : ""} onClick={() => setTab("attendance")}>Presenze · {counts.yes} ci sono · {counts.maybe} forse</button>
             <button className={tab === "crews" ? "active" : ""} onClick={() => setTab("crews")}>Equipaggi · {crews.length}</button>
+            <button className={tab === "stints" ? "active" : ""} onClick={() => setTab("stints")}>Piano stint</button>
           </div>
 
           {tab === "attendance" && (
@@ -526,9 +563,14 @@ export default function Endurance() {
               {can("exports", "create") && <DiscordPublish table={crewTable} topic="lmu" />}
             </section>
           )}
+          {tab === "stints" && ev && (
+            <LmuStints ev={ev} crews={crews} members={members} nick={nick} color={classColor} canC={canC} canU={canU} canD={canD} canPublish={can("exports", "create")} />
+          )}
         </>
       )}
       {events.length === 0 && !form && <p className="muted">Nessun evento. {canC ? "Aggiungilo con \"+ Nuovo evento\"." : ""}</p>}
+
+      <LmuHonours canC={canC} canU={canU} canD={canD} canPublish={can("exports", "create")} color={classColor} />
 
       {isAdmin && settings && (
         <section className="crud">
