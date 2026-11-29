@@ -736,10 +736,12 @@ img, svg, video, canvas { max-width: 100%; }
 .table-wrap td input, .table-wrap td select { margin-top: 0; }
 .table-wrap td { vertical-align: middle; }
 .edit-table td { height: 58px; }
-.edit-table td select { min-width: 150px; min-height: 40px; }
-.edit-table td:nth-child(2) select { min-width: 220px; }
+.edit-table td select { min-width: 128px; min-height: 40px; }
+.edit-table td:nth-child(2) select { min-width: 190px; }
 .edit-table td input { min-height: 40px; }
-.edit-table .in-gap { width: 120px; } .edit-table .in-num { width: 64px; text-align: center; } .edit-table .in-pen { width: 96px; }
+.edit-table .in-gap { width: 104px; } .edit-table .in-num { width: 54px; text-align: center; padding: 0 6px; } .edit-table .in-pen { width: 84px; }
+.edit-table th, .edit-table td { padding: 0 6px; }
+.edit-table th:first-child, .edit-table td:first-child { padding-left: 14px; }
 .edit-table td.actions .btn { margin-left: 4px; }
 .crud .card.form-card { padding: 20px 22px 6px; overflow: visible; }
 .form-card-title { margin: 0 0 14px; font-family: var(--display); font-size: 16px; }
@@ -760,4 +762,10 @@ img, svg, video, canvas { max-width: 100%; }
   .session-bar > .row { width: 100%; }
   .session-bar > .row .btn { flex: 1; }
   .edit-table td:nth-child(2) select { min-width: 180px; }
+}
+
+/* tabelle trascinabili col mouse */
+@media (hover: hover) and (pointer: fine) {
+  .table-wrap { cursor: auto; }
+  .table-wrap.dragging, .table-wrap.dragging * { cursor: grabbing !important; user-select: none; }
 }

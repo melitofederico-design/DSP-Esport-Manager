@@ -12,9 +12,11 @@ import "@fontsource/space-grotesk/700.css";
 import "./styles.css";
 import { applyTheme } from "./lib/theme";
 import { startTranslator } from "./lib/i18n";
+import { startDragScroll } from "./lib/dragScroll";
 
 applyTheme();
 startTranslator();
+startDragScroll();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
