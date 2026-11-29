@@ -148,7 +148,8 @@ td.actions .btn { margin-left: 6px; }
 .crud h3 { margin: 0; }
 .crud .count { font-family: var(--font); font-size: 13px; font-weight: 400; margin-left: 8px; }
 .crud > .row.between { margin-bottom: 12px; flex-wrap: wrap; }
-.crud .card { padding: 0; overflow: hidden; }
+.crud .card.table-wrap { padding: 0; }
+.crud .card:not(.table-wrap):not(.panel):not(.list-card):not(.form-card):not(.modal) { padding: 18px; }
 .search { width: 220px; margin: 0; }
 
 /* Schede e filtri */
@@ -827,3 +828,9 @@ img, svg, video, canvas { max-width: 100%; }
 .btn.discord-btn:hover:not(:disabled) { background: #4752c4; border-color: #4752c4; }
 /* sezioni: titolo semplice con lo stesso spazio di quelli con comandi */
 .crud > h3 { margin: 0 0 12px; }
+
+/* riepiloghi "etichetta: valore" */
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0 0 14px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .kv { grid-template-columns: minmax(0, 1fr); gap: 2px; } .kv dd { margin-bottom: 8px; } }
