@@ -147,23 +147,23 @@ export default function HallOfFame() {
         <div className="panel-grid">
           <section className="card panel">
             <header className="panel-head"><h3>Più titoli piloti</h3></header>
-            <div className="table-wrap"><table><tbody>{records.drv.slice(0, 15).map((r) => <tr key={r.name}><td><strong>{r.name}</strong><div className="small-note" style={{ margin: 0 }}>{r.list.join(", ")}</div></td><td><strong>{r.n}</strong></td></tr>)}</tbody></table></div>
+            <div className="table-wrap fit"><table><tbody>{records.drv.slice(0, 15).map((r) => <tr key={r.name}><td><strong>{r.name}</strong><div className="small-note" style={{ margin: 0 }}>{r.list.join(", ")}</div></td><td><strong>{r.n}</strong></td></tr>)}</tbody></table></div>
           </section>
           <section className="card panel">
             <header className="panel-head"><h3>Più titoli costruttori (piloti)</h3></header>
-            <div className="table-wrap"><table><tbody>{records.con.slice(0, 15).map((r) => <tr key={r.name}><td><strong>{r.name}</strong><div className="small-note" style={{ margin: 0 }}>{r.list.join(", ")}</div></td><td><strong>{r.n}</strong></td></tr>)}</tbody></table></div>
+            <div className="table-wrap fit"><table><tbody>{records.con.slice(0, 15).map((r) => <tr key={r.name}><td><strong>{r.name}</strong><div className="small-note" style={{ margin: 0 }}>{r.list.join(", ")}</div></td><td><strong>{r.n}</strong></td></tr>)}</tbody></table></div>
           </section>
           <section className="card panel">
             <header className="panel-head"><h3>Scuderie: titoli piloti</h3></header>
-            <div className="table-wrap"><table><tbody>{records.teamD.map(([t, n]) => <tr key={t}><td>{t}</td><td><strong>{n}</strong></td></tr>)}</tbody></table></div>
+            <div className="table-wrap fit"><table><tbody>{records.teamD.map(([t, n]) => <tr key={t}><td>{t}</td><td><strong>{n}</strong></td></tr>)}</tbody></table></div>
           </section>
           <section className="card panel">
             <header className="panel-head"><h3>Scuderie: titoli costruttori</h3></header>
-            <div className="table-wrap"><table><tbody>{records.teamC.map(([t, n]) => <tr key={t}><td>{t}</td><td><strong>{n}</strong></td></tr>)}</tbody></table></div>
+            <div className="table-wrap fit"><table><tbody>{records.teamC.map(([t, n]) => <tr key={t}><td>{t}</td><td><strong>{n}</strong></td></tr>)}</tbody></table></div>
           </section>
           <section className="card panel">
             <header className="panel-head"><h3>Più vittorie di sempre</h3></header>
-            <div className="table-wrap"><table><tbody>{wins.slice(0, 10).map((w, i) => <tr key={`${w.name}-${i}`}><td>{w.name}</td><td><strong>{w.total}</strong></td></tr>)}</tbody></table></div>
+            <div className="table-wrap fit"><table><tbody>{wins.slice(0, 10).map((w, i) => <tr key={`${w.name}-${i}`}><td>{w.name}</td><td><strong>{w.total}</strong></td></tr>)}</tbody></table></div>
           </section>
         </div>
       )}

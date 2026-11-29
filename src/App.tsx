@@ -78,7 +78,7 @@ export default function App() {
   const visibleAll = MODULES.filter((m) => can(m.key, "view") && (isLmu ? LMU_PAGES : F1_PAGES).includes(m.key));
   const common = MODULES.filter((m) => can(m.key, "view") && COMMON.includes(m.key));
   const label = (key: string, l: string) => (isLmu && key === "endurance" ? "Special events" : l);
-  const title = page === "dashboard" ? "Dashboard" : page === "settings" ? "Impostazioni" : page === "users" ? "Utenti" : page === "registry" ? "Anagrafica iscritti" : page === "stint" ? "Stint" : MODULES.find((m) => m.key === page)?.label ?? "";
+  const title = page === "dashboard" ? "Dashboard" : page === "settings" ? "Impostazioni" : page === "hall_of_fame" ? "Hall of Fame" : page === "statistics" ? "Statistiche" : page === "twitch" ? "Twitch" : page === "endurance" && isLmu ? "Special events" : page === "users" ? "Utenti" : page === "registry" ? "Anagrafica iscritti" : page === "stint" ? "Stint" : MODULES.find((m) => m.key === page)?.label ?? "";
   const pageGame = (p: string) => (LMU_PAGES.includes(p) && F1_PAGES.includes(p) ? "all" : LMU_PAGES.includes(p) ? "lmu" : F1_PAGES.includes(p) || ["statistics", "hall_of_fame"].includes(p) ? "f1" : "all");
   // Menu a gruppi espandibili: compaiono solo le voci che il ruolo dell'utente può vedere
   const mod = (k: string) => { const m = visibleAll.find((x) => x.key === k) ?? common.find((x) => x.key === k); return m ? [{ key: m.key, label: label(m.key, m.label) }] : []; };
