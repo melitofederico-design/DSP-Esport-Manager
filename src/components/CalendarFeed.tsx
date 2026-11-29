@@ -38,42 +38,62 @@ export default function CalendarFeed({ scopes }: { scopes: { code: string; label
     if (error) setMsg({ ok: false, text: error.message }); else void load();
   }
 
+  const CopyIco = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 012-2h10" /></svg>;
+  const OkIco = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>;
   return (
-    <div className="card cal-feed">
+    <div className={`cal-feed${open ? " open" : ""}`}>
       <button className="cal-feed-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="cal-icon" aria-hidden>📅</span>
-        <span><strong>Aggiungi a Google Calendar</strong><span className="muted small"> · il calendario si aggiorna da solo</span></span>
-        <span className="muted">{open ? "▲" : "▼"}</span>
+        <span className="cal-feed-icon" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="16" rx="3" fill="#fff" />
+            <path d="M3 8a3 3 0 013-3h12a3 3 0 013 3v2H3z" fill="#4285f4" />
+            <path d="M8 3v4M16 3v4" stroke="#1a73e8" strokeWidth="2" strokeLinecap="round" />
+            <text x="12" y="18.6" textAnchor="middle" fontSize="8" fontWeight="700" fill="#1a73e8" fontFamily="Arial, sans-serif">31</text>
+          </svg>
+        </span>
+        <span className="cal-feed-title">
+          <strong>Aggiungi a Google Calendar</strong>
+          <small>Le gare DSP nel tuo calendario, sempre aggiornate</small>
+        </span>
+        {!feed.enabled && <span className="badge off">Disattivato</span>}
+        <svg className="cal-feed-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
       </button>
-      {open && (
-        <>
+      <div className="cal-feed-body" aria-hidden={!open}>
+        <div className="cal-feed-inner">
           {!feed.enabled && <p className="alert">Calendari disattivati: gli indirizzi non funzionano finché un amministratore non li riattiva.</p>}
           <div className="cal-feed-list">
-            {scopes.map((s) => (
-              <div key={s.code} className="cal-feed-row">
-                <strong>{s.label}</strong>
-                <code className="clip" title={urlFor(s.code)}>{urlFor(s.code)}</code>
-                <div className="row" style={{ flexWrap: "wrap" }}>
-                  <button className="btn small primary" onClick={() => void openLink(google(s.code))}>Apri in Google Calendar</button>
-                  <button className="btn small" onClick={() => void copy(urlFor(s.code))}>{copied === urlFor(s.code) ? "Copiato ✓" : "Copia indirizzo"}</button>
+            {scopes.map((s) => {
+              const u = urlFor(s.code), done = copied === u;
+              return (
+                <div key={s.code} className="cal-feed-row">
+                  <span className="cal-scope">{s.label}</span>
+                  <div className="cal-url">
+                    <code title={u}>{u}</code>
+                    <button className={`cal-copy${done ? " done" : ""}`} tabIndex={open ? 0 : -1} onClick={() => void copy(u)} aria-label="Copia indirizzo" title="Copia indirizzo">{done ? OkIco : CopyIco}<span>{done ? "Copiato" : "Copia"}</span></button>
+                  </div>
+                  <button className="btn small primary cal-open" tabIndex={open ? 0 : -1} onClick={() => void openLink(google(s.code))}>
+                    Apri in Google Calendar
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" /></svg>
+                  </button>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
-          <p className="small-note">
-            Da computer: "Apri in Google Calendar" → Aggiungi. Oppure su calendar.google.com → Altri calendari "+" → Da URL → incolla l'indirizzo.
-            iPhone: Impostazioni → Calendario → Account → Aggiungi account → Altro → Aggiungi calendario sottoscritto.
-            Google aggiorna i calendari aggiunti ogni qualche ora. Gli indirizzi si possono condividere con i piloti (per esempio su Discord).
-          </p>
+          <div className="cal-tips">
+            <div><strong>Computer</strong><span>"Apri in Google Calendar" → Aggiungi. Oppure calendar.google.com → Altri calendari "+" → Da URL → incolla l'indirizzo.</span></div>
+            <div><strong>iPhone</strong><span>Impostazioni → Calendario → Account → Aggiungi account → Altro → Aggiungi calendario sottoscritto.</span></div>
+            <div><strong>Aggiornamento</strong><span>Google rilegge i calendari ogni qualche ora. Gli indirizzi si possono condividere con i piloti (per esempio su Discord).</span></div>
+          </div>
           {isAdmin && (
-            <div className="row" style={{ flexWrap: "wrap" }}>
-              <button className="btn small" onClick={() => void newKey()}>Cambia codice</button>
-              <button className="btn small" onClick={() => void toggle()}>{feed.enabled ? "Disattiva i calendari" : "Riattiva i calendari"}</button>
+            <div className="cal-admin">
+              <span className="muted small">Amministrazione</span>
+              <button className="btn small" tabIndex={open ? 0 : -1} onClick={() => void newKey()}>Cambia codice</button>
+              <button className="btn small" tabIndex={open ? 0 : -1} onClick={() => void toggle()}>{feed.enabled ? "Disattiva i calendari" : "Riattiva i calendari"}</button>
             </div>
           )}
           {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
-        </>
-      )}
+        </div>
+      </div>
     </div>
   );
 }

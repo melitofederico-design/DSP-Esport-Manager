@@ -177,9 +177,17 @@ export default function CrudPage(p: Props) {
       </div>
 
       {editing && (
-        <div className="modal-bg">
-          <div className="card modal">
-            <h3>{editing.id ? "Modifica" : "Nuovo"} – {p.title}</h3>
+        <div className="modal-bg" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) { setEditing(null); setMsg(null); } }}
+          onKeyDown={(e) => { if (e.key === "Escape" && !busy) { setEditing(null); setMsg(null); } }}>
+          <div className="card modal modal-x" role="dialog" aria-modal="true" aria-labelledby="crud-modal-title">
+            <header className="modal-head">
+              <div>
+                <span className="modal-kicker">{editing.id ? "Modifica" : "Nuovo"}</span>
+                <h3 id="crud-modal-title">{p.title}</h3>
+              </div>
+              <button className="modal-close" aria-label="Chiudi" disabled={busy} onClick={() => { setEditing(null); setMsg(null); }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+            </header>
+            <div className="modal-body">
             {profile?.role === "admin" && editing.id && <p className="small-note">Come amministratore puoi modificare ogni campo. La modifica viene annotata nel registro operazioni.</p>}
             <div className="form-grid">
               {p.fields.map((f) => (
@@ -221,23 +229,29 @@ export default function CrudPage(p: Props) {
               ))}
             </div>
             {msg && !msg.ok && <p className="alert">{msg.text}</p>}
-            <div className="row end">
-              <button className="btn" disabled={busy} onClick={() => { setEditing(null); setMsg(null); }}>Annulla</button>
-              <button className="btn primary" disabled={busy} onClick={() => void save()}>Salva</button>
             </div>
+            <footer className="modal-foot">
+              <button className="btn" disabled={busy} onClick={() => { setEditing(null); setMsg(null); }}>Annulla</button>
+              <button className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? "Salvataggio…" : "Salva"}</button>
+            </footer>
           </div>
         </div>
       )}
 
       {deleting && (
         <div className="modal-bg">
-          <div className="card modal narrow">
-            <h3>Eliminare questa riga?</h3>
-            <p className="muted">L'eliminazione resta annotata nel registro operazioni, ma il dato non sarà più visibile nell'app.</p>
-            <div className="row end">
-              <button className="btn" disabled={busy} onClick={() => setDeleting(null)}>Annulla</button>
-              <button className="btn danger" disabled={busy} onClick={() => void remove()}>Elimina</button>
+          <div className="card modal modal-x narrow" role="alertdialog" aria-modal="true" aria-labelledby="crud-del-title">
+            <header className="modal-head">
+              <div><span className="modal-kicker danger">Elimina</span><h3 id="crud-del-title">Eliminare questa riga?</h3></div>
+              <button className="modal-close" aria-label="Chiudi" disabled={busy} onClick={() => setDeleting(null)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+            </header>
+            <div className="modal-body">
+              <p className="muted" style={{ margin: 0 }}>L'eliminazione resta annotata nel registro operazioni, ma il dato non sarà più visibile nell'app.</p>
             </div>
+            <footer className="modal-foot">
+              <button className="btn" disabled={busy} onClick={() => setDeleting(null)}>Annulla</button>
+              <button className="btn primary danger-fill" disabled={busy} onClick={() => void remove()}>Elimina</button>
+            </footer>
           </div>
         </div>
       )}
