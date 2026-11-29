@@ -644,7 +644,8 @@ img, svg, video, canvas { max-width: 100%; }
   .hero h3 { font-size: 24px; }
   .countdown b { font-size: 22px; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tile strong { font-size: 24px; overflow-wrap: anywhere; }
+  .tile strong { font-size: 24px; overflow-wrap: break-word; }
+  .tile strong[style] { font-size: 17px !important; }
   .driver-tag { min-width: 128px; }
   .stat-grid .stat strong { font-size: 20px; }
   .btn { padding: 0 14px; }
