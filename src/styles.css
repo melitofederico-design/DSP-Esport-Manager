@@ -401,3 +401,6 @@ tbody tr:hover td { background: var(--panel2); }
 .oauth-btn.discord { background: #5865f2; color: #fff; }
 .oauth-btn.google { background: #fff; color: #1f2430; }
 .oauth-wait { text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+
+.season-panel { margin: 18px 0 8px; }
+.season-panel .row .pills { margin-bottom: 0; }

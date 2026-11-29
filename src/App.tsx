@@ -152,7 +152,7 @@ export default function App() {
       </aside>
       <main className="content">
         <UpdateBanner />
-        {page === "dashboard" && <Dashboard />}
+        {page === "dashboard" && <Dashboard go={setPage} />}
         {page === "users" && profile.role === "admin" && <Users />}
         {page === "championships" && can("championships", "view") && <Championships />}
         {page === "categories" && can("categories", "view") && <Categories />}

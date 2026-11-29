@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import TrackOutline from "../components/TrackOutline";
-import DriverTag from "../components/DriverTag";
+import { AbsencesCard, LmuOnlineCard, SeasonPanel, TodoCard } from "../components/DashboardExtras";
 import TwitchStatus from "../components/TwitchStatus";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
@@ -12,7 +12,7 @@ import { MODULES } from "../lib/permissions";
 import { supabase } from "../lib/supabase";
 import { kindOf } from "../lib/announcementImage";
 
-export default function Dashboard() {
+export default function Dashboard({ go }: { go: (page: string) => void }) {
   const { profile, can } = useAuth();
   const { game } = useGame();
   const isLmu = game?.code === "lmu";
@@ -55,16 +55,6 @@ export default function Dashboard() {
   const gid = game?.id;
   const cats = useRows("categories", "sort_order", (q) => q.eq("championship_id", champId), champId, !!champId);
   const teams = useRows("teams", "name", (q) => q.eq("game_id", gid), gid, !!gid);
-  const catRow = cats.rows[0];
-  const [top, setTop] = useState<Row[]>([]);
-  useEffect(() => {
-    if (isLmu || !can("standings", "view") || !seasons.seasonId || !catRow) { setTop([]); return; }
-    let alive = true;
-    void supabase.rpc("driver_standings", { p_season: seasons.seasonId, p_category: catRow.id }).then(({ data }) => {
-      if (alive) setTop(((data ?? []) as Row[]).filter((d) => Number(d.points ?? 0) > 0 || Number(d.starts ?? 0) > 0).slice(0, 5));
-    });
-    return () => { alive = false; };
-  }, [can, isLmu, seasons.seasonId, catRow?.id]);
   const [activity, setActivity] = useState<Row[]>([]);
   useEffect(() => {
     if (!can("audit", "view")) return;
@@ -120,20 +110,17 @@ export default function Dashboard() {
         {counts.posted !== undefined && <div className="card tile"><span className="muted">Comunicati su Discord</span><strong>{counts.posted}</strong></div>}
         <div className="card tile"><span className="muted">Ruolo</span><strong style={{ fontSize: 22 }}>{profile?.role === "admin" ? "Amministratore" : "Collaboratore"}</strong></div>
       </div>
-      {(top.length > 0 || news.length > 0 || activity.length > 0) && (
+      {!isLmu && seasons.seasonId && (
+        <SeasonPanel seasonId={seasons.seasonId} cats={cats.rows} teams={teams.rows} can={can} go={go} />
+      )}
+      {(!isLmu || can("race_control", "view") || can("appeals", "view") || can("drivers", "update")) && (
         <div className="home-cols">
-          {top.length > 0 && (
-            <div className="card">
-              <h3>Classifica piloti{catRow ? ` · ${catRow.code ?? catRow.name}` : ""}</h3>
-              {top.map((d) => (
-                <div key={d.driver_id as string} className="news-row" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  <strong style={{ width: 22 }}>{d.rank_position as number}</strong>
-                  <span style={{ flex: 1 }}><DriverTag name={d.nickname as string} color={teams.rows.find((t) => t.id === d.team_id)?.color as string | undefined} number={d.race_number as number} /></span>
-                  <strong>{d.points as number}</strong>
-                </div>
-              ))}
-            </div>
-          )}
+          <TodoCard can={can} go={go} />
+          {!isLmu && <AbsencesCard next={next} can={can} />}
+        </div>
+      )}
+      {(news.length > 0 || activity.length > 0) && (
+        <div className="home-cols">
           {activity.length > 0 && (
             <div className="card">
               <h3>Attività recente</h3>
@@ -160,6 +147,7 @@ export default function Dashboard() {
       )}
       <div className="grid twitch-grid">
         <TwitchStatus compact />
+        {isLmu && can("endurance", "view") && <LmuOnlineCard />}
         {isLmu && lmu.length === 0 && <div className="card"><h3>Special events</h3><p className="muted">Nessun evento in programma.</p></div>}
         {isLmu && lmu.map((e) => (
           <div key={e.id} className="card lmu-dash race-tile">

@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.29.0** (27/11/2026)
+**Versione attuale: 0.30.0** (29/11/2026)
 
 ---
 
@@ -167,6 +167,11 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.30.0 – 29/11/2026
+- **Dashboard più ricca** (richiesta DSP: "procedi con tutto"). Sezione **Stagione** con i pulsanti per scegliere la categoria (F1, F2…): classifica piloti e **classifica scuderie** (primi 5, colori delle vetture), **duello per il titolo** (distacco tra primo e secondo, round rimasti, punti massimi ancora in palio e avviso se il titolo è già assegnato), **ultima gara** (podio, vincitore della sprint, pole e giro veloce) e **record della stagione** (più vittorie, pole e giri veloci). Riquadro **Da fare** per lo staff (segnalazioni senza decisione, ricorsi in attesa, richieste di accesso dei piloti, avvisi dei controlli di coerenza; ogni voce apre la pagina giusta) e **Indisponibili** per la prossima gara (chi ha segnalato di non esserci, quante vetture vanno sostituite). Con Le Mans Ultimate scelto compaiono anche le **prossime gare online**. Ogni riquadro si vede solo con il permesso del modulo corrispondente.
+- **Area piloti – La mia area**: nuovi riquadri **posizione in classifica** (punti, vittorie, distacco dal primo, per ogni categoria della stagione attiva) e **ultima decisione dei giudici** che riguarda il pilota.
+- Nessuna modifica al database.
 
 ### 0.29.0 – 29/11/2026
 - **Accesso con Discord e Google (solo piloti)**: richiesta DSP. Nel login compaiono "Continua con Discord" e "Continua con Google": il login avviene nel browser (su Windows, Android e browser allo stesso modo) e l'app riceve l'esito tramite la funzione server `auth-bridge`. Un account nuovo non ha nessun accesso: invia la richiesta come pilota (nickname, piattaforma, messaggio) e lo staff la approva in Anagrafica iscritti, come per la registrazione con email. Lo staff (amministratori e collaboratori) continua a entrare solo con email e password: un accesso staff con Discord/Google viene rifiutato. Migrazione 0036 (tabella `oauth_bridge`, funzione `request_driver_access`). **Per attivarlo** vanno configurati i due servizi in Supabase (vedi sotto). Steam: non ancora (non è previsto da Supabase, richiede una funzione server dedicata).

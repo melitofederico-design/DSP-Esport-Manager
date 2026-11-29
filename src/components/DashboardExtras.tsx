@@ -1,0 +1,313 @@
+import { useEffect, useMemo, useState } from "react";
+import type { Row } from "./CrudPage";
+import DriverTag from "./DriverTag";
+import { itDate } from "../lib/options";
+import { supabase } from "../lib/supabase";
+
+type Go = (page: string) => void;
+type Can = (module: string, action: string) => boolean;
+
+const nameMap = async (ids: string[]): Promise<Record<string, string>> => {
+  const uniq = Array.from(new Set(ids.filter(Boolean)));
+  if (!uniq.length) return {};
+  const { data } = await supabase.from("drivers").select("id, nickname").in("id", uniq);
+  const m: Record<string, string> = {};
+  for (const d of (data ?? []) as Row[]) m[d.id as string] = d.nickname as string;
+  return m;
+};
+
+// ------------------------------------------------------------------ Classifiche, duello, ultima gara, record
+// Tutto per la categoria scelta con i pulsanti in alto.
+export function SeasonPanel({ seasonId, cats, teams, can, go }: {
+  seasonId: string; cats: Row[]; teams: Row[]; can: Can; go: Go;
+}) {
+  const [catId, setCatId] = useState("");
+  const cat = cats.find((c) => c.id === catId) ?? cats[0];
+  const cid = cat?.id as string | undefined;
+  const [drivers, setDrivers] = useState<Row[]>([]);
+  const [constructors, setConstructors] = useState<Row[]>([]);
+  const [left, setLeft] = useState<{ rounds: number; max: number } | null>(null);
+  const [last, setLast] = useState<Row | null>(null);
+  const [records, setRecords] = useState<{ wins: Row[]; poles: Row[]; fl: Row[] } | null>(null);
+  const teamColor = (id: unknown) => teams.find((t) => t.id === id)?.color as string | undefined;
+
+  useEffect(() => {
+    if (!seasonId || !cid || !can("standings", "view")) { setDrivers([]); setConstructors([]); return; }
+    let alive = true;
+    void supabase.rpc("driver_standings", { p_season: seasonId, p_category: cid }).then(({ data }) => {
+      if (alive) setDrivers(((data ?? []) as Row[]).filter((d) => d.listed || Number(d.points ?? 0) > 0));
+    });
+    void supabase.rpc("team_standings", { p_season: seasonId, p_category: cid }).then(({ data }) => {
+      if (alive) setConstructors((data ?? []) as Row[]);
+    });
+    return () => { alive = false; };
+  }, [seasonId, cid, can]);
+
+  // round rimasti e punti massimi ancora in palio (gara 25+1+1, sprint 8)
+  useEffect(() => {
+    if (!seasonId || !cid || !can("calendar", "view")) { setLeft(null); return; }
+    let alive = true;
+    void supabase.from("events").select("id, has_sprint").eq("season_id", seasonId).eq("category_id", cid).eq("kind", "race").eq("status", "scheduled")
+      .then(({ data }) => {
+        if (!alive) return;
+        const ev = (data ?? []) as Row[];
+        setLeft({ rounds: ev.length, max: ev.reduce((s, e) => s + 27 + (e.has_sprint ? 8 : 0), 0) });
+      });
+    return () => { alive = false; };
+  }, [seasonId, cid, can]);
+
+  // ultima gara disputata: podio, vincitore sprint, pole e giro veloce
+  useEffect(() => {
+    if (!seasonId || !cid || !can("results", "view")) { setLast(null); return; }
+    let alive = true;
+    void (async () => {
+      const { data: evs } = await supabase.from("events").select("id, round_number, title, starts_on, has_sprint")
+        .eq("season_id", seasonId).eq("category_id", cid).eq("status", "completed").order("round_number", { ascending: false }).limit(1);
+      const ev = ((evs ?? []) as Row[])[0];
+      if (!ev) return alive ? setLast(null) : undefined;
+      const { data: ss } = await supabase.from("sessions").select("id, kind, pole_driver_id, fastest_lap_driver_id").eq("event_id", ev.id);
+      const sessions = (ss ?? []) as Row[];
+      const race = sessions.find((s) => s.kind === "race");
+      const sprint = sessions.find((s) => s.kind === "sprint");
+      const top = async (s?: Row, n = 3) => {
+        if (!s) return [] as Row[];
+        const { data } = await supabase.rpc("session_classification", { p_session: s.id });
+        return ((data ?? []) as Row[]).filter((r) => r.final_position && Number(r.final_position) <= n)
+          .sort((a, b) => Number(a.final_position) - Number(b.final_position));
+      };
+      const [podium, sprintTop] = await Promise.all([top(race, 3), top(sprint, 1)]);
+      const names = await nameMap([...podium.map((r) => r.driver_id as string), ...sprintTop.map((r) => r.driver_id as string),
+        race?.pole_driver_id as string, race?.fastest_lap_driver_id as string]);
+      if (!alive) return;
+      setLast({ ev, podium, sprintTop, names, pole: race?.pole_driver_id, fl: race?.fastest_lap_driver_id, hasRace: !!race });
+    })();
+    return () => { alive = false; };
+  }, [seasonId, cid, can]);
+
+  // record: più vittorie, pole, giri veloci (dai risultati della categoria)
+  useEffect(() => {
+    if (!seasonId || !cid || !can("results", "view")) { setRecords(null); return; }
+    let alive = true;
+    void (async () => {
+      const { data } = await supabase.from("sessions").select("kind, pole_driver_id, fastest_lap_driver_id, events!inner(season_id, category_id)")
+        .eq("events.season_id", seasonId).eq("events.category_id", cid).eq("kind", "race");
+      const ss = (data ?? []) as Row[];
+      const count = (key: string) => {
+        const m = new Map<string, number>();
+        for (const s of ss) if (s[key]) m.set(s[key] as string, (m.get(s[key] as string) ?? 0) + 1);
+        return m;
+      };
+      const poleM = count("pole_driver_id"), flM = count("fastest_lap_driver_id");
+      const winsFromStandings = new Map<string, number>(drivers.filter((d) => Number(d.wins ?? 0) > 0).map((d) => [d.driver_id as string, Number(d.wins)]));
+      const names = await nameMap([...poleM.keys(), ...flM.keys(), ...winsFromStandings.keys()]);
+      const best = (m: Map<string, number>) => {
+        const arr = Array.from(m.entries()).sort((a, b) => b[1] - a[1]);
+        const max = arr[0]?.[1] ?? 0;
+        return arr.filter((x) => x[1] === max && max > 0).map((x) => ({ name: names[x[0]] ?? "?", n: x[1] }));
+      };
+      if (alive) setRecords({ wins: best(winsFromStandings), poles: best(poleM), fl: best(flM) });
+    })();
+    return () => { alive = false; };
+  }, [seasonId, cid, can, drivers]);
+
+  const duel = useMemo(() => {
+    if (drivers.length < 2) return null;
+    const a = drivers[0], b = drivers[1];
+    const gap = Number(a.points ?? 0) - Number(b.points ?? 0);
+    return { a, b, gap };
+  }, [drivers]);
+
+  if (!cats.length || !cid) return null;
+  const showStandings = can("standings", "view");
+  if (!showStandings && !can("results", "view")) return null;
+  const ln = (title: string, rows: Row[], color: (r: Row) => string | undefined, label: (r: Row) => string, num?: (r: Row) => unknown) => (
+    <div className="card">
+      <h3>{title}</h3>
+      {rows.length === 0 && <p className="muted small">Ancora nessun punto.</p>}
+      {rows.slice(0, 5).map((r, i) => (
+        <div key={(r.driver_id ?? r.team_id) as string} className="news-row" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <strong style={{ width: 22 }}>{(r.rank_position as number) ?? i + 1}</strong>
+          <span style={{ flex: 1 }}><DriverTag name={label(r)} color={color(r)} number={num ? (num(r) as number) : undefined} /></span>
+          <strong>{r.points as number}</strong>
+        </div>
+      ))}
+      {showStandings && <button className="btn small" style={{ marginTop: 8 }} onClick={() => go("standings")}>Classifica completa</button>}
+    </div>
+  );
+
+  return (
+    <section className="season-panel">
+      <div className="row" style={{ alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
+        <h3 style={{ margin: 0 }}>Stagione</h3>
+        {cats.length > 1 && (
+          <div className="pills" role="group" aria-label="Categoria">
+            {cats.map((c) => <button key={c.id as string} className={c.id === cid ? "active" : ""} onClick={() => setCatId(c.id as string)}>{(c.code ?? c.name) as string}</button>)}
+          </div>
+        )}
+      </div>
+      <div className="home-cols">
+        {showStandings && ln(`Classifica piloti · ${cat.code ?? cat.name}`, drivers, (r) => teamColor(r.team_id), (r) => r.nickname as string, (r) => r.race_number)}
+        {showStandings && ln("Classifica scuderie", constructors, (r) => r.color as string | undefined, (r) => (r.short_name ?? r.name) as string)}
+        {showStandings && duel && (
+          <div className="card">
+            <h3>Duello per il titolo</h3>
+            <p style={{ margin: "0 0 6px" }}>
+              <strong>{duel.a.nickname as string}</strong> <span className="muted">contro</span> <strong>{duel.b.nickname as string}</strong>
+            </p>
+            <p style={{ fontSize: 34, margin: "4px 0", fontFamily: "var(--display)" }}>{duel.gap} <small className="muted" style={{ fontSize: 14 }}>punti di distacco</small></p>
+            {left ? (
+              left.rounds === 0 ? <p className="muted small">Stagione conclusa.</p>
+                : duel.gap > left.max ? <p className="small"><strong>Titolo già assegnato</strong> matematicamente ({left.rounds} round rimasti, massimo {left.max} punti).</p>
+                : <p className="muted small">{left.rounds} round rimasti, fino a {left.max} punti in palio per pilota (gara 25+1+1, sprint 8): il titolo è ancora aperto.</p>
+            ) : null}
+          </div>
+        )}
+        {last && (
+          <div className="card">
+            <h3>Ultima gara · Round {last.ev.round_number}</h3>
+            <p style={{ margin: "0 0 8px" }}><strong>{last.ev.title as string}</strong> <span className="muted small">· {itDate(last.ev.starts_on)}</span></p>
+            {(last.podium as Row[]).map((r) => (
+              <div key={r.result_id as string} className="news-row" style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: "6px 0" }}>
+                <strong style={{ width: 22 }}>{r.final_position as number}</strong>
+                <span style={{ flex: 1 }}><DriverTag name={(last.names as Record<string, string>)[r.driver_id as string] ?? "?"} color={teamColor(r.team_id)} /></span>
+                <strong>{r.points as number}</strong>
+              </div>
+            ))}
+            {(last.sprintTop as Row[]).length > 0 && (
+              <p className="small" style={{ margin: "8px 0 0" }}>Sprint: <strong>{(last.names as Record<string, string>)[(last.sprintTop as Row[])[0].driver_id as string] ?? "?"}</strong></p>
+            )}
+            {(last.pole || last.fl) && (
+              <p className="muted small" style={{ margin: "6px 0 0" }}>
+                {last.pole ? `Pole: ${(last.names as Record<string, string>)[last.pole as string] ?? "?"}` : ""}
+                {last.pole && last.fl ? " · " : ""}
+                {last.fl ? `Giro veloce: ${(last.names as Record<string, string>)[last.fl as string] ?? "?"}` : ""}
+              </p>
+            )}
+            <button className="btn small" style={{ marginTop: 8 }} onClick={() => go("results")}>Tutti i risultati</button>
+          </div>
+        )}
+        {records && (records.wins.length > 0 || records.poles.length > 0 || records.fl.length > 0) && (
+          <div className="card">
+            <h3>Record della stagione</h3>
+            {([["Più vittorie", records.wins], ["Più pole position", records.poles], ["Più giri veloci", records.fl]] as [string, { name: string; n: number }[]][])
+              .filter(([, v]) => v.length > 0).map(([label, v]) => (
+                <div key={label} className="news-row" style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: "8px 0" }}>
+                  <span className="muted small" style={{ width: 120 }}>{label}</span>
+                  <strong style={{ flex: 1 }}>{v.map((x) => x.name).join(", ")}</strong>
+                  <strong>{v[0].n}</strong>
+                </div>
+              ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ Da fare (staff)
+export function TodoCard({ can, go }: { can: Can; go: Go }) {
+  const [t, setT] = useState<{ reports?: number; appeals?: number; requests?: number; checks?: number }>({});
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const r: { reports?: number; appeals?: number; requests?: number; checks?: number } = {};
+      const cnt = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
+      if (can("race_control", "view")) r.reports = await cnt(supabase.from("incident_reports").select("id", { count: "exact", head: true }).eq("status", "open"));
+      if (can("appeals", "view")) r.appeals = await cnt(supabase.from("appeals").select("id", { count: "exact", head: true }).eq("status", "open"));
+      if (can("drivers", "update")) r.requests = await cnt(supabase.from("driver_requests").select("id", { count: "exact", head: true }).eq("status", "pending"));
+      if (can("audit", "view")) {
+        const { data } = await supabase.rpc("data_consistency_checks");
+        r.checks = Array.isArray(data) ? data.length : undefined;
+      }
+      if (alive) setT(r);
+    })();
+    return () => { alive = false; };
+  }, [can]);
+  const items: { n: number; label: string; page: string; hot?: boolean }[] = [];
+  if (t.reports !== undefined) items.push({ n: t.reports, label: "segnalazioni senza decisione", page: "race_control" });
+  if (t.appeals !== undefined) items.push({ n: t.appeals, label: "ricorsi in attesa di risposta", page: "appeals" });
+  if (t.requests !== undefined) items.push({ n: t.requests, label: "richieste di accesso dei piloti da approvare", page: "users" });
+  if (t.checks !== undefined) items.push({ n: t.checks, label: "avvisi nei controlli di coerenza", page: "audit" });
+  if (!items.length) return null;
+  const todo = items.filter((i) => i.n > 0);
+  return (
+    <div className="card">
+      <h3>Da fare</h3>
+      {todo.length === 0 && <p className="muted">✓ Niente in sospeso.</p>}
+      {todo.map((i) => (
+        <div key={i.label} className="news-row" style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: "8px 0" }}>
+          <strong style={{ fontSize: 22, width: 36 }}>{i.n}</strong>
+          <span style={{ flex: 1 }}>{i.label}</span>
+          <button className="btn small" onClick={() => go(i.page)}>Apri</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Assenze per la prossima gara
+export function AbsencesCard({ next, can }: { next: Row | null; can: Can }) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [names, setNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!next?.event_id || !can("race_control", "view")) { setRows(null); return; }
+    let alive = true;
+    void (async () => {
+      const { data } = await supabase.from("availability").select("driver_id, status, declared_at, notes").eq("event_id", next.event_id).eq("status", "unavailable");
+      const r = (data ?? []) as Row[];
+      const n = await nameMap(r.map((x) => x.driver_id as string));
+      if (alive) { setRows(r); setNames(n); }
+    })();
+    return () => { alive = false; };
+  }, [next?.event_id, can]);
+  if (!next || rows === null) return null;
+  return (
+    <div className="card">
+      <h3>Indisponibili · {next.categoria} R{next.round_number}</h3>
+      {rows.length === 0 ? <p className="muted">Nessun pilota ha segnalato di non esserci.</p> : (
+        <>
+          <p className="muted small">{rows.length} {rows.length === 1 ? "vettura da sostituire" : "vetture da sostituire"} per {next.gp as string}.</p>
+          {rows.map((r) => (
+            <div key={r.driver_id as string} className="news-row" style={{ padding: "6px 0" }}>
+              <strong>{names[r.driver_id as string] ?? "?"}</strong>
+              {r.notes ? <span className="muted small">{r.notes as string}</span> : null}
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Le Mans Ultimate: prossime gare online
+export function LmuOnlineCard() {
+  const [rows, setRows] = useState<Row[]>([]);
+  useEffect(() => {
+    void supabase.from("lmu_online_races").select("id, tier, name, track, duration_min, starts_at").gte("starts_at", new Date().toISOString())
+      .order("starts_at").limit(40).then(({ data }) => {
+        // una scheda per gara (nome + livello), con il primo orario utile
+        const seen = new Set<string>(), out: Row[] = [];
+        for (const r of (data ?? []) as Row[]) {
+          const k = `${r.tier}|${r.name}`;
+          if (seen.has(k)) continue;
+          seen.add(k); out.push(r);
+          if (out.length >= 3) break;
+        }
+        setRows(out);
+      });
+  }, []);
+  const TIER: Record<string, string> = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" };
+  return (
+    <div className="card">
+      <h3>Prossime gare online</h3>
+      {rows.length === 0 && <p className="muted small">Nessuna gara online nelle prossime ore.</p>}
+      {rows.map((r) => (
+        <div key={r.id as string} className="news-row" style={{ padding: "8px 0" }}>
+          <strong>{r.name as string}</strong>
+          <span className="muted small">{TIER[r.tier as string] ?? r.tier} · {new Date(r.starts_at as string).toLocaleString("it-IT", { weekday: "short", hour: "2-digit", minute: "2-digit" })}
+            {r.duration_min ? ` · ${r.duration_min} min` : ""}{r.track ? ` · ${r.track}` : ""}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
