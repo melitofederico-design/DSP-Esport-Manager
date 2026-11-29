@@ -10,6 +10,15 @@ describe("parseGap", () => {
     expect(parseGap("+6.348", false)?.gapMs).toBe(6348);
     expect(parseGap("+1:05,868", false)?.gapMs).toBe(65868);
   });
+  it("legge i tempi oltre l'ora (ore:minuti:secondi)", () => {
+    expect(parseGap("1:02:33,511", true)?.winner).toBe(true);
+    expect(parseGap("+1:00:05,868", false)?.gapMs).toBe(3605868);
+    expect(parseGap("1:02:33,511", false)?.gapMs).toBe(3753511);
+  });
+  it("non confonde minuti:secondi con ore", () => {
+    expect(parseGap("+1:05,868", false)?.gapMs).toBe(65868);
+    expect(parseGap("+12:05.8", false)?.gapMs).toBe(725800);
+  });
   it("completa i millesimi mancanti", () => {
     expect(parseGap("+6,3", false)?.gapMs).toBe(6300);
     expect(parseGap("+6,34", false)?.gapMs).toBe(6340);

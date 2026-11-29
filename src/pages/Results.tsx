@@ -4,8 +4,8 @@ import type { Row } from "../components/CrudPage";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { parseGap } from "../lib/gap";
-import { bestMatch, type Candidate } from "../lib/match";
 import { readResultImage } from "../lib/ocr";
+import { driverCandidates, emptyLine, footerPicker, lineWarnings, ocrRowsToLines, teamCandidates, type Line } from "../lib/resultImport";
 import { defaultMessage, listChannels, publishTable, type Channel } from "../lib/discord";
 import { CATEGORY_LOGOS } from "../lib/logos";
 import { buildTable, type TableKind } from "../lib/tables";
@@ -31,13 +31,6 @@ const ADJ = [
   { value: "disqualification", label: "Squalifica" },
 ];
 
-type Line = {
-  id?: string; version?: number; driver_id: string; team_id: string; role: string;
-  gap_text: string; grid: string; pits: string; game_penalty: string; png_points: string; notes: string;
-  read?: string;      // nome letto nel PNG, se non riconosciuto con sicurezza
-};
-
-const emptyLine = (): Line => ({ driver_id: "", team_id: "", role: "official", gap_text: "", grid: "", pits: "", game_penalty: "", png_points: "", notes: "" });
 const num = (v: string): number | null => (v.trim() === "" || isNaN(Number(v)) ? null : Number(v));
 
 export default function Results() {
@@ -114,21 +107,8 @@ export default function Results() {
   const canEdit = official ? can("results", "approve") : can("results", session ? "update" : "create");
 
   // Avvisi (non bloccanti) sulle righe in modifica
-  const warnings = useMemo(() => {
-    const out: string[] = [];
-    const seen = new Set<string>();
-    lines.forEach((l, i) => {
-      if (!l.driver_id) { out.push(l.read ? `Riga ${i + 1}: "${l.read}" non riconosciuto, sceglilo dall'elenco o crealo.` : `Riga ${i + 1}: manca il pilota.`); return; }
-      if (seen.has(l.driver_id)) out.push(`${driverName(l.driver_id)} compare due volte.`);
-      seen.add(l.driver_id);
-      if (l.gap_text && !parseGap(l.gap_text, i === 0)) out.push(`Riga ${i + 1}: distacco "${l.gap_text}" non riconosciuto.`);
-      const e = entries.rows.find((x) => x.driver_id === l.driver_id);
-      if (l.role !== "substitute" && !e) out.push(`${driverName(l.driver_id)} non è iscritto in questa categoria: è un sostituto o una wild card?`);
-      if (l.role === "official" && e && l.team_id && e.team_id && e.team_id !== l.team_id) out.push(`${driverName(l.driver_id)} corre con un team diverso dal suo: controlla il titolo.`);
-    });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, entries.rows, drivers.rows]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const warnings = useMemo(() => lineWarnings(lines, entries.rows, driverName), [lines, entries.rows, drivers.rows]);
 
   async function createSession(prefill = true): Promise<Row | null> {
     if (!event) return null;
@@ -158,42 +138,9 @@ export default function Results() {
     setOcr({ done: 0, total: 1 });
     try {
       const r = await readResultImage(file, (done, total) => setOcr({ done, total }));
-      const driverCands: Candidate<string>[] = [
-        ...drivers.rows.map((d) => ({ text: d.nickname as string, value: d.id as string })),
-        ...aliases.rows.map((a) => ({ text: a.alias as string, value: a.driver_id as string })),
-      ];
-      const teamCands: Candidate<string>[] = teams.rows.flatMap((t) => [
-        { text: t.name as string, value: t.id as string },
-        ...(t.short_name ? [{ text: t.short_name as string, value: t.id as string }] : []),
-      ]);
-      const out: Line[] = [];
-      const skipped: string[] = [];
-      r.rows.forEach((row, i) => {
-        const name = row.driver.trim();
-        if (!name || /^[-–—_.]+$/.test(name)) return;              // sedile vacante ("-")
-        const d = bestMatch(name, driverCands);
-        const g = parseGap(row.gap, out.length === 0);
-        if (d.score < 0.4 && g?.status === "dnp") { skipped.push(`riga ${i + 1}`); return; }
-        const sure = d.score >= 0.75 && d.score - d.second >= 0.08;
-        const t = bestMatch(row.team, teamCands);
-        const pts = row.points === "" ? null : Number(row.points) + (row.bonus ? Number(row.bonus.replace("+", "")) : 0);
-        out.push({
-          driver_id: sure ? (d.value ?? "") : "",
-          team_id: t.score >= 0.6 ? (t.value ?? "") : "",
-          role: row.wildCard ? "wild_card" : "official",
-          gap_text: row.gap, grid: row.grid, pits: row.pit, game_penalty: row.penalty,
-          png_points: pts === null || isNaN(pts) ? "" : String(pts), notes: "",
-          read: sure ? undefined : name,
-        });
-      });
-      // Pole, giro veloce, pilota del giorno: cercati tra i piloti di questa gara
-      const inRace = new Set(out.map((l) => l.driver_id).filter(Boolean));
-      const footCands = driverCands.filter((c) => inRace.has(c.value));
-      const pick = (n?: string | null) => {
-        if (!n) return "";
-        const m = bestMatch(n, footCands);
-        return m.score >= 0.6 ? (m.value ?? "") : "";
-      };
+      const driverCands = driverCandidates(drivers.rows, aliases.rows);
+      const { lines: out, skipped } = ocrRowsToLines(r.rows, driverCands, teamCandidates(teams.rows));
+      const pick = footerPicker(out, driverCands);
       setLines(out);
       setMeta((m) => ({
         ...m,
