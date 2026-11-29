@@ -428,7 +428,12 @@ tbody tr:hover td { background: var(--panel2); }
 .profile-menu button.danger:hover { color: var(--danger); }
 
 /* Menu laterale a gruppi: stessa riga per voci e intestazioni, freccia sempre a destra, apertura animata */
-.nav-groups { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+/* barra laterale: logo e selettore gioco fissi, scorrono solo le voci del menu */
+.sidebar { overflow: hidden; }
+.sidebar > .side-logo, .sidebar > .game-seg { flex: none; }
+.nav-groups { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -6px; padding: 0 6px 6px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.nav-groups::-webkit-scrollbar { width: 6px; }
+.nav-groups::-webkit-scrollbar-thumb { background: var(--line); border-radius: 6px; }
 .sidebar .nav-item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: 0; color: var(--soft); min-height: 42px; padding: 0 12px; border-radius: 12px; cursor: pointer; font: inherit; transition: background .15s, color .15s; }
 .sidebar .nav-item .nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar .nav-item:hover { background: var(--panel2); color: var(--strong); }

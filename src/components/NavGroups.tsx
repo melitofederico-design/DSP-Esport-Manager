@@ -10,7 +10,7 @@ function load(): string[] | null {
 }
 
 // Menu laterale a voci espandibili (apertura animata). Si vedono solo i gruppi con almeno una voce permessa;
-// il gruppo della pagina aperta si apre da solo. Gruppi aperti ricordati su questo dispositivo.
+// un solo gruppo aperto alla volta; il gruppo della pagina aperta si apre da solo. Ricordato su questo dispositivo.
 export default function NavGroups({ top, groups, page, setPage }: {
   top: NavItem[];                 // voci sempre visibili, fuori dai gruppi (es. Dashboard)
   groups: NavGroup[];
@@ -18,11 +18,12 @@ export default function NavGroups({ top, groups, page, setPage }: {
   setPage: (p: string) => void;
 }) {
   const shown = groups.filter((g) => g.items.length > 0);
-  const [open, setOpen] = useState<string[]>(() => load() ?? shown.slice(0, 1).map((g) => g.key));
+  const [open, setOpen] = useState<string[]>(() => (load() ?? shown.slice(0, 1).map((g) => g.key)).slice(0, 1));
   useEffect(() => { try { window.localStorage.setItem(STORE, JSON.stringify(open)); } catch { /* solo comodità */ } }, [open]);
   const active = shown.find((g) => g.items.some((i) => i.key === page))?.key;
-  useEffect(() => { if (active && !open.includes(active)) setOpen((o) => [...o, active]); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
-  const toggle = (k: string) => setOpen((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]));
+  useEffect(() => { if (active) setOpen([active]); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  // un solo gruppo aperto alla volta: aprirne uno chiude quello aperto prima
+  const toggle = (k: string) => setOpen((o) => (o.includes(k) ? [] : [k]));
   const item = (i: NavItem, inGroup: boolean, hidden = false) => (
     <button key={i.key} className={`nav-item${page === i.key ? " active" : ""}${inGroup ? " sub" : ""}`} aria-current={page === i.key ? "page" : undefined}
       tabIndex={hidden ? -1 : undefined} onClick={() => setPage(i.key)}>
