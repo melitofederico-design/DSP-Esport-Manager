@@ -35,6 +35,7 @@ import Twitch from "./pages/Twitch";
 import Endurance from "./pages/Endurance";
 import AuditLog from "./pages/AuditLog";
 import Stint from "./pages/Stint";
+import { startAutoStack } from "./lib/autoStack";
 import { useGame } from "./lib/game";
 import { useTheme } from "./lib/theme";
 import wordmark from "./assets/dsp-logo-testo.jpg";
@@ -51,6 +52,9 @@ export default function App() {
 
   // la lingua salvata nel profilo vale su ogni computer
   useEffect(() => { if (profile?.language && profile.language !== getLang()) setLang(profile.language); }, [profile?.language]);
+
+  // su telefono le tabelle troppo larghe diventano schede
+  useEffect(() => startAutoStack(), []);
 
   if (loading) return <div className="center muted">Caricamento…</div>;
   if (!session) return <Login />;

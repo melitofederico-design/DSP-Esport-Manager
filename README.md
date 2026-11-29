@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.28.0** (27/11/2026)
+**Versione attuale: 0.28.1** (27/11/2026)
 
 ---
 
@@ -167,6 +167,9 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.28.1 – 29/11/2026
+- **Telefono, tutte le tabelle**: richiesta DSP ("ottimizza la UI"). Sul telefono ogni tabella troppo larga per lo schermo diventa da sola un elenco di schede (ogni riga una scheda, con le etichette delle colonne sopra i valori), in tutte le pagine dello staff e dell'area piloti. Le tabelle che ci stanno restano tabelle (per esempio le classifiche corte). Su computer non cambia nulla.
 
 ### 0.28.0 – 28/11/2026
 - **Modulo Stint a parte (Le Mans Ultimate)**: richiesta DSP. Nuova voce "Stint" nel menu Le Mans Ultimate, slegata dagli eventi (la scheda "Piano stint" dentro l'evento è stata tolta). È un calcolatore: da durata gara, tempo sul giro, consumo a giro (litri o % di energia virtuale per le Hypercar), serbatoio, riserva, tempi di sosta e cambio gomme calcola numero di soste, giri per stint, carburante e orari; assegna i piloti a rotazione (correggibile stint per stint) e avvisa se qualcuno supera il massimo di guida. I piani si salvano con un nome, con un evento collegato solo se vuoi (migrazione 0035, tabella `lmu_stint_plans`), e si pubblicano su Discord. I valori si inseriscono a mano (per esempio copiandoli dal widget carburante di TinyPedal); importazione da TinyPedal e lettura dal gioco non ancora fatte. La vecchia tabella `lmu_stints` resta nel database, non più usata.
