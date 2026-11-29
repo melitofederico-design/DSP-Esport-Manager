@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.31.0** (29/11/2026)
+**Versione attuale: 0.32.0** (29/11/2026)
 
 ---
 
@@ -167,6 +167,17 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.32.0 – 29/11/2026
+Nuova grafica e uso più uniforme (richieste DSP, provate su un'anteprima web).
+- **Barra in alto** con il titolo della pagina e l'**avatar** a destra: un clic apre il menu del profilo (Profilo e impostazioni, Esci). Su telefono la barra resta fissa con il pulsante del menu.
+- **Impostazioni** a schede: **Profilo** (avatar: foto caricata, una delle 8 icone su 8 colori, oppure iniziali; nome e cognome; cambio password; esci), **Aspetto** (tema scuro/chiaro, lingua), **Aggiornamenti** (versione installata, cerca aggiornamenti). Migrazione 0038 (colonne `first_name`, `last_name`, `avatar` e funzione `set_my_profile`). Vale anche per l'area piloti.
+- **Menu laterale a gruppi** espandibili con icone (Campionato, Iscrizioni e squadre, Race Control, Comunicazione, Amministrazione; con Le Mans Ultimate: Le Mans Ultimate, Comunicazione, Amministrazione; per i piloti: Campionato, Patente e segnalazioni, Le Mans Ultimate): apertura animata, un gruppo aperto alla volta, compaiono solo le voci permesse; logo e scelta del gioco restano fermi, scorrono solo le voci.
+- **Tutte le creazioni e modifiche in finestre** con lo stesso aspetto (titolo, chiudi, pulsanti sempre visibili in basso; Esc o clic fuori per chiudere; su telefono dal basso a tutta larghezza): calendario e tutte le pagine "+ Nuovo", comunicati, reclami, regolamenti, patenti, Twitch, canali Discord, richieste di accesso, albo d'oro LMU, indisponibilità, decisioni dei giudici, difese, importazione CSV, pole/giro veloce, utenti e permessi, pubblicazione su Discord, piani stint, special events (eventi, presenze, equipaggi, impostazioni) e nell'area piloti segnalazioni, difese, reclami, indisponibilità e presenze LMU. Le conferme del browser sono sostituite da finestre di conferma.
+- **Tabelle** sempre a scorrimento orizzontale (non più trasformate in schede su telefono), prima colonna fissa su tablet e telefono (nelle classifiche anche il pilota), ombra sul bordo quando c'è altro da vedere, trascinabili col mouse; corretto il blocco dello scorrimento delle tabelle dentro gli elenchi.
+- **Responsive rifatto** per tablet e telefono: card della home al massimo due per riga, riquadro "Prossima gara" in colonna, filtri e schede su una riga che scorre, Stagione e categorie metà e metà, finestre a tutta larghezza.
+- **Pagine uniformate**: intestazione con il comando principale a destra, sezioni con titolo e conteggio, stessi spazi (Risultati di gara, Classifiche, Hall of Fame con pannelli, e tutte le altre). "Aggiungi a Google Calendar" ridisegnato con apertura animata.
+- **Anteprima web** (solo per prove): il workflow "Anteprima web" crea tutta l'app in un unico file HTML (ramo `anteprima`), da aprire con doppio clic; usa il database reale.
 
 ### 0.31.0 – 29/11/2026
 - **Classifiche con tutte le gare e i colori della legenda** (richiesta DSP, partendo dall'immagine ufficiale del Round 6). Nel modulo **Classifiche** i piloti e i costruttori ora hanno una colonna per ogni gara e sprint (con la bandiera) e le celle colorate come nella legenda DSP: 1°, 2° e 3° posto, vincitore della Sprint, pole (sottolineata), giro veloce (rosa), warning (a pallini), DNF, DNP, DSQ; la legenda è mostrata sopra la tabella. Restano distacco, vittorie e gare, e la colonna "Giudici" quando i giudici hanno cambiato i punti. **Esportazioni**: Excel e CSV della classifica piloti e costruttori contengono ora tutte le gare e le sprint (colonne come nell'immagine, con DNF/DNP/DSQ), non solo il totale. L'immagine (PNG e Discord) era già nel disegno esteso con tutte le gare, piloti e costruttori insieme.
