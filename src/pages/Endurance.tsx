@@ -455,7 +455,7 @@ export default function Endurance() {
                   )}
                 </div>
               )}
-              <div className="card table-wrap stack">
+              <div className="card table-wrap">
                 <table>
                   <thead><tr><th>Pilota</th><th>Presenza</th><th>Classe</th><th>Fasce orarie</th><th>Note</th><th></th></tr></thead>
                   <tbody>

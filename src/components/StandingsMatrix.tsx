@@ -49,7 +49,7 @@ export default function StandingsMatrix({ sheet, rows, isDriver, extra }: {
   extra?: { head: string; title?: string; cell: (i: number) => ReactNode; after?: { head: string; cell: (i: number) => ReactNode }[] };
 }) {
   return (
-    <div className="card table-wrap">
+    <div className="card table-wrap sticky2">
       <table>
         <thead>
           <tr>

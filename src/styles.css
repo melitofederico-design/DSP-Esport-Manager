@@ -371,27 +371,6 @@ tbody tr:hover td { background: var(--panel2); }
 .news-meta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
 .kind-chip { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: #fff; padding: 3px 9px; border-radius: 6px; }
 
-/* Telefono: tabelle "a schede" (ogni riga diventa una scheda con le etichette), schede in orizzontale, aggiunta pilota in colonna */
-@media (max-width: 860px) {
-  .table-wrap.stack { padding: 0; background: none; border: 0; box-shadow: none; overflow: visible; }
-  .stack table, .stack tbody, .stack tr, .stack td { display: block; width: 100%; }
-  .stack thead { display: none; }
-  .stack tr { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; }
-  .stack td { border: 0; padding: 6px 0; }
-  .stack td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
-  .stack td.status-group { white-space: normal; display: flex; flex-wrap: wrap; gap: 6px; }
-  .stack td.status-group::before { width: 100%; }
-  .stack td select, .stack td input:not([type=checkbox]) { width: 100%; }
-  .stack td.actions { text-align: right; }
-  .tabs { display: flex; width: 100%; }
-  .tabs button { flex: 1 1 auto; padding: 0 10px; font-size: 14px; }
-  .lmu-add { flex-direction: column; align-items: stretch; }
-  .lmu-add select { width: 100%; min-width: 0; }
-  .lmu-add .status-btn { flex: 1; }
-  .lmu-new-driver { margin-left: 0; width: 100%; }
-  .lmu-new-driver input { flex: 1; width: auto; min-width: 0; }
-}
-
 /* Accesso con Discord / Google */
 .oauth { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 .oauth-sep { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
@@ -540,3 +519,137 @@ tbody tr:hover td { background: var(--panel2); }
   .theme-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 420px) { .settings-tabs .nav-ico { display: none; } }
+
+/* =====================================================================
+   0.32 – Responsive rifatto: tablet e telefono
+   Tutte le tabelle scorrono in orizzontale (mai trasformate in schede), con la
+   prima colonna fissa e un'ombra sul bordo che indica che c'è altro da vedere.
+   ===================================================================== */
+img, svg, video, canvas { max-width: 100%; }
+.content > *, .main-col, .card { min-width: 0; }
+
+/* Tabelle: scorrimento orizzontale con ombre ai bordi */
+.table-wrap {
+  overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+  scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+  background:
+    linear-gradient(to right, var(--bg) 30%, transparent) left / 28px 100% no-repeat local,
+    linear-gradient(to left, var(--bg) 30%, transparent) right / 28px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, .45), transparent) left / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, .45), transparent) right / 12px 100% no-repeat scroll,
+    var(--bg);
+}
+:root[data-theme="light"] .table-wrap {
+  background:
+    linear-gradient(to right, var(--bg) 30%, transparent) left / 28px 100% no-repeat local,
+    linear-gradient(to left, var(--bg) 30%, transparent) right / 28px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, .16), transparent) left / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, .16), transparent) right / 12px 100% no-repeat scroll,
+    var(--bg);
+}
+.table-wrap::-webkit-scrollbar { height: 8px; }
+.table-wrap::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+.table-wrap > table { min-width: 100%; width: max-content; }
+.table-wrap td.actions { white-space: nowrap; }
+
+/* Prima colonna fissa durante lo scorrimento (nelle classifiche anche la seconda: posizione + pilota) */
+@media (max-width: 1100px) {
+  .table-wrap th:first-child, .table-wrap td:first-child { position: sticky; left: 0; z-index: 2; background: var(--bg); }
+  .table-wrap th:first-child::after, .table-wrap td:first-child::after { content: ""; position: absolute; top: 0; right: -1px; bottom: 0; width: 1px; background: var(--line); }
+  .table-wrap.sticky2 th:first-child, .table-wrap.sticky2 td:first-child { width: 46px; min-width: 46px; max-width: 46px; }
+  .table-wrap.sticky2 th:first-child::after, .table-wrap.sticky2 td:first-child::after { display: none; }
+  .table-wrap.sticky2 th:nth-child(2), .table-wrap.sticky2 td:nth-child(2) { position: sticky; left: 46px; z-index: 2; background: var(--bg); box-shadow: 1px 0 0 var(--line); }
+  tbody tr:hover td:first-child, tbody tr:hover .sticky2 td:nth-child(2) { background: var(--panel2); }
+  tr.me-row td:first-child { background: var(--accent-bg); }
+}
+
+/* Tablet (orizzontale) */
+@media (max-width: 1100px) and (min-width: 861px) {
+  .app { grid-template-columns: 236px minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .content { padding: 22px 20px; }
+  .hero { padding: 22px 24px; }
+  .hero h3 { font-size: 32px; }
+}
+
+/* Tablet (verticale) e telefono: menu a scomparsa */
+@media (max-width: 860px) {
+  .content { padding-left: 16px; padding-right: 16px; }
+  h2 { font-size: 22px; margin-bottom: 12px; }
+  h3 { font-size: 17px; }
+  .card { padding: 14px; border-radius: 14px; }
+  .crud { margin-bottom: 22px; }
+  .crud > .row.between { gap: 10px; }
+  .crud > .row.between > .row { flex-wrap: wrap; }
+  .search { width: 100%; }
+  .row { flex-wrap: wrap; }
+
+  /* tabelle più compatte */
+  th, td { padding: 0 10px; }
+  th { height: 40px; font-size: 12px; }
+  td { height: 46px; font-size: 14px; }
+  .table-wrap { padding: 2px 0; }
+  .driver-tag { min-width: 150px; height: 34px; padding: 0 10px; gap: 10px; font-size: 14px; }
+  .driver-tag .num { font-size: 15px; }
+  .clip { max-width: 180px; }
+
+  /* schede, pillole e filtri: una riga che scorre invece di andare a capo */
+  .tabs, .pills { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .tabs::-webkit-scrollbar, .pills::-webkit-scrollbar { display: none; }
+  .tabs { display: flex; }
+  .tabs button, .pills button { flex: none; white-space: nowrap; }
+  .filters { gap: 10px; }
+  .filters label { min-width: 0; flex: 1 1 100%; margin-bottom: 8px; }
+  .filters > .btn { flex: 1 1 auto; }
+
+  /* griglie: mai più larghe dello schermo */
+  .grid, .twitch-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+  .lmu-events { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+  .lmu-crews { grid-template-columns: minmax(0, 1fr); }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .crew-fields { grid-template-columns: 1fr 64px; }
+
+  /* Le Mans Ultimate: aggiunta pilota in colonna */
+  .lmu-add { flex-direction: column; align-items: stretch; }
+  .lmu-add select { width: 100%; min-width: 0; }
+  .lmu-new-driver { margin-left: 0; width: 100%; }
+  .lmu-new-driver input { flex: 1; width: auto; min-width: 0; }
+
+  /* riquadro "Prossima gara" */
+  .hero { flex-direction: column; align-items: flex-start; gap: 14px; padding: 20px; border-radius: 20px; }
+  .hero::after { width: 240px; height: 240px; }
+  .hero-logo { width: 72px; height: 72px; }
+  .hero h3 { font-size: 28px; }
+  .hero-main { flex: none; width: 100%; }
+  .countdown { width: 100%; }
+  .countdown div { flex: 1; min-width: 0; padding: 10px 6px; }
+  .countdown b { font-size: 26px; }
+
+  /* finestre: dal basso, a tutta larghezza */
+  .modal-bg { place-items: end center; padding: 0; }
+  .modal, .modal.narrow { width: 100%; max-height: 92vh; border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .modal .row.end { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom, 0px)); background: var(--panel); padding: 12px 0; margin: 0; }
+
+  /* immagini e anteprime */
+  .discord-preview { width: 100%; height: auto; }
+  .race-tile-body .track-outline { width: 64px; height: auto; }
+  .cal-feed-row code { white-space: normal; word-break: break-all; }
+}
+
+/* Telefono */
+@media (max-width: 600px) {
+  .content { padding-left: 12px; padding-right: 12px; }
+  .card { padding: 12px; }
+  .crud .card { padding: 0; }
+  .hero { padding: 18px 16px; }
+  .hero h3 { font-size: 24px; }
+  .countdown b { font-size: 22px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile strong { font-size: 24px; overflow-wrap: anywhere; }
+  .driver-tag { min-width: 128px; }
+  .stat-grid .stat strong { font-size: 20px; }
+  .btn { padding: 0 14px; }
+  .row.end { justify-content: stretch; }
+  .row.end > .btn { flex: 1; }
+  .update-banner { flex-direction: column; align-items: stretch; gap: 8px; }
+  .home-cols .driver-tag { min-width: 0; width: 100%; }
+}

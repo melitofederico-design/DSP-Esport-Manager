@@ -168,7 +168,7 @@ export default function Stint() {
               <div className="card tile"><span className="muted">Tempo ai box</span><strong style={{ fontSize: 24 }}>{fmtHms(res.pitTotalSec)}</strong></div>
               <div className="card tile"><span className="muted">Fine gara</span><strong style={{ fontSize: 24 }}>{fmtHms(res.finishSec)}</strong></div>
             </div>
-            <div className="table-wrap stack" style={{ padding: 0 }}>
+            <div className="table-wrap" style={{ padding: 0 }}>
               <table>
                 <thead><tr><th>Stint</th><th>Pilota</th><th>Giri</th><th>Inizio</th><th>Fine</th><th>Consumo</th><th>Sosta</th></tr></thead>
                 <tbody>
