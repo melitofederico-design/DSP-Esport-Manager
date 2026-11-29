@@ -731,3 +731,33 @@ img, svg, video, canvas { max-width: 100%; }
 .filters:has(> label:only-child):has(+ .pills) > label { min-width: 0; width: 100%; flex: 1 1 auto; margin: 0; }
 .filters:has(> label:only-child) + .pills { gap: 6px; flex-wrap: nowrap; overflow: visible; }
 .filters:has(> label:only-child) + .pills > button { flex: 1 1 0; min-width: 0; min-height: 42px; padding: 0 8px; }
+
+/* ---- Pagine con moduli e tabelle modificabili (Risultati di gara e simili): stessi spazi delle altre pagine ---- */
+.table-wrap td input, .table-wrap td select { margin-top: 0; }
+.table-wrap td { vertical-align: middle; }
+.edit-table td { height: 58px; }
+.edit-table td select { min-width: 150px; min-height: 40px; }
+.edit-table td:nth-child(2) select { min-width: 220px; }
+.edit-table td input { min-height: 40px; }
+.edit-table .in-gap { width: 120px; } .edit-table .in-num { width: 64px; text-align: center; } .edit-table .in-pen { width: 96px; }
+.edit-table td.actions .btn { margin-left: 4px; }
+.crud .card.form-card { padding: 20px 22px 6px; overflow: visible; }
+.form-card-title { margin: 0 0 14px; font-family: var(--display); font-size: 16px; }
+.form-actions { display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--line); margin: 2px -22px 0; padding: 14px 22px; }
+.session-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; padding: 14px 18px; margin-bottom: 24px; }
+.session-bar .check { margin: 0; }
+.session-state { display: flex; align-items: center; gap: 10px; }
+.filters.filters-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.filters.filters-2 > label { min-width: 0; margin-bottom: 12px; }
+.pills.pills-fill > button { flex: 1 1 0; }
+.crud > .row.between h3 .count { font-family: var(--font); }
+@media (max-width: 860px) {
+  .filters.filters-2 { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .crud .card.form-card { padding: 14px 14px 4px; }
+  .form-actions { margin: 2px -14px 0; padding: 12px 14px; }
+  .form-actions .btn { flex: 1; }
+  .session-bar { padding: 12px 14px; }
+  .session-bar > .row { width: 100%; }
+  .session-bar > .row .btn { flex: 1; }
+  .edit-table td:nth-child(2) select { min-width: 180px; }
+}

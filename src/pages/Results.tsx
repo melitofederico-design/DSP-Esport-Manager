@@ -335,7 +335,7 @@ export default function Results() {
   return (
     <>
       <h2>Risultati di gara{game ? ` – ${game.name}` : ""}</h2>
-      <div className="filters">
+      <div className="filters filters-2">
         <label>Stagione
           <select value={s.seasonId} onChange={(e) => s.setSeasonId(e.target.value)}>
             {s.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -356,7 +356,7 @@ export default function Results() {
           </select>
         </label>
       </div>
-      <div className="pills" role="group" aria-label="Categoria">
+      <div className="pills pills-fill" role="group" aria-label="Categoria">
         {cats.rows.map((c) => (
           <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => setCategoryId(c.id)}>{c.code}</button>
         ))}
@@ -400,8 +400,11 @@ export default function Results() {
 
       {session && (
         <>
-          <div className="row between" style={{ flexWrap: "wrap", marginBottom: 12 }}>
-            <span className={`badge${official ? " on" : ""}`}>{official ? "Ufficiale" : "Provvisorio"}</span>
+          <div className="card session-bar">
+            <div className="session-state">
+              <span className={`badge${official ? " on" : ""}`}>{official ? "Ufficiale" : "Provvisorio"}</span>
+              <span className="muted small">{kind === "sprint" ? "Sprint" : "Gara"} · {event ? `R${event.round_number ?? "?"} ${event.title}` : ""}</span>
+            </div>
             {can("results", "approve") && (
               <div className="row" style={{ flexWrap: "wrap" }}>
                 {!official && (resultChannels.length > 0 || standingsChannels.length > 0) && (
@@ -416,9 +419,11 @@ export default function Results() {
           </div>
 
           <section className="crud">
-            <h3>Ordine d'arrivo (come nel PNG)</h3>
+            <div className="row between"><h3>Ordine d'arrivo <span className="muted count">come nel PNG · {lines.length} righe</span></h3>
+              {canEdit && <button className="btn small" onClick={() => setLines([...lines, emptyLine()])}>+ Aggiungi riga</button>}
+            </div>
             {warnings.length > 0 && <div className="warn"><strong>Avvisi (non bloccanti):</strong><ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>}
-            <div className="card table-wrap">
+            <div className="card table-wrap edit-table">
               <table>
                 <thead><tr><th>#</th><th>Pilota</th><th>Team</th><th>Titolo</th><th>Distacco</th><th>Griglia</th><th>Pit</th><th>Pen. gioco</th><th>Punti PNG</th><th></th></tr></thead>
                 <tbody>
@@ -451,11 +456,11 @@ export default function Results() {
                           {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                         </select>
                       </td>
-                      <td><input style={{ width: 110 }} value={l.gap_text} disabled={!canEdit} placeholder={i === 0 ? "45:33,511" : "+6,348"} onChange={(e) => setLine(i, { gap_text: e.target.value })} /></td>
-                      <td><input style={{ width: 60 }} value={l.grid} disabled={!canEdit} onChange={(e) => setLine(i, { grid: e.target.value })} /></td>
-                      <td><input style={{ width: 50 }} value={l.pits} disabled={!canEdit} onChange={(e) => setLine(i, { pits: e.target.value })} /></td>
-                      <td><input style={{ width: 90 }} value={l.game_penalty} disabled={!canEdit} placeholder="+5 Sec" onChange={(e) => setLine(i, { game_penalty: e.target.value })} /></td>
-                      <td><input style={{ width: 60 }} value={l.png_points} disabled={!canEdit} onChange={(e) => setLine(i, { png_points: e.target.value })} /></td>
+                      <td><input className="in-gap" value={l.gap_text} disabled={!canEdit} placeholder={i === 0 ? "45:33,511" : "+6,348"} onChange={(e) => setLine(i, { gap_text: e.target.value })} /></td>
+                      <td><input className="in-num" value={l.grid} disabled={!canEdit} onChange={(e) => setLine(i, { grid: e.target.value })} /></td>
+                      <td><input className="in-num" value={l.pits} disabled={!canEdit} onChange={(e) => setLine(i, { pits: e.target.value })} /></td>
+                      <td><input className="in-pen" value={l.game_penalty} disabled={!canEdit} placeholder="+5 Sec" onChange={(e) => setLine(i, { game_penalty: e.target.value })} /></td>
+                      <td><input className="in-num" value={l.png_points} disabled={!canEdit} onChange={(e) => setLine(i, { png_points: e.target.value })} /></td>
                       <td className="actions">
                         {canEdit && <>
                           <button className="btn small" aria-label="Sposta su" onClick={() => move(i, -1)}>↑</button>
@@ -468,15 +473,11 @@ export default function Results() {
                 </tbody>
               </table>
             </div>
-            {canEdit && (
-              <div className="row" style={{ marginTop: 10, flexWrap: "wrap" }}>
-                <button className="btn" onClick={() => setLines([...lines, emptyLine()])}>+ Aggiungi riga</button>
-              </div>
-            )}
           </section>
 
           <section className="crud">
-            <h3>Pole, giro veloce, pilota del giorno</h3>
+            <div className="row between"><h3>Pole, giro veloce, pilota del giorno</h3></div>
+            <div className="card form-card">
             <div className="form-grid">
               <label>Pole position
                 <select value={meta.pole_driver_id ?? ""} disabled={!canEdit} onChange={(e) => setMeta({ ...meta, pole_driver_id: e.target.value })}>
@@ -502,11 +503,12 @@ export default function Results() {
               </label>
               <label>Tempo del vincitore<input value={meta.winner_time ?? ""} disabled={!canEdit} onChange={(e) => setMeta({ ...meta, winner_time: e.target.value })} /></label>
             </div>
-            {canEdit && <button className="btn primary" disabled={busy} onClick={() => void save()}>Salva risultato</button>}
+            {canEdit && <div className="form-actions"><button className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? "Salvataggio…" : "Salva risultato"}</button></div>}
+            </div>
           </section>
 
           <section className="crud">
-            <h3>Classifica calcolata</h3>
+            <div className="row between"><h3>Classifica calcolata <span className="muted count">{classif.length} piloti</span></h3></div>
             {mismatch.length > 0 && (
               <div className="warn"><strong>Punti diversi dal PNG:</strong><ul>{mismatch.map((m) => <li key={m.result_id}>{driverName(m.driver_id)}: calcolati {m.points}, nel PNG {m.png_points}</li>)}</ul></div>
             )}
@@ -530,7 +532,7 @@ export default function Results() {
           </section>
 
           <section className="crud">
-            <h3>Decisioni dei giudici</h3>
+            <div className="row between"><h3>Decisioni dei giudici <span className="muted count">{adjs.length}</span></h3></div>
             <p className="small-note">Non cambiano il risultato caricato: la classifica si ricalcola da sola. Una decisione annullata (es. ricorso accolto) resta nello storico.</p>
             <div className="card table-wrap">
               <table>
@@ -553,7 +555,9 @@ export default function Results() {
               </table>
             </div>
             {can("penalties", "create") && lineOptions.length > 0 && (
-              <div className="form-grid" style={{ marginTop: 12 }}>
+              <div className="card form-card" style={{ marginTop: 14 }}>
+              <h4 className="form-card-title">Nuova decisione</h4>
+              <div className="form-grid">
                 <label>Pilota
                   <select value={adjForm.result_id} onChange={(e) => setAdjForm({ ...adjForm, result_id: e.target.value })}>
                     <option value="">—</option>
@@ -568,7 +572,8 @@ export default function Results() {
                 {adjForm.kind === "time_penalty" && <label>Secondi<input type="number" value={adjForm.seconds} onChange={(e) => setAdjForm({ ...adjForm, seconds: e.target.value })} /></label>}
                 {adjForm.kind === "points" && <label>Punti (negativi per toglierli)<input type="number" value={adjForm.points} onChange={(e) => setAdjForm({ ...adjForm, points: e.target.value })} /></label>}
                 <label className="wide">Motivo<textarea rows={2} value={adjForm.reason} onChange={(e) => setAdjForm({ ...adjForm, reason: e.target.value })} /></label>
-                <div><button className="btn primary" onClick={() => void addAdj()}>Aggiungi decisione</button></div>
+              </div>
+              <div className="form-actions"><button className="btn primary" onClick={() => void addAdj()}>Aggiungi decisione</button></div>
               </div>
             )}
           </section>
