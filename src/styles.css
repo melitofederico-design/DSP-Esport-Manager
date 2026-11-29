@@ -523,12 +523,15 @@ tbody tr:hover td { background: var(--panel2); }
   .main-col > .content { padding-top: 16px; }
   .settings { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .settings-tabs { flex-direction: row; overflow-x: auto; position: static; gap: 6px; padding-bottom: 2px; }
-  .settings-tabs button { flex: none; padding: 8px 14px; }
+  .settings-tabs button { flex: 1 1 0; justify-content: center; gap: 8px; padding: 8px 6px; min-width: 0; font-size: 14px; }
+  .settings-tabs button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .settings-tabs button small { display: none; }
   .settings-head { display: none; }
+  .settings-tabs { overflow: visible; }
   .set-card { padding: 16px; }
   .set-fields { grid-template-columns: minmax(0, 1fr); }
   .avatar-editor { justify-content: center; }
   .set-danger { flex-direction: column; align-items: stretch; }
   .theme-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (max-width: 420px) { .settings-tabs .nav-ico { display: none; } }
