@@ -1,0 +1,34 @@
+name: Anteprima web (un solo file HTML)
+
+# Solo per controllare la grafica: tutta l'app in un file HTML da aprire nel browser.
+# Usa lo stesso database (dati reali): attenzione a cosa si modifica.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Installa dipendenze
+        run: |
+          npm install
+          npm install --no-save vite-plugin-singlefile@2
+      - name: Compila anteprima
+        env:
+          PREVIEW_SINGLEFILE: "1"
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          node scripts/copy-ocr.mjs
+          npx vite build
+          mv dist-preview/index.html "dist-preview/DSP-anteprima.html"
+          ls -la dist-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dsp-anteprima
+          path: dist-preview/DSP-anteprima.html
+          retention-days: 7
