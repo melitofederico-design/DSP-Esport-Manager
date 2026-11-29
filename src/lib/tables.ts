@@ -65,16 +65,23 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
     const { data } = await supabase.rpc("driver_standings", { p_season: c.seasonId, p_category: c.categoryId });
     const rows = ((data ?? []) as Row[]).filter((r) => r.listed);
     const sheet = (await fetchStandingsSheet(c.seasonId, c.categoryId, c.catCode)) ?? undefined;
-    return { sheet, title: `Classifica piloti ${c.catCode}`, subtitle: c.label, columns: ["Pos.", "Pilota", "N°", "Team", "Vittorie", "Gare", "Punti"], colorCol: 1, teamCol: 3, posCol: 0,
-      rows: rows.map((r) => [r.rank_position, r.nickname, r.race_number, team(r.team_id)?.name ?? "", r.wins, r.starts, r.points]),
+    // versione estesa: una colonna per ogni gara e sprint (Excel, CSV, tabelle); l'immagine usa il disegno completo in `sheet`
+    const ext = sheet && sheet.drivers.length === rows.length ? sheet : null;
+    return { sheet, title: `Classifica piloti ${c.catCode}`, subtitle: c.label,
+      columns: ["Pos.", "Pilota", "N°", "Team", ...(ext ? ext.cols.map((k) => k.label) : []), "Vittorie", "Gare", "Punti", ...(ext ? ["Dist."] : [])], colorCol: 1, teamCol: 3, posCol: 0,
+      rows: rows.map((r, i) => [r.rank_position, r.nickname, r.race_number, team(r.team_id)?.name ?? "", ...(ext ? ext.drivers[i].cells.map((x) => x.text) : []),
+        r.wins, r.starts, r.points, ...(ext ? [ext.drivers[i].gap] : [])]),
       colors: rows.map((r) => team(r.team_id)?.color ?? null) };
   }
   if (kind === "teams") {
     const { data } = await supabase.rpc("team_standings", { p_season: c.seasonId, p_category: c.categoryId });
     const rows = (data ?? []) as Row[];
     const sheet = (await fetchStandingsSheet(c.seasonId, c.categoryId, c.catCode)) ?? undefined;
-    return { sheet, title: `Classifica costruttori ${c.catCode}`, subtitle: c.label, columns: ["Pos.", "Team", "Punti"], colorCol: 1, posCol: 0,
-      rows: rows.map((r) => [r.rank_position, r.name, r.points]), colors: rows.map((r) => r.color ?? null) };
+    const ext = sheet && sheet.teams.length === rows.length ? sheet : null;
+    return { sheet, title: `Classifica costruttori ${c.catCode}`, subtitle: c.label,
+      columns: ["Pos.", "Team", ...(ext ? ext.cols.map((k) => k.label) : []), "Punti", ...(ext ? ["Dist."] : [])], colorCol: 1, posCol: 0,
+      rows: rows.map((r, i) => [r.rank_position, r.name, ...(ext ? ext.teams[i].cells.map((x) => x.text) : []), r.points, ...(ext ? [ext.teams[i].gap] : [])]),
+      colors: rows.map((r) => r.color ?? null) };
   }
   if (kind === "race") {
     let sid = c.sessionId;

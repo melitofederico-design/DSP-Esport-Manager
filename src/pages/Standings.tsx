@@ -5,6 +5,8 @@ import { useGame } from "../lib/game";
 import { useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
 import type { Row } from "../components/CrudPage";
+import StandingsMatrix, { StandingsLegend } from "../components/StandingsMatrix";
+import { fetchStandingsSheet, type StandingsSheet } from "../lib/standingsImage";
 
 // Classifiche piloti e costruttori: calcolate dal database (risultati + decisioni dei giudici).
 export default function Standings() {
@@ -19,11 +21,12 @@ export default function Standings() {
   const [drivers, setDrivers] = useState<Row[]>([]);
   const [constructors, setConstructors] = useState<Row[]>([]);
   const [roundPts, setRoundPts] = useState<Row[]>([]);
+  const [sheet, setSheet] = useState<StandingsSheet | null>(null);
   const [error, setError] = useState("");
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    if (!s.seasonId || !cat) { setDrivers([]); setConstructors([]); setRoundPts([]); return; }
+    if (!s.seasonId || !cat) { setDrivers([]); setConstructors([]); setRoundPts([]); setSheet(null); return; }
     let alive = true;
     (async () => {
       setError("");
@@ -37,6 +40,9 @@ export default function Standings() {
       setDrivers((d.data ?? []) as Row[]);
       setConstructors((t.data ?? []) as Row[]);
       setRoundPts((r.data ?? []) as Row[]);
+      const code = String(cats.rows.find((c) => c.id === cat)?.code ?? "");
+      const sh = await fetchStandingsSheet(s.seasonId, cat, code).catch(() => null);
+      if (alive) setSheet(sh);
     })();
     return () => { alive = false; };
   }, [s.seasonId, cat, tick]);
@@ -108,6 +114,15 @@ export default function Standings() {
 
       <section className="crud">
         <h3>Piloti</h3>
+        {sheet && sheet.drivers.length === listed.length && listed.length > 0 ? (
+          <>
+            <StandingsLegend sheet={sheet} />
+            <StandingsMatrix sheet={sheet} rows={sheet.drivers} isDriver
+              extra={hasAdjust ? { head: "Giudici", title: "Punti aggiunti o tolti dai giudici sulla classifica", cell: (i) => { const a = Number(listed[i].points ?? 0) - sumRounds(listed[i].driver_id) ; return a ? `${a > 0 ? "+" : ""}${a}` : "—"; },
+                after: [{ head: "Vitt.", cell: (i) => listed[i].wins }, { head: "Gare", cell: (i) => listed[i].starts }] }
+                : { head: "Vitt.", cell: (i) => listed[i].wins, after: [{ head: "Gare", cell: (i) => listed[i].starts }] }} />
+          </>
+        ) : (
         <div className="card table-wrap">
           <table>
             <thead><tr><th>Pos.</th><th>Pilota</th><th>Team</th>{roundHeads}{hasAdjust && <th title="Punti aggiunti o tolti dai giudici sulla classifica">Giudici</th>}<th>Vittorie</th><th>Gare</th><th>Punti</th><th>Distacco</th></tr></thead>
@@ -129,6 +144,7 @@ export default function Standings() {
             </tbody>
           </table>
         </div>
+        )}
       </section>
 
       {others.length > 0 && (
@@ -156,6 +172,9 @@ export default function Standings() {
 
       <section className="crud">
         <h3>Costruttori</h3>
+        {sheet && sheet.teams.length === constructors.length && constructors.length > 0
+          ? <StandingsMatrix sheet={sheet} rows={sheet.teams} isDriver={false} />
+          : (
         <div className="card table-wrap">
           <table>
             <thead><tr><th>Pos.</th><th>Team</th><th>Punti</th></tr></thead>
@@ -171,6 +190,7 @@ export default function Standings() {
             </tbody>
           </table>
         </div>
+          )}
       </section>
     </>
   );

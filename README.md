@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.30.0** (29/11/2026)
+**Versione attuale: 0.31.0** (29/11/2026)
 
 ---
 
@@ -167,6 +167,10 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.31.0 – 29/11/2026
+- **Classifiche con tutte le gare e i colori della legenda** (richiesta DSP, partendo dall'immagine ufficiale del Round 6). Nel modulo **Classifiche** i piloti e i costruttori ora hanno una colonna per ogni gara e sprint (con la bandiera) e le celle colorate come nella legenda DSP: 1°, 2° e 3° posto, vincitore della Sprint, pole (sottolineata), giro veloce (rosa), warning (a pallini), DNF, DNP, DSQ; la legenda è mostrata sopra la tabella. Restano distacco, vittorie e gare, e la colonna "Giudici" quando i giudici hanno cambiato i punti. **Esportazioni**: Excel e CSV della classifica piloti e costruttori contengono ora tutte le gare e le sprint (colonne come nell'immagine, con DNF/DNP/DSQ), non solo il totale. L'immagine (PNG e Discord) era già nel disegno esteso con tutte le gare, piloti e costruttori insieme.
+- Nessuna modifica al database.
 
 ### 0.30.0 – 29/11/2026
 - **Dashboard più ricca** (richiesta DSP: "procedi con tutto"). Sezione **Stagione** con i pulsanti per scegliere la categoria (F1, F2…): classifica piloti e **classifica scuderie** (primi 5, colori delle vetture), **duello per il titolo** (distacco tra primo e secondo, round rimasti, punti massimi ancora in palio e avviso se il titolo è già assegnato), **ultima gara** (podio, vincitore della sprint, pole e giro veloce) e **record della stagione** (più vittorie, pole e giri veloci). Riquadro **Da fare** per lo staff (segnalazioni senza decisione, ricorsi in attesa, richieste di accesso dei piloti, avvisi dei controlli di coerenza; ogni voce apre la pagina giusta) e **Indisponibili** per la prossima gara (chi ha segnalato di non esserci, quante vetture vanno sostituite). Con Le Mans Ultimate scelto compaiono anche le **prossime gare online**. Ogni riquadro si vede solo con il permesso del modulo corrispondente.
