@@ -7,7 +7,7 @@ const DOTS = "radial-gradient(#111 1.1px, transparent 1.3px)";
 
 function cellStyle(c: SheetCell) {
   return {
-    background: c.bg, color: c.fg, fontWeight: 600, textAlign: "center" as const, minWidth: 46, padding: "6px 4px",
+    background: c.bg, color: c.fg === "#2b2b2b" && !c.bg ? "var(--soft)" : c.fg, fontWeight: 600, textAlign: "center" as const, minWidth: 46, padding: "6px 4px",
     textDecoration: c.underline ? "underline" : undefined, textUnderlineOffset: 3,
     ...(c.dotted ? { backgroundImage: DOTS, backgroundSize: "5px 5px" } : {}),
     borderLeft: "1px solid var(--line)",
@@ -30,7 +30,7 @@ export function StandingsLegend({ sheet }: { sheet: StandingsSheet }) {
   ];
   void sheet;
   return (
-    <div className="card" style={{ display: "flex", flexWrap: "wrap", gap: "10px 18px", alignItems: "center", marginBottom: 14 }}>
+    <div className="card standings-legend">
       <strong>Legenda</strong>
       {items.map((i) => (
         <span key={i.label} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
