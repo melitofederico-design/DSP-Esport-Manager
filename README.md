@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.28.1** (27/11/2026)
+**Versione attuale: 0.29.0** (27/11/2026)
 
 ---
 
@@ -167,6 +167,14 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 ---
 
 ## Versioni
+
+### 0.29.0 – 29/11/2026
+- **Accesso con Discord e Google (solo piloti)**: richiesta DSP. Nel login compaiono "Continua con Discord" e "Continua con Google": il login avviene nel browser (su Windows, Android e browser allo stesso modo) e l'app riceve l'esito tramite la funzione server `auth-bridge`. Un account nuovo non ha nessun accesso: invia la richiesta come pilota (nickname, piattaforma, messaggio) e lo staff la approva in Anagrafica iscritti, come per la registrazione con email. Lo staff (amministratori e collaboratori) continua a entrare solo con email e password: un accesso staff con Discord/Google viene rifiutato. Migrazione 0036 (tabella `oauth_bridge`, funzione `request_driver_access`). **Per attivarlo** vanno configurati i due servizi in Supabase (vedi sotto). Steam: non ancora (non è previsto da Supabase, richiede una funzione server dedicata).
+
+#### Configurazione dell'accesso con Discord/Google (una volta, da fare su Supabase e sui servizi)
+1. Supabase → Authentication → Sign In / Providers: attivare **Discord** e **Google** incollando Client ID e Client Secret (da Discord Developer Portal e da Google Cloud Console). In entrambi i servizi, come indirizzo di ritorno (redirect/callback) va messo `https://<progetto>.supabase.co/auth/v1/callback`.
+2. Supabase → Authentication → URL Configuration → Redirect URLs: aggiungere `https://<progetto>.supabase.co/functions/v1/auth-bridge/**`.
+3. Controllare che la registrazione di nuovi utenti sia consentita (Authentication → Sign In / Providers → "Allow new users to sign up").
 
 ### 0.28.1 – 29/11/2026
 - **Telefono, tutte le tabelle**: richiesta DSP ("ottimizza la UI"). Sul telefono ogni tabella troppo larga per lo schermo diventa da sola un elenco di schede (ogni riga una scheda, con le etichette delle colonne sopra i valori), in tutte le pagine dello staff e dell'area piloti. Le tabelle che ci stanno restano tabelle (per esempio le classifiche corte). Su computer non cambia nulla.

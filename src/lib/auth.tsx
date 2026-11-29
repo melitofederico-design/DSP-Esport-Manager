@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { isOAuthSession } from "./oauth";
 
 export type Profile = {
   id: string;
@@ -70,6 +71,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setJudgeCategoryIds(new Set((jc ?? []).map((x: { category_id: string }) => x.category_id)));
     setLoading(false);
   }, []);
+
+  // Lo staff (amministratori e collaboratori) entra solo con email e password: Discord/Google sono per i piloti.
+  useEffect(() => {
+    if (session && profile?.active && profile.role !== "driver" && isOAuthSession(session.access_token)) {
+      try { sessionStorage.setItem("dsp.login.notice", "Lo staff entra con email e password. Discord e Google sono solo per i piloti."); } catch { /* ignora */ }
+      void supabase.auth.signOut();
+    }
+  }, [session, profile]);
 
   const uid = session?.user.id;
   useEffect(() => {

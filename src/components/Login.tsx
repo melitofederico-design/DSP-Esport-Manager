@@ -2,6 +2,7 @@ import LanguagePicker from "./LanguagePicker";
 import DriverRegister from "./DriverRegister";
 import { FormEvent, useEffect, useState } from "react";
 import { supabase, configMissing, secureStorage, hasKeyring } from "../lib/supabase";
+import { signInWithProvider, type OAuthProvider } from "../lib/oauth";
 import logo from "../assets/dsp-logo-mascotte.jpg";
 
 type Mode = "login" | "forgot" | "verify";
@@ -28,6 +29,21 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [register, setRegister] = useState(false);
+  const [social, setSocial] = useState<OAuthProvider | null>(null);
+  const [abort, setAbort] = useState<AbortController | null>(null);
+
+  // messaggio lasciato da un accesso rifiutato (es. staff con Discord/Google)
+  useEffect(() => {
+    try { const n = sessionStorage.getItem("dsp.login.notice"); if (n) { setMsg(n); sessionStorage.removeItem("dsp.login.notice"); } } catch { /* nessun messaggio */ }
+  }, []);
+
+  async function socialLogin(p: OAuthProvider) {
+    const ac = new AbortController();
+    setAbort(ac); setSocial(p); setMsg(null);
+    try { await signInWithProvider(p, ac.signal); }
+    catch (err) { setMsg(friendly(err instanceof Error ? err.message : String(err))); }
+    finally { setSocial(null); setAbort(null); }
+  }
 
   // All'apertura: ricompila email (e password, se l'utente l'aveva chiesto)
   useEffect(() => {
@@ -159,6 +175,26 @@ export default function Login() {
           <button type="button" className="link" onClick={() => { setMode("forgot"); setMsg(null); }}>Password dimenticata?</button>
         ) : (
           <button type="button" className="link" onClick={() => { setMode("login"); setPassword(savedPw); setMsg(null); }}>Torna al login</button>
+        )}
+        {mode === "login" && (
+          <div className="oauth">
+            <div className="oauth-sep"><span>oppure, per i piloti</span></div>
+            {social ? (
+              <div className="oauth-wait">
+                <p>Completa l'accesso con {social === "discord" ? "Discord" : "Google"} nel browser, poi torna qui.</p>
+                <button type="button" className="btn small" onClick={() => abort?.abort()}>Annulla</button>
+              </div>
+            ) : (
+              <div className="oauth-row">
+                <button type="button" className="btn oauth-btn discord" disabled={busy || configMissing} onClick={() => void socialLogin("discord")}>Continua con Discord</button>
+                <button type="button" className="btn oauth-btn google" disabled={busy || configMissing} onClick={() => void socialLogin("google")}>
+                  <b style={{ color: "#4285F4" }}>G</b><b style={{ color: "#EA4335" }}>o</b><b style={{ color: "#FBBC05" }}>o</b><b style={{ color: "#4285F4" }}>g</b><b style={{ color: "#34A853" }}>l</b><b style={{ color: "#EA4335" }}>e</b>
+                  <span style={{ marginLeft: 8 }}>Continua con Google</span>
+                </button>
+              </div>
+            )}
+            <p className="small-note" style={{ textAlign: "center" }}>Lo staff entra con email e password. Il primo accesso con Discord o Google va approvato dallo staff DSP.</p>
+          </div>
         )}
         {mode === "login" && (
           <button type="button" className="link" onClick={() => { setRegister(true); setMsg(null); }}>Sei un pilota DSP? Registrati</button>

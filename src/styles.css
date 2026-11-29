@@ -391,3 +391,13 @@ tbody tr:hover td { background: var(--panel2); }
   .lmu-new-driver { margin-left: 0; width: 100%; }
   .lmu-new-driver input { flex: 1; width: auto; min-width: 0; }
 }
+
+/* Accesso con Discord / Google */
+.oauth { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.oauth-sep { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
+.oauth-sep::before, .oauth-sep::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.oauth-row { display: flex; flex-direction: column; gap: 8px; }
+.oauth-btn { width: 100%; min-height: 44px; justify-content: center; display: flex; align-items: center; font-weight: 600; border: 0; }
+.oauth-btn.discord { background: #5865f2; color: #fff; }
+.oauth-btn.google { background: #fff; color: #1f2430; }
+.oauth-wait { text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; }
