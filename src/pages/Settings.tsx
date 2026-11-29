@@ -1,84 +1,226 @@
-import { FormEvent, useState } from "react";
-import LanguagePicker from "../components/LanguagePicker";
-import UpdateCheckButton from "../components/UpdateCheckButton";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import Avatar, { AVATAR_COLORS, AVATAR_ICONS } from "../components/Avatar";
+import NavIcon from "../components/NavIcon";
+import { checkUpdates, currentVersion, installUpdate } from "../lib/updates";
+import { getLang, setLang, type Lang } from "../lib/i18n";
+import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import { useTheme } from "../lib/theme";
 
-// Pagina Impostazioni (staff e piloti): profilo, password, tema, lingua, aggiornamenti.
-export default function Settings({ name, email, roleLabel, onSignOut }: {
-  name: string; email?: string | null; roleLabel: string; onSignOut: () => void;
-}) {
-  const [theme, toggleTheme] = useTheme();
+type Tab = "profile" | "appearance" | "updates";
+const TABS: { key: Tab; label: string; icon: string; hint: string }[] = [
+  { key: "profile", label: "Profilo", icon: "profile", hint: "Nome, avatar e password" },
+  { key: "appearance", label: "Aspetto", icon: "appearance", hint: "Tema e lingua" },
+  { key: "updates", label: "Aggiornamenti", icon: "update", hint: "Versione dell'app" },
+];
+type Msg = { ok: boolean; text: string } | null;
+const Note = ({ m }: { m: Msg }) => (m ? <p className={m.ok ? "ok" : "alert"} style={{ margin: 0 }}>{m.text}</p> : null);
+
+// Foto scelta dall'utente: ritagliata al centro in un quadrato 192×192 e salvata come JPEG leggero
+function resizeImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const S = 192, side = Math.min(img.width, img.height);
+      const cv = document.createElement("canvas"); cv.width = S; cv.height = S;
+      const ctx = cv.getContext("2d")!;
+      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, S, S);
+      URL.revokeObjectURL(url);
+      resolve(cv.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Immagine non leggibile")); };
+    img.src = url;
+  });
+}
+
+// Pagina Impostazioni (staff e piloti), a schede: Profilo, Aspetto, Aggiornamenti.
+export default function Settings({ roleLabel }: { roleLabel: string }) {
+  const [tab, setTab] = useState<Tab>("profile");
+  const t = TABS.find((x) => x.key === tab)!;
+  return (
+    <div className="settings">
+      <nav className="settings-tabs" role="tablist" aria-label="Impostazioni">
+        {TABS.map((x) => (
+          <button key={x.key} role="tab" aria-selected={tab === x.key} className={tab === x.key ? "on" : ""} onClick={() => setTab(x.key)}>
+            <NavIcon k={x.icon} />
+            <span><strong>{x.label}</strong><small>{x.hint}</small></span>
+          </button>
+        ))}
+      </nav>
+      <section className="settings-panel" role="tabpanel" aria-label={t.label}>
+        <header className="settings-head"><h2>{t.label}</h2><p className="muted">{t.hint}</p></header>
+        {tab === "profile" && <ProfileTab roleLabel={roleLabel} />}
+        {tab === "appearance" && <AppearanceTab />}
+        {tab === "updates" && <UpdatesTab />}
+      </section>
+    </div>
+  );
+}
+
+function ProfileTab({ roleLabel }: { roleLabel: string }) {
+  const { profile, reload, signOut } = useAuth();
+  const [first, setFirst] = useState(profile?.first_name ?? "");
+  const [last, setLast] = useState(profile?.last_name ?? "");
+  const [avatar, setAvatar] = useState<string | null>(profile?.avatar ?? null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const preset = avatar?.match(/^preset:([a-z_]+):(#[0-9a-fA-F]{6})$/);
+  const [icon, setIcon] = useState(preset?.[1] ?? "helmet");
+  const [color, setColor] = useState(preset?.[2] ?? AVATAR_COLORS[0]);
+  const fullName = `${first} ${last}`.trim() || profile?.display_name || profile?.email || "";
+  const dirty = first !== (profile?.first_name ?? "") || last !== (profile?.last_name ?? "") || avatar !== (profile?.avatar ?? null);
+
+  async function pickFile(f?: File) {
+    if (!f) return;
+    try { setAvatar(await resizeImage(f)); setMsg(null); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+  }
+  const choosePreset = (i: string, c: string) => { setIcon(i); setColor(c); setAvatar(`preset:${i}:${c}`); };
+
+  async function save(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setMsg(null);
+    const { error } = await supabase.rpc("set_my_profile", { p_first_name: first, p_last_name: last, p_avatar: avatar });
+    setBusy(false);
+    if (error) return setMsg({ ok: false, text: error.message });
+    await reload();
+    setMsg({ ok: true, text: "Profilo salvato." });
+  }
+
+  return (
+    <div className="settings-stack">
+      <form className="set-card" onSubmit={save}>
+        <div className="set-card-head"><h3>Informazioni personali</h3></div>
+        <div className="avatar-editor">
+          <div className="avatar-preview">
+            <Avatar avatar={avatar} name={fullName} size={96} />
+            <div className="row" style={{ flexWrap: "wrap", justifyContent: "center" }}>
+              <button type="button" className="btn small" onClick={() => fileRef.current?.click()}>Carica foto</button>
+              {avatar && <button type="button" className="btn small" onClick={() => setAvatar(null)}>Usa iniziali</button>}
+            </div>
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ""; }} />
+          </div>
+          <div className="avatar-choices">
+            <span className="muted small">Oppure scegli un'icona e un colore</span>
+            <div className="avatar-icons">
+              {Object.keys(AVATAR_ICONS).map((i) => (
+                <button type="button" key={i} className={preset && icon === i ? "on" : ""} aria-label={`Icona ${i}`} onClick={() => choosePreset(i, color)}>
+                  <Avatar avatar={`preset:${i}:${color}`} name="" size={40} />
+                </button>
+              ))}
+            </div>
+            <div className="avatar-colors">
+              {AVATAR_COLORS.map((c) => (
+                <button type="button" key={c} className={preset && color === c ? "on" : ""} style={{ background: c }} aria-label={`Colore ${c}`} onClick={() => choosePreset(icon, c)} />
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="set-fields">
+          <label>Nome<input value={first} maxLength={60} autoComplete="given-name" onChange={(e) => setFirst(e.target.value)} /></label>
+          <label>Cognome<input value={last} maxLength={60} autoComplete="family-name" onChange={(e) => setLast(e.target.value)} /></label>
+          <label>Email<input value={profile?.email ?? ""} disabled /></label>
+          <label>Ruolo<input value={roleLabel} disabled /></label>
+        </div>
+        <div className="set-actions">
+          <Note m={msg} />
+          <button className="btn primary" disabled={busy || !dirty}>{busy ? "Salvataggio…" : "Salva profilo"}</button>
+        </div>
+      </form>
+      <PasswordCard />
+      <div className="set-card set-danger">
+        <div><h3>Esci dall'account</h3><p className="muted small" style={{ margin: 0 }}>Chiude la sessione su questo dispositivo.</p></div>
+        <button className="btn" onClick={signOut}>Esci</button>
+      </div>
+    </div>
+  );
+}
+
+function PasswordCard() {
   const [p1, setP1] = useState("");
   const [p2, setP2] = useState("");
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
-
-  async function changePassword(e: FormEvent) {
-    e.preventDefault();
-    setMsg(null);
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setMsg(null);
     if (p1.length < 10) return setMsg({ ok: false, text: "La password deve avere almeno 10 caratteri." });
     if (p1 !== p2) return setMsg({ ok: false, text: "Le due password non coincidono." });
     setBusy(true);
     const { error } = await supabase.auth.updateUser({ password: p1 });
     setBusy(false);
     if (error) return setMsg({ ok: false, text: error.message });
-    setP1(""); setP2("");
-    setMsg({ ok: true, text: "Password aggiornata." });
+    setP1(""); setP2(""); setMsg({ ok: true, text: "Password aggiornata." });
   }
-
   return (
-    <>
-      <h2>Impostazioni</h2>
-      <div className="settings-grid">
-        <section className="card">
-          <h3>Profilo</h3>
-          <dl className="kv">
-            <dt>Nome</dt><dd>{name}</dd>
-            {email && <><dt>Email</dt><dd>{email}</dd></>}
-            <dt>Ruolo</dt><dd>{roleLabel}</dd>
-          </dl>
-          <button className="btn small" onClick={onSignOut}>Esci dall'account</button>
-        </section>
-
-        <section className="card">
-          <h3>Aspetto</h3>
-          <div className="setting-row">
-            <div>
-              <strong>Tema scuro</strong>
-              <small className="muted">Ricordato su questo dispositivo.</small>
-            </div>
-            <button className={`switch${theme === "dark" ? " on" : ""}`} role="switch" aria-checked={theme === "dark"} aria-label="Tema scuro" onClick={toggleTheme}>
-              <span />
-            </button>
-          </div>
-          <div className="setting-row">
-            <div>
-              <strong>Lingua</strong>
-              <small className="muted">Salvata nel tuo profilo.</small>
-            </div>
-            <LanguagePicker saveToProfile />
-          </div>
-        </section>
-
-        <section className="card">
-          <h3>Aggiornamenti</h3>
-          <p className="muted small" style={{ marginTop: 0 }}>Controlla se è disponibile una nuova versione dell'app.</p>
-          <UpdateCheckButton />
-        </section>
-
-        {email && (
-          <section className="card">
-            <h3>Cambia password</h3>
-            <form className="form-grid" onSubmit={changePassword} style={{ gridTemplateColumns: "1fr" }}>
-              <label>Nuova password<input type="password" autoComplete="new-password" value={p1} onChange={(e) => setP1(e.target.value)} /></label>
-              <label>Ripeti la password<input type="password" autoComplete="new-password" value={p2} onChange={(e) => setP2(e.target.value)} /></label>
-              {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
-              <div><button className="btn primary" disabled={busy || !p1}>Salva password</button></div>
-            </form>
-          </section>
-        )}
+    <form className="set-card" onSubmit={submit}>
+      <div className="set-card-head"><h3>Password</h3><span className="muted small">Almeno 10 caratteri</span></div>
+      <div className="set-fields">
+        <label>Nuova password<input type="password" autoComplete="new-password" value={p1} onChange={(e) => setP1(e.target.value)} /></label>
+        <label>Ripeti la password<input type="password" autoComplete="new-password" value={p2} onChange={(e) => setP2(e.target.value)} /></label>
       </div>
-    </>
+      <div className="set-actions"><Note m={msg} /><button className="btn primary" disabled={busy || !p1}>Cambia password</button></div>
+    </form>
+  );
+}
+
+function AppearanceTab() {
+  const [theme, toggleTheme] = useTheme();
+  const [lang, setL] = useState<Lang>(getLang());
+  async function changeLang(l: Lang) { setL(l); await supabase.rpc("set_my_language", { p_language: l }); setLang(l); }
+  return (
+    <div className="settings-stack">
+      <div className="set-card">
+        <div className="set-card-head"><h3>Tema</h3><span className="muted small">Ricordato su questo dispositivo</span></div>
+        <div className="theme-choices">
+          {(["dark", "light"] as const).map((th) => (
+            <button key={th} className={`theme-choice ${th}${theme === th ? " on" : ""}`} aria-pressed={theme === th} onClick={() => { if (theme !== th) toggleTheme(); }}>
+              <span className="theme-mock"><i /><b /><b /><b /></span>
+              <strong>{th === "dark" ? "Scuro" : "Chiaro"}</strong>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-card">
+        <div className="set-card-head"><h3>Lingua</h3><span className="muted small">Salvata nel tuo profilo</span></div>
+        <div className="seg" role="group" aria-label="Lingua" translate="no">
+          {([["it", "Italiano"], ["en", "English"]] as const).map(([k, l]) => (
+            <button key={k} className={lang === k ? "on" : ""} aria-pressed={lang === k} onClick={() => void changeLang(k)}>{l}</button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function UpdatesTab() {
+  const [version, setVersion] = useState("");
+  const [state, setState] = useState<"idle" | "checking" | "ok" | "new" | "error">("idle");
+  const [text, setText] = useState("");
+  const [download, setDownload] = useState<string | null>(null);
+  useEffect(() => { void currentVersion().then(setVersion); }, []);
+  async function check() {
+    setState("checking"); setText("");
+    try {
+      const info = await checkUpdates();
+      window.dispatchEvent(new CustomEvent("dsp-update", { detail: info }));
+      if (info.available && info.latest && info.download) { setState("new"); setDownload(info.download); setText(`È disponibile la versione ${info.latest.version}.`); }
+      else { setState("ok"); setText(info.latest ? "Hai già l'ultima versione." : "Nessuna versione pubblicata."); }
+    } catch (e) { setState("error"); setText(e instanceof Error ? e.message : String(e)); }
+  }
+  return (
+    <div className="settings-stack">
+      <div className="set-card update-card">
+        <div className="update-ver">
+          <span className="muted small">Versione installata</span>
+          <strong>{version || "…"}</strong>
+        </div>
+        <div className="set-actions">
+          {text && <p className={state === "error" ? "alert" : state === "new" ? "ok" : "muted"} style={{ margin: 0 }}>{text}</p>}
+          {state === "new" && download
+            ? <button className="btn primary" onClick={() => void installUpdate(download).catch((e) => { setState("error"); setText(String(e)); })}>Aggiorna ora</button>
+            : <button className="btn primary" disabled={state === "checking"} onClick={() => void check()}>{state === "checking" ? "Controllo…" : "Cerca aggiornamenti"}</button>}
+        </div>
+      </div>
+    </div>
   );
 }

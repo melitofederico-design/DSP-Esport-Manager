@@ -87,18 +87,19 @@ export default function App() {
   const mod = (k: string) => { const m = visibleAll.find((x) => x.key === k) ?? common.find((x) => x.key === k); return m ? [{ key: m.key, label: label(m.key, m.label) }] : []; };
   const extra = (ok: boolean, key: string, l: string) => (ok ? [{ key, label: l }] : []);
   const groups: NavGroup[] = isLmu ? [
-    { key: "lmu", label: "Le Mans Ultimate", items: [...mod("endurance"), ...extra(can("endurance", "view"), "stint", "Stint"), ...mod("drivers")] },
-    { key: "comms", label: "Comunicazione", items: [...mod("announcements"), ...extra(can("calendar", "view"), "twitch", "Twitch")] },
-    { key: "admin", label: "Amministrazione", items: [...extra(can("drivers", "view"), "registry", "Anagrafica iscritti"), ...mod("audit"), ...extra(profile.role === "admin", "users", "Utenti e permessi")] },
+    { key: "lmu", label: "Le Mans Ultimate", icon: "g_lmu", items: [...mod("endurance"), ...extra(can("endurance", "view"), "stint", "Stint"), ...mod("drivers")] },
+    { key: "comms", label: "Comunicazione", icon: "g_comms", items: [...mod("announcements"), ...extra(can("calendar", "view"), "twitch", "Twitch")] },
+    { key: "admin", label: "Amministrazione", icon: "g_admin", items: [...extra(can("drivers", "view"), "registry", "Anagrafica iscritti"), ...mod("audit"), ...extra(profile.role === "admin", "users", "Utenti e permessi")] },
   ] : [
-    { key: "season", label: "Campionato", items: [...mod("calendar"), ...mod("results"), ...mod("standings"),
+    { key: "season", label: "Campionato", icon: "g_season", items: [...mod("calendar"), ...mod("results"), ...mod("standings"),
       ...extra(can("standings", "view"), "statistics", "Statistiche"), ...extra(can("standings", "view"), "hall_of_fame", "Hall of Fame")] },
-    { key: "setup", label: "Iscrizioni e squadre", items: [...mod("championships"), ...mod("categories"), ...mod("drivers"), ...mod("teams")] },
-    { key: "rc", label: "Race Control", items: [...mod("race_control"), ...mod("penalties"), ...mod("appeals"), ...mod("licenses"), ...mod("regulations")] },
-    { key: "comms", label: "Comunicazione", items: [...mod("announcements"), ...mod("exports"), ...extra(can("calendar", "view"), "twitch", "Twitch")] },
-    { key: "admin", label: "Amministrazione", items: [...extra(can("drivers", "view"), "registry", "Anagrafica iscritti"), ...mod("audit"), ...extra(profile.role === "admin", "users", "Utenti e permessi")] },
+    { key: "setup", label: "Iscrizioni e squadre", icon: "g_setup", items: [...mod("championships"), ...mod("categories"), ...mod("drivers"), ...mod("teams")] },
+    { key: "rc", label: "Race Control", icon: "g_rc", items: [...mod("race_control"), ...mod("penalties"), ...mod("appeals"), ...mod("licenses"), ...mod("regulations")] },
+    { key: "comms", label: "Comunicazione", icon: "g_comms", items: [...mod("announcements"), ...mod("exports"), ...extra(can("calendar", "view"), "twitch", "Twitch")] },
+    { key: "admin", label: "Amministrazione", icon: "g_admin", items: [...extra(can("drivers", "view"), "registry", "Anagrafica iscritti"), ...mod("audit"), ...extra(profile.role === "admin", "users", "Utenti e permessi")] },
   ];
   const roleLabel = profile.role === "admin" ? "Amministratore" : "Collaboratore";
+  const avatar = (profile as { avatar?: string | null }).avatar ?? null;
   const go = (p: string) => { setPage(p); setMenuOpen(false); };
   const changeGame = (id: string) => {
     setGameId(id);
@@ -122,12 +123,12 @@ export default function App() {
         <NavGroups top={[{ key: "dashboard", label: "Dashboard" }]} groups={groups} page={page} setPage={go} />
       </aside>
       <div className="main-col">
-      <Toolbar title={title || "DSP eSport Manager"} name={profile.display_name || profile.email} email={profile.email} roleLabel={roleLabel}
+      <Toolbar title={title || "DSP eSport Manager"} name={profile.display_name || profile.email} email={profile.email} roleLabel={roleLabel} avatar={avatar}
         onMenu={() => setMenuOpen(true)} onSettings={() => go("settings")} onSignOut={signOut} />
       <main className="content">
         <UpdateBanner />
         {page === "dashboard" && <Dashboard go={setPage} />}
-        {page === "settings" && <Settings name={profile.display_name || profile.email} email={profile.email} roleLabel={roleLabel} onSignOut={signOut} />}
+        {page === "settings" && <Settings roleLabel={roleLabel} />}
         {page === "users" && profile.role === "admin" && <Users />}
         {page === "championships" && can("championships", "view") && <Championships />}
         {page === "categories" && can("categories", "view") && <Categories />}

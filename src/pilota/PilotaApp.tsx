@@ -26,9 +26,9 @@ const ICON: Record<string, string> = { home: "dashboard", calendar: "calendar", 
   licence: "licenses", availability: "calendar", reports: "race_control", lmu: "endurance", hall: "hall_of_fame" };
 const item = (k: PageKey) => ({ key: k, label: PAGES.find((p) => p.key === k)!.label, icon: ICON[k] });
 const GROUPS: NavGroup[] = [
-  { key: "p-season", label: "Campionato", items: (["calendar", "results", "standings", "stats", "hall"] as PageKey[]).map(item) },
-  { key: "p-rc", label: "Patente e segnalazioni", items: (["licence", "availability", "reports"] as PageKey[]).map(item) },
-  { key: "p-lmu", label: "Le Mans Ultimate", items: (["lmu"] as PageKey[]).map(item) },
+  { key: "p-season", label: "Campionato", icon: "g_season", items: (["calendar", "results", "standings", "stats", "hall"] as PageKey[]).map(item) },
+  { key: "p-rc", label: "Patente e segnalazioni", icon: "g_licence", items: (["licence", "availability", "reports"] as PageKey[]).map(item) },
+  { key: "p-lmu", label: "Le Mans Ultimate", icon: "g_lmu", items: (["lmu"] as PageKey[]).map(item) },
 ];
 
 export default function PilotaApp() {
@@ -58,12 +58,12 @@ export default function PilotaApp() {
         <NavGroups top={[item("home")]} groups={GROUPS} page={page} setPage={(p) => { setPage(p as PageKey); setMenuOpen(false); }} />
       </aside>
       <div className="main-col">
-      <Toolbar title={page === "settings" ? "Impostazioni" : PAGES.find((p) => p.key === page)?.label ?? "Area pilota"} name={me?.driver?.nickname ?? profile?.display_name ?? profile?.email ?? "Pilota"} email={profile?.email} roleLabel="Pilota"
+      <Toolbar title={page === "settings" ? "Impostazioni" : PAGES.find((p) => p.key === page)?.label ?? "Area pilota"} name={me?.driver?.nickname ?? profile?.display_name ?? profile?.email ?? "Pilota"} email={profile?.email} roleLabel="Pilota" avatar={(profile as { avatar?: string | null } | null)?.avatar ?? null}
         onMenu={() => setMenuOpen(true)} onSettings={() => { setPage("settings"); setMenuOpen(false); }} onSignOut={signOut} />
       <main className="content">
         <UpdateBanner />
         {err && <p className="alert">{err}</p>}
-        {page === "settings" && <Settings name={me?.driver?.nickname ?? profile?.display_name ?? profile?.email ?? "Pilota"} email={profile?.email} roleLabel="Pilota" onSignOut={signOut} />}
+        {page === "settings" && <Settings roleLabel="Pilota" />}
         {page === "home" && <Home {...ctx} />}
         {page === "calendar" && <CalendarPage {...ctx} />}
         {page === "results" && <ResultsPage {...ctx} />}

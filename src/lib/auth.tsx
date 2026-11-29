@@ -12,6 +12,9 @@ export type Profile = {
   active: boolean;
   must_change_password: boolean;
   language?: "it" | "en";
+  first_name?: string | null;
+  last_name?: string | null;
+  avatar?: string | null;
   version: number;
 };
 

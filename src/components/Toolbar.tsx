@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import Avatar from "./Avatar";
 
 // Barra in alto: titolo della pagina a sinistra, avatar del profilo a destra con un piccolo menu.
-export default function Toolbar({ title, name, email, roleLabel, onMenu, onSettings, onSignOut }: {
+export default function Toolbar({ title, name, email, roleLabel, avatar, onMenu, onSettings, onSignOut }: {
   title: string;
   name: string;
   email?: string | null;
   roleLabel: string;
+  avatar?: string | null;
   onMenu: () => void;          // apre il menu laterale (solo su telefono)
   onSettings: () => void;
   onSignOut: () => void;
@@ -21,7 +23,6 @@ export default function Toolbar({ title, name, email, roleLabel, onMenu, onSetti
     document.addEventListener("keydown", close);
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
   }, [open]);
-  const initials = (name || email || "?").replace(/^dsp[\s_]+/i, "").split(/[\s_.@-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
   return (
     <header className="toolbar">
       <button className="toolbar-menu" onClick={onMenu} aria-label="Apri il menu">
@@ -30,14 +31,14 @@ export default function Toolbar({ title, name, email, roleLabel, onMenu, onSetti
       <strong className="toolbar-title">{title}</strong>
       <div className="profile" ref={ref}>
         <button className="avatar-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} title={name}>
-          <span className="avatar" aria-hidden="true">{initials}</span>
+          <Avatar avatar={avatar} name={name || email || ""} size={38} />
           <span className="avatar-name">{name}</span>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
         </button>
         {open && (
           <div className="profile-menu" role="menu">
             <div className="profile-head">
-              <span className="avatar big" aria-hidden="true">{initials}</span>
+              <Avatar avatar={avatar} name={name || email || ""} size={48} />
               <div>
                 <strong>{name}</strong>
                 {email && <small className="muted">{email}</small>}
