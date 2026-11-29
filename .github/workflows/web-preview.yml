@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,6 +29,15 @@ jobs:
           npx vite build
           mv dist-preview/index.html "dist-preview/DSP-anteprima.html"
           ls -la dist-preview
+      # Il file va anche sul ramo "anteprima" (sempre un solo commit, sovrascritto ogni volta)
+      - name: Salva sul ramo anteprima
+        run: |
+          mkdir /tmp/anteprima && cp dist-preview/DSP-anteprima.html /tmp/anteprima/
+          cd /tmp/anteprima
+          git init -q -b anteprima
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add . && git commit -q -m "Anteprima web da ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" anteprima
       - uses: actions/upload-artifact@v4
         with:
           name: dsp-anteprima
