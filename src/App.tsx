@@ -4,9 +4,9 @@ import { MODULES } from "./lib/permissions";
 import Login from "./components/Login";
 import ChangePassword from "./components/ChangePassword";
 import UpdateBanner from "./components/UpdateBanner";
-import MobileBar from "./components/MobileBar";
-import UpdateCheckButton from "./components/UpdateCheckButton";
-import LanguagePicker from "./components/LanguagePicker";
+import Toolbar from "./components/Toolbar";
+import NavGroups, { type NavGroup } from "./components/NavGroups";
+import Settings from "./pages/Settings";
 import PendingAccess from "./components/PendingAccess";
 import PilotaApp from "./pilota/PilotaApp";
 import { getLang, setLang } from "./lib/i18n";
@@ -29,7 +29,6 @@ import Regulations from "./pages/Regulations";
 import Licenses from "./pages/Licenses";
 import Exports from "./pages/Exports";
 import Announcements from "./pages/Announcements";
-import NavIcon from "./components/NavIcon";
 import BottomBar from "./components/BottomBar";
 import Twitch from "./pages/Twitch";
 import Endurance from "./pages/Endurance";
@@ -37,18 +36,16 @@ import AuditLog from "./pages/AuditLog";
 import Stint from "./pages/Stint";
 import { startAutoStack } from "./lib/autoStack";
 import { useGame } from "./lib/game";
-import { useTheme } from "./lib/theme";
 import wordmark from "./assets/dsp-logo-testo.jpg";
 
 // Pagine già sviluppate; le altre mostrano "modulo non ancora sviluppato"
-const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "appeals", "licenses", "regulations", "announcements", "exports", "twitch", "endurance", "registry", "audit"];
+const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "appeals", "licenses", "regulations", "announcements", "exports", "twitch", "endurance", "registry", "audit", "settings"];
 
 export default function App() {
   const { session, profile, loading, error, can, signOut, reload } = useAuth();
   const [page, setPage] = useState("dashboard");
   const [menuOpen, setMenuOpen] = useState(false);   // menu laterale su telefono
   const { games, game, setGameId } = useGame();
-  const [theme, toggleTheme] = useTheme();
 
   // la lingua salvata nel profilo vale su ogni computer
   useEffect(() => { if (profile?.language && profile.language !== getLang()) setLang(profile.language); }, [profile?.language]);
@@ -81,15 +78,28 @@ export default function App() {
   const F1_PAGES = ["championships", "categories", "drivers", "teams", "calendar", "results", "standings", "race_control", "penalties", "appeals", "licenses", "regulations", "exports"];
   const LMU_PAGES = ["drivers", "endurance", "stint"];
   const COMMON = ["announcements", "audit"];   // sotto "Generale": non dipendono dal gioco
-  // Tab visibili anche ai piloti (consultazione): le stesse che i piloti vedono nella loro area.
-  const PILOT_VISIBLE = ["calendar", "standings", "endurance"];
   const visibleAll = MODULES.filter((m) => can(m.key, "view") && (isLmu ? LMU_PAGES : F1_PAGES).includes(m.key));
-  const visible = visibleAll.filter((m) => !PILOT_VISIBLE.includes(m.key));
-  const visiblePilot = visibleAll.filter((m) => PILOT_VISIBLE.includes(m.key));
   const common = MODULES.filter((m) => can(m.key, "view") && COMMON.includes(m.key));
   const label = (key: string, l: string) => (isLmu && key === "endurance" ? "Special events" : l);
-  const title = page === "dashboard" ? "Dashboard" : page === "users" ? "Utenti" : page === "registry" ? "Anagrafica iscritti" : page === "stint" ? "Stint" : MODULES.find((m) => m.key === page)?.label ?? "";
+  const title = page === "dashboard" ? "Dashboard" : page === "settings" ? "Impostazioni" : page === "users" ? "Utenti" : page === "registry" ? "Anagrafica iscritti" : page === "stint" ? "Stint" : MODULES.find((m) => m.key === page)?.label ?? "";
   const pageGame = (p: string) => (LMU_PAGES.includes(p) && F1_PAGES.includes(p) ? "all" : LMU_PAGES.includes(p) ? "lmu" : F1_PAGES.includes(p) || ["statistics", "hall_of_fame"].includes(p) ? "f1" : "all");
+  // Menu a gruppi espandibili: compaiono solo le voci che il ruolo dell'utente può vedere
+  const mod = (k: string) => { const m = visibleAll.find((x) => x.key === k) ?? common.find((x) => x.key === k); return m ? [{ key: m.key, label: label(m.key, m.label) }] : []; };
+  const extra = (ok: boolean, key: string, l: string) => (ok ? [{ key, label: l }] : []);
+  const groups: NavGroup[] = isLmu ? [
+    { key: "lmu", label: "Le Mans Ultimate", items: [...mod("endurance"), ...extra(can("endurance", "view"), "stint", "Stint"), ...mod("drivers")] },
+    { key: "comms", label: "Comunicazione", items: [...mod("announcements"), ...extra(can("calendar", "view"), "twitch", "Twitch")] },
+    { key: "admin", label: "Amministrazione", items: [...extra(can("drivers", "view"), "registry", "Anagrafica iscritti"), ...mod("audit"), ...extra(profile.role === "admin", "users", "Utenti e permessi")] },
+  ] : [
+    { key: "season", label: "Campionato", items: [...mod("calendar"), ...mod("results"), ...mod("standings"),
+      ...extra(can("standings", "view"), "statistics", "Statistiche"), ...extra(can("standings", "view"), "hall_of_fame", "Hall of Fame")] },
+    { key: "setup", label: "Iscrizioni e squadre", items: [...mod("championships"), ...mod("categories"), ...mod("drivers"), ...mod("teams")] },
+    { key: "rc", label: "Race Control", items: [...mod("race_control"), ...mod("penalties"), ...mod("appeals"), ...mod("licenses"), ...mod("regulations")] },
+    { key: "comms", label: "Comunicazione", items: [...mod("announcements"), ...mod("exports"), ...extra(can("calendar", "view"), "twitch", "Twitch")] },
+    { key: "admin", label: "Amministrazione", items: [...extra(can("drivers", "view"), "registry", "Anagrafica iscritti"), ...mod("audit"), ...extra(profile.role === "admin", "users", "Utenti e permessi")] },
+  ];
+  const roleLabel = profile.role === "admin" ? "Amministratore" : "Collaboratore";
+  const go = (p: string) => { setPage(p); setMenuOpen(false); };
   const changeGame = (id: string) => {
     setGameId(id);
     const code = games.find((g) => g.id === id)?.code === "lmu" ? "lmu" : "f1";
@@ -98,9 +108,8 @@ export default function App() {
 
   return (
     <div className={`app${menuOpen ? " menu-open" : ""}`}>
-      <MobileBar title={title || "DSP eSport Manager"} onMenu={() => setMenuOpen(true)} />
       <div className="menu-veil" onClick={() => setMenuOpen(false)} />
-      <BottomBar page={page} setPage={(p) => { setPage(p); setMenuOpen(false); }} visible={visibleAll.map((m) => m.key)} onMore={() => setMenuOpen(true)} />
+      <BottomBar page={page} setPage={go} visible={visibleAll.map((m) => m.key)} onMore={() => setMenuOpen(true)} />
       <aside className="sidebar">
         <img src={wordmark} alt="DSP eSport Community" className="side-logo" />
         {games.length > 0 && (
@@ -110,49 +119,15 @@ export default function App() {
             ))}
           </div>
         )}
-        <nav onClick={(e) => { if ((e.target as HTMLElement).closest("button")) setMenuOpen(false); }}>
-          <button className={page === "dashboard" ? "active" : ""} onClick={() => setPage("dashboard")}><NavIcon k="dashboard" />Dashboard</button>
-          {(visiblePilot.length > 0 || !isLmu) && <div className="nav-sep">Visibile anche ai piloti</div>}
-          {visiblePilot.map((m) => (
-            <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}><NavIcon k={m.key} />{label(m.key, m.label)}</button>
-          ))}
-          {!isLmu && can("standings", "view") && <>
-            <button className={page === "statistics" ? "active" : ""} onClick={() => setPage("statistics")}><NavIcon k="statistics" />Statistiche</button>
-            <button className={page === "hall_of_fame" ? "active" : ""} onClick={() => setPage("hall_of_fame")}><NavIcon k="hall_of_fame" />Hall of Fame</button>
-          </>}
-          {(visible.length > 0 || (isLmu && can("endurance", "view"))) && <div className="nav-sep">Gestione (solo staff)</div>}
-          {visible.map((m) => (
-            <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}><NavIcon k={m.key} />{label(m.key, m.label)}</button>
-          ))}
-          {isLmu && can("endurance", "view") && (
-            <button className={page === "stint" ? "active" : ""} onClick={() => setPage("stint")}><NavIcon k="stint" />Stint</button>
-          )}
-          {(common.length > 0 || profile.role === "admin" || can("drivers", "view") || can("calendar", "view")) && <div className="nav-sep">Generale</div>}
-          {can("drivers", "view") && (
-            <button className={page === "registry" ? "active" : ""} onClick={() => setPage("registry")}><NavIcon k="registry" />Anagrafica iscritti</button>
-          )}
-          {common.map((m) => (
-            <button key={m.key} className={page === m.key ? "active" : ""} onClick={() => setPage(m.key)}><NavIcon k={m.key} />{m.label}</button>
-          ))}
-          {can("calendar", "view") && (
-            <button className={page === "twitch" ? "active" : ""} onClick={() => setPage("twitch")}><NavIcon k="twitch" />Twitch</button>
-          )}
-          {profile.role === "admin" && (
-            <button className={page === "users" ? "active" : ""} onClick={() => setPage("users")}><NavIcon k="users" />Utenti e permessi</button>
-          )}
-        </nav>
-        <div className="side-user">
-          <div>{profile.display_name || profile.email}</div>
-          <small className="muted">{profile.role === "admin" ? "Amministratore" : "Collaboratore"}</small>
-          <LanguagePicker saveToProfile />
-          <UpdateCheckButton />
-          <button className="btn small theme-toggle" onClick={toggleTheme}>{theme === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"}</button>
-          <button className="btn small" onClick={signOut}>Esci</button>
-        </div>
+        <NavGroups top={[{ key: "dashboard", label: "Dashboard" }]} groups={groups} page={page} setPage={go} />
       </aside>
+      <div className="main-col">
+      <Toolbar title={title || "DSP eSport Manager"} name={profile.display_name || profile.email} email={profile.email} roleLabel={roleLabel}
+        onMenu={() => setMenuOpen(true)} onSettings={() => go("settings")} onSignOut={signOut} />
       <main className="content">
         <UpdateBanner />
         {page === "dashboard" && <Dashboard go={setPage} />}
+        {page === "settings" && <Settings name={profile.display_name || profile.email} email={profile.email} roleLabel={roleLabel} onSignOut={signOut} />}
         {page === "users" && profile.role === "admin" && <Users />}
         {page === "championships" && can("championships", "view") && <Championships />}
         {page === "categories" && can("categories", "view") && <Categories />}
@@ -177,6 +152,7 @@ export default function App() {
         {page === "audit" && can("audit", "view") && <AuditLog />}
         {!READY.includes(page) && <Placeholder title={title} />}
       </main>
+      </div>
     </div>
   );
 }

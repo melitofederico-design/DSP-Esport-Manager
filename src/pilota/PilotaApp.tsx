@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import LanguagePicker from "../components/LanguagePicker";
 import UpdateBanner from "../components/UpdateBanner";
-import MobileBar from "../components/MobileBar";
-import UpdateCheckButton from "../components/UpdateCheckButton";
+import Toolbar from "../components/Toolbar";
+import NavGroups, { type NavGroup } from "../components/NavGroups";
+import Settings from "../pages/Settings";
 import wordmark from "../assets/dsp-logo-testo.jpg";
 import { useAuth } from "../lib/auth";
-import { useTheme } from "../lib/theme";
 import { call, type J } from "./api";
 import { Availability, CalendarPage, Hall, Home, Licence, Lmu, Reports, ResultsPage, StandingsPage, StatsPage } from "./pages";
 
@@ -23,11 +22,18 @@ const PAGES = [
   { key: "hall", label: "Hall of Fame" },
 ] as const;
 export type PageKey = (typeof PAGES)[number]["key"];
+const ICON: Record<string, string> = { home: "dashboard", calendar: "calendar", results: "results", standings: "standings", stats: "statistics",
+  licence: "licenses", availability: "calendar", reports: "race_control", lmu: "endurance", hall: "hall_of_fame" };
+const item = (k: PageKey) => ({ key: k, label: PAGES.find((p) => p.key === k)!.label, icon: ICON[k] });
+const GROUPS: NavGroup[] = [
+  { key: "p-season", label: "Campionato", items: (["calendar", "results", "standings", "stats", "hall"] as PageKey[]).map(item) },
+  { key: "p-rc", label: "Patente e segnalazioni", items: (["licence", "availability", "reports"] as PageKey[]).map(item) },
+  { key: "p-lmu", label: "Le Mans Ultimate", items: (["lmu"] as PageKey[]).map(item) },
+];
 
 export default function PilotaApp() {
   const { profile, signOut } = useAuth();
-  const [theme, toggleTheme] = useTheme();
-  const [page, setPage] = useState<PageKey>("home");
+  const [page, setPage] = useState<PageKey | "settings">("home");
   const [menuOpen, setMenuOpen] = useState(false);   // menu laterale su telefono
   const [me, setMe] = useState<J | null>(null);
   const [seasons, setSeasons] = useState<J[]>([]);
@@ -46,31 +52,18 @@ export default function PilotaApp() {
 
   return (
     <div className={`app${menuOpen ? " menu-open" : ""}`}>
-      <MobileBar title={PAGES.find((p) => p.key === page)?.label ?? "Area pilota"} onMenu={() => setMenuOpen(true)} />
       <div className="menu-veil" onClick={() => setMenuOpen(false)} />
       <aside className="sidebar">
         <img src={wordmark} alt="DSP eSport Community" className="side-logo" />
-        <div className="driver-badge">
-          <small className="muted">Area pilota</small>
-          <strong>{me?.driver?.nickname ?? profile?.display_name ?? "…"}</strong>
-        </div>
-        <nav onClick={(e) => { if ((e.target as HTMLElement).closest("button")) setMenuOpen(false); }}>
-          {PAGES.map((p) => (
-            <button key={p.key} className={page === p.key ? "active" : ""} onClick={() => setPage(p.key)}>{p.label}</button>
-          ))}
-        </nav>
-        <div className="side-user">
-          <div>{profile?.email}</div>
-          <small className="muted">Pilota</small>
-          <UpdateCheckButton />
-          <LanguagePicker saveToProfile />
-          <button className="btn small theme-toggle" onClick={toggleTheme}>{theme === "dark" ? "Passa al tema chiaro" : "Passa al tema scuro"}</button>
-          <button className="btn small" onClick={signOut}>Esci</button>
-        </div>
+        <NavGroups top={[item("home")]} groups={GROUPS} page={page} setPage={(p) => { setPage(p as PageKey); setMenuOpen(false); }} />
       </aside>
+      <div className="main-col">
+      <Toolbar title={page === "settings" ? "Impostazioni" : PAGES.find((p) => p.key === page)?.label ?? "Area pilota"} name={me?.driver?.nickname ?? profile?.display_name ?? profile?.email ?? "Pilota"} email={profile?.email} roleLabel="Pilota"
+        onMenu={() => setMenuOpen(true)} onSettings={() => { setPage("settings"); setMenuOpen(false); }} onSignOut={signOut} />
       <main className="content">
         <UpdateBanner />
         {err && <p className="alert">{err}</p>}
+        {page === "settings" && <Settings name={me?.driver?.nickname ?? profile?.display_name ?? profile?.email ?? "Pilota"} email={profile?.email} roleLabel="Pilota" onSignOut={signOut} />}
         {page === "home" && <Home {...ctx} />}
         {page === "calendar" && <CalendarPage {...ctx} />}
         {page === "results" && <ResultsPage {...ctx} />}
@@ -82,6 +75,7 @@ export default function PilotaApp() {
         {page === "lmu" && <Lmu {...ctx} />}
         {page === "hall" && <Hall {...ctx} />}
       </main>
+      </div>
     </div>
   );
 }
