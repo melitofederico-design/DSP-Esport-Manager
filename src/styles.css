@@ -769,3 +769,19 @@ img, svg, video, canvas { max-width: 100%; }
   .table-wrap { cursor: auto; }
   .table-wrap.dragging, .table-wrap.dragging * { cursor: grabbing !important; user-select: none; }
 }
+
+/* ---- Intestazione di pagina con comando a destra; pannelli (titolo + tabella a tutta larghezza) ---- */
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+.page-head h2 { margin: 0; }
+.panel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; align-items: start; margin-bottom: 24px; }
+.card.panel { padding: 0; overflow: hidden; margin: 0; }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+.panel-head h3 { margin: 0; }
+.panel-head .count { font-size: 13px; }
+.card.panel .table-wrap { border: 0; border-radius: 0; }
+.card.panel .table-wrap th:first-child, .card.panel .table-wrap td:first-child { padding-left: 18px; }
+.card.panel .table-wrap th:last-child, .card.panel .table-wrap td:last-child { padding-right: 18px; }
+.card.panel tbody tr:first-child td { border-top: 0; }
+.card.panel td .small-note { white-space: normal; max-width: 360px; }
+@media (max-width: 1100px) { .panel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .panel-grid { grid-template-columns: minmax(0, 1fr); } .page-head { margin-bottom: 12px; } }

@@ -90,7 +90,10 @@ export default function Standings() {
 
   return (
     <>
-      <h2>Classifiche{game ? ` – ${game.name}` : ""}</h2>
+      <div className="page-head">
+        <h2>Classifiche{game ? ` – ${game.name}` : ""}</h2>
+        <button className="btn small" onClick={() => setTick((x) => x + 1)}>Aggiorna</button>
+      </div>
       <div className="filters">
         <label>Stagione
           <select value={s.seasonId} onChange={(e) => s.setSeasonId(e.target.value)}>
@@ -98,7 +101,6 @@ export default function Standings() {
             {s.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>
-        <button className="btn" onClick={() => setTick((x) => x + 1)}>Aggiorna</button>
       </div>
       <div className="pills" role="group" aria-label="Categoria">
         {cats.rows.map((c) => (
@@ -109,11 +111,12 @@ export default function Standings() {
       <p className="small-note">
         Calcolate dai risultati caricati e dalle decisioni dei giudici. Pari merito: più vittorie, poi più secondi posti e così via,
         prima in Gara e poi nelle Sprint (regolamento 6.2).
-        {rounds.length > 0 && " Le colonne R1, R2… mostrano i punti di ogni pilota appuntamento per appuntamento (Gara + Sprint, con il piazzamento in piccolo; RIT = ritirato, SQ = squalificato); passa il mouse su una cella per il dettaglio."}
+        {!sheet && rounds.length > 0 && " Le colonne R1, R2… mostrano i punti di ogni pilota appuntamento per appuntamento (Gara + Sprint, con il piazzamento in piccolo; RIT = ritirato, SQ = squalificato); passa il mouse su una cella per il dettaglio."}
+        {sheet && " Una colonna per ogni gara e sprint, con i colori della legenda. Su schermi stretti la tabella scorre di lato."}
       </p>
 
       <section className="crud">
-        <h3>Piloti</h3>
+        <div className="row between"><h3>Piloti <span className="muted count">{listed.length}</span></h3></div>
         {sheet && sheet.drivers.length === listed.length && listed.length > 0 ? (
           <>
             <StandingsLegend sheet={sheet} />
@@ -149,7 +152,7 @@ export default function Standings() {
 
       {others.length > 0 && (
         <section className="crud">
-          <h3>Wild card e piloti senza sedile</h3>
+          <div className="row between"><h3>Wild card e piloti senza sedile <span className="muted count">{others.length}</span></h3></div>
           <p className="small-note">Punti accumulati: entrano in classifica quando il pilota ottiene un sedile (regolamento 5.4.2). I sostituti non accumulano punti pilota.</p>
           <div className="card table-wrap">
             <table>
@@ -171,7 +174,7 @@ export default function Standings() {
       )}
 
       <section className="crud">
-        <h3>Costruttori</h3>
+        <div className="row between"><h3>Costruttori <span className="muted count">{constructors.length}</span></h3></div>
         {sheet && sheet.teams.length === constructors.length && constructors.length > 0
           ? <StandingsMatrix sheet={sheet} rows={sheet.teams} isDriver={false} />
           : (
