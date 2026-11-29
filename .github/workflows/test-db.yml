@@ -1,0 +1,48 @@
+name: Test database
+
+# A ogni modifica di migrazioni o test SQL: tutte le migrazioni su un Postgres
+# VUOTO creato per l'occasione, con dati inventati, e tutti i test di supabase/tests.
+# Non tocca mai il database vero e non usa segreti.
+on:
+  push:
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/tests/**"
+      - "supabase/ci/**"
+      - "scripts/test-db.sh"
+      - ".github/workflows/test-db.yml"
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/tests/**"
+      - "supabase/ci/**"
+      - "scripts/test-db.sh"
+      - ".github/workflows/test-db.yml"
+  workflow_dispatch:
+
+jobs:
+  test-db:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Finte estensioni pg_cron e pg_net (solo per i test)
+        run: docker cp supabase/ci/extensions/. ${{ job.services.postgres.id }}:/usr/share/postgresql/16/extension/
+      - name: Migrazioni e test
+        run: bash scripts/test-db.sh

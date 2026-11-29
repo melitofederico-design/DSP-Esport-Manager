@@ -86,6 +86,11 @@ Le migrazioni si eseguono **una volta, in ordine**. Ognuna ha (quasi sempre) un 
 
 Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 
+### Test automatici
+
+- **Test** (a ogni push): controllo dei tipi e test della logica dell'app (`npm test`, file `src/**/*.test.ts`).
+- **Test database** (a ogni modifica di migrazioni o test SQL): su un Postgres **vuoto creato per l'occasione** esegue tutte le migrazioni, con dati inventati al posto della 0004, e tutti i file di `tests/`. Ogni test gira subito dopo la sua migrazione e poi di nuovo sul database completo, per scoprire se una migrazione nuova ha rotto qualcosa di vecchio. Non tocca mai il database vero e non usa segreti. Le parti di Supabase che servono (utenti, `auth.uid()`, bucket, pg_cron, pg_net) sono simulate in `supabase/ci/`. In locale: `bash scripts/test-db.sh` con le variabili `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` di un Postgres di prova.
+
 I dati personali (email, telefoni) non stanno nel repository: sono stati caricati una volta con un file a parte.
 
 ## Funzioni server (Supabase → Edge Functions)

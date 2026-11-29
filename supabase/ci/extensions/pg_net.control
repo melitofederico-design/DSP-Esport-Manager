@@ -1,0 +1,5 @@
+# Finto pg_net, SOLO per i test automatici: le richieste HTTP vengono registrate, mai inviate.
+comment = 'pg_net finto per i test (non invia nulla)'
+default_version = '1.0'
+relocatable = false
+superuser = true

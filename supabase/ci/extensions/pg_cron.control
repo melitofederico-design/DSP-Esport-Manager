@@ -1,0 +1,5 @@
+# Finto pg_cron, SOLO per i test automatici: registra i job in cron.job ma non li esegue.
+comment = 'pg_cron finto per i test (non esegue nulla)'
+default_version = '1.0'
+relocatable = false
+superuser = true
