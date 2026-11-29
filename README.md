@@ -90,6 +90,11 @@ Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 
 - **Test** (a ogni push): controllo dei tipi e test della logica dell'app (`npm test`, file `src/**/*.test.ts`).
 - **Test database** (a ogni modifica di migrazioni o test SQL): su un Postgres **vuoto creato per l'occasione** esegue tutte le migrazioni, con dati inventati al posto della 0004, e tutti i file di `tests/`. Ogni test gira subito dopo la sua migrazione e poi di nuovo sul database completo, per scoprire se una migrazione nuova ha rotto qualcosa di vecchio. Non tocca mai il database vero e non usa segreti. Le parti di Supabase che servono (utenti, `auth.uid()`, bucket, pg_cron, pg_net) sono simulate in `supabase/ci/`. In locale: `bash scripts/test-db.sh` con le variabili `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` di un Postgres di prova.
+- Il test `tests/0039_function_grants_tests.sql` controlla anche, a ogni modifica, che **nessuna funzione con privilegi elevati resti eseguibile da tutti** e che le funzioni "da amministratore" (quelle con `p_actor`) siano chiamabili solo dal server. Ogni funzione nuova va quindi aperta esplicitamente con `revoke all … from public, anon;` e `grant execute … to authenticated;` (oppure `to service_role` se la chiama solo una funzione server).
+
+| N. | File | Contenuto | Test |
+|---|---|---|---|
+| 0039 | `migrations/0039_function_grants.sql` | Chiude `admin_set_judge_categories` all'app: la può usare solo la funzione server admin-users (prima un collaboratore poteva togliersi il limite di categoria da giudice) | `tests/0039_function_grants_tests.sql` (8) |
 
 I dati personali (email, telefoni) non stanno nel repository: sono stati caricati una volta con un file a parte.
 
