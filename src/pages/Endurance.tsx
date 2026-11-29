@@ -9,6 +9,7 @@ import type { Table } from "../lib/exporter";
 import { itDate } from "../lib/options";
 import { supabase } from "../lib/supabase";
 import { openLink } from "../lib/twitch";
+import Modal, { ConfirmModal } from "../components/Modal";
 
 // Le Mans Ultimate: DSP partecipa alle special events ufficiali (nessun campionato DSP).
 // Eventi inseriti dallo staff, presenze dei piloti, equipaggi da 2-3 piloti.
@@ -95,6 +96,11 @@ export default function Endurance() {
   const [newUrl, setNewUrl] = useState("");
   const [online, setOnline] = useState<Row[]>([]);
   const [tier, setTier] = useState<string>("all");
+  const [ask, setAsk] = useState<{ title: string; text?: string; run: () => Promise<void> } | null>(null);
+  const [attAdd, setAttAdd] = useState(false);
+  const [attEdit, setAttEdit] = useState<Row | null>(null);
+  const [crewEdit, setCrewEdit] = useState<Row | null>(null);
+  const [setOpen, setSetOpen] = useState(false);
 
   // La pagina si aggiorna da sola: ogni 5 minuti e quando si torna sull'app
   useEffect(() => {
@@ -160,7 +166,7 @@ export default function Endurance() {
     setForm(null); setMsg({ ok: true, text: "Evento salvato." }); refresh();
   }
   async function deleteEvent() {
-    if (!ev || !window.confirm(`Eliminare "${ev.name}" con presenze ed equipaggi?`)) return;
+    if (!ev) return;
     if (fail((await supabase.from("lmu_events").delete().eq("id", ev.id)).error)) return;
     setSelId(""); refresh();
   }
@@ -219,16 +225,17 @@ export default function Endurance() {
   }
 
   // ------------------------------------------------------------ equipaggi
-  async function addCrew() {
-    const n = crews.length + 1;
-    const r = await supabase.from("lmu_crews").insert({ event_id: selId, name: `DSP ${n}`, class: ev?.classes?.[0] ?? null });
-    if (!fail(r.error)) void load();
+  async function saveCrew(c: Row) {
+    const row = { name: String(c.name ?? "").trim() || `DSP ${crews.length + 1}`, car_number: String(c.car_number ?? "").trim() || null, class: c.class || null, car_model: String(c.car_model ?? "").trim() || null, slot: c.slot || null };
+    const r = c.id ? await supabase.from("lmu_crews").update(row).eq("id", c.id) : await supabase.from("lmu_crews").insert({ ...row, event_id: selId }).select("*").single();
+    if (fail(r.error)) return;
+    if (c.id) setCrewEdit(null); else setCrewEdit((r.data as Row) ?? null);   // nuovo: resta aperto per aggiungere i piloti
+    void load();
   }
   async function updCrew(c: Row, patch: Row) {
     if (!fail((await supabase.from("lmu_crews").update(patch).eq("id", c.id)).error)) void load();
   }
   async function delCrew(c: Row) {
-    if (!window.confirm(`Eliminare l'equipaggio ${c.name}?`)) return;
     if (!fail((await supabase.from("lmu_crews").delete().eq("id", c.id)).error)) void load();
   }
   async function addMember(c: Row, driverId: string) {
@@ -299,14 +306,17 @@ export default function Endurance() {
 
   return (
     <>
-      <h2>Le Mans Ultimate – special events</h2>
+      <div className="page-head">
+        <h2>Le Mans Ultimate – special events</h2>
+        {canC && <button className="btn primary" onClick={() => { setMsg(null); setForm(emptyEvent()); }}>+ Nuovo evento</button>}
+      </div>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
 
       <div className="lmu-events">
         {events.filter((e) => showPast || phaseOf(e, today) !== "past" || e.id === selId).map((e) => {
           const ph = phaseOf(e, today);
           return (
-          <button key={e.id} className={`card lmu-event phase-${ph}${e.id === selId ? " active" : ""}${ph === "past" ? " past" : ""}`} onClick={() => { setSelId(e.id); setForm(null); }}>
+          <button key={e.id} className={`card lmu-event phase-${ph}${e.id === selId ? " active" : ""}${ph === "past" ? " past" : ""}`} onClick={() => setSelId(e.id)}>
             <div className="lmu-event-main">
               <span className="lmu-event-top">
                 <strong>{e.name}</strong>
@@ -322,7 +332,6 @@ export default function Endurance() {
           </button>
           );
         })}
-        {canC && <button className="card lmu-event add" onClick={() => setForm(emptyEvent())}>+ Nuovo evento</button>}
       </div>
       <div className="row lmu-toolbar" style={{ flexWrap: "wrap", alignItems: "center" }}>
         {events.some((e) => phaseOf(e, today) === "past") && (
@@ -334,7 +343,7 @@ export default function Endurance() {
         <button className="btn small" onClick={() => void openLink(((settings?.source_urls as string[] | undefined) ?? []).slice(-1)[0] ?? "https://lemansultimate.com/special-events-calendar-q3-4-2026/")}>Apri la pagina ufficiale degli special events</button>
         {canC && <button className="btn small" disabled={syncing} onClick={() => void syncNow()}>{syncing ? "Controllo…" : "Controlla adesso"}</button>}
       </div>
-      <h3 style={{ marginTop: 24 }}>Gare online ufficiali · prossime 24 ore</h3>
+      <div className="row between" style={{ marginTop: 24 }}><h3>Gare online ufficiali <span className="muted count">prossime 24 ore</span></h3></div>
       <p className="small-note">Le gare giornaliere organizzate da Le Mans Ultimate (fonte: RaceControl.gg). Orari in ora italiana, aggiornati ogni 3 ore.</p>
       <div className="pills">
         {[["all", "Tutti i livelli"], ["beginner", "Beginner"], ["intermediate", "Intermediate"], ["advanced", "Advanced"]].map(([k, l]) => (
@@ -388,7 +397,9 @@ export default function Endurance() {
       <CalendarFeed scopes={[{ code: "lmu", label: "Solo Le Mans Ultimate" }, { code: "tutto", label: "Tutto DSP (F1, F2 e Le Mans Ultimate)" }]} />
 
       {form && (
-        <div className="form-grid card">
+        <Modal kicker={form.id ? "Modifica" : "Nuovo"} title="Special event" onClose={() => setForm(null)}
+          footer={<><button className="btn" onClick={() => setForm(null)}>Annulla</button><button className="btn primary" onClick={() => void saveEvent()}>Salva evento</button></>}>
+        <div className="form-grid">
           <label>Nome *<input value={form.name} placeholder="6 Hours Monza" onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
           <label>Circuito<input value={form.track ?? ""} onChange={(e) => setForm({ ...form, track: e.target.value })} /></label>
           <label>Durata (ore)<input type="number" min={1} step={0.5} value={form.duration_hours ?? ""} onChange={(e) => setForm({ ...form, duration_hours: e.target.value })} /></label>
@@ -399,11 +410,12 @@ export default function Endurance() {
           <label>Fasce orarie (separate da virgola)<input value={form.slots} placeholder="es. Sab 14:00, Dom 20:00" onChange={(e) => setForm({ ...form, slots: e.target.value })} /></label>
           <label className="wide">Pagina ufficiale<input value={form.official_url ?? ""} placeholder="https://lemansultimate.com/…" onChange={(e) => setForm({ ...form, official_url: e.target.value })} /></label>
           <label className="wide">Note<textarea rows={2} value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
-          <div className="row"><button className="btn primary" onClick={() => void saveEvent()}>Salva evento</button><button className="btn" onClick={() => setForm(null)}>Annulla</button></div>
         </div>
+        {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+        </Modal>
       )}
 
-      {ev && !form && (
+      {ev && (
         <>
           <div className="card lmu-head">
             <div className="race-tile-body">
@@ -417,8 +429,8 @@ export default function Endurance() {
             <div className="row" style={{ flexWrap: "wrap" }}>
               <button className="btn small primary" onClick={() => void openLink(gcalEventUrl(ev))}>Aggiungi questo evento a Google Calendar</button>
               {ev.official_url && <button className="btn small" onClick={() => void openLink(ev.official_url)}>Pagina ufficiale</button>}
-              {canU && <button className="btn small" onClick={() => setForm({ ...ev, classes: (ev.classes ?? []).join(", "), slots: (ev.slots ?? []).join(", "), duration_hours: ev.duration_hours ?? "", race_day: ev.race_day ?? "" })}>Modifica evento</button>}
-              {canD && <button className="btn small danger" onClick={() => void deleteEvent()}>Elimina</button>}
+              {canU && <button className="btn small" onClick={() => { setMsg(null); setForm({ ...ev, classes: (ev.classes ?? []).join(", "), slots: (ev.slots ?? []).join(", "), duration_hours: ev.duration_hours ?? "", race_day: ev.race_day ?? "" }); }}>Modifica evento</button>}
+              {canD && <button className="btn small danger" onClick={() => setAsk({ title: `Eliminare "${ev.name}"?`, text: "Vengono eliminati anche presenze ed equipaggi dell'evento.", run: deleteEvent })}>Elimina</button>}
             </div>
           </div>
 
@@ -429,164 +441,233 @@ export default function Endurance() {
 
           {tab === "attendance" && (
             <section className="crud">
-              {canC && (
-                <div className="card lmu-add">
-                  <span>Aggiungi pilota:</span>
-                  <select id="lmu-add-driver" defaultValue="">
-                    <option value="">— scegli —</option>
-                    <optgroup label="Piloti Le Mans Ultimate">
-                      {notListed.filter((d) => d.plays_lmu).map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}
-                    </optgroup>
-                    <optgroup label="Altri iscritti DSP (diventano piloti LMU)">
-                      {notListed.filter((d) => !d.plays_lmu).map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}
-                    </optgroup>
-                  </select>
-                  {STATUS.map((s) => (
-                    <button key={s.value} className="btn small status-btn" style={{ borderColor: s.color }} onClick={() => {
-                      const el = document.getElementById("lmu-add-driver") as HTMLSelectElement | null;
-                      if (el?.value) { void setPresence(el.value, s.value); el.value = ""; }
-                    }}>{s.label}</button>
-                  ))}
-                  {can("drivers", "create") && (
-                    <span className="lmu-new-driver">
-                      <input id="lmu-new-nick" placeholder="Nuovo iscritto: nickname" />
-                      <button className="btn small" onClick={() => void newDriver()}>Crea pilota</button>
-                    </span>
-                  )}
-                </div>
-              )}
+              <div className="row between"><h3>Presenze <span className="muted count">{att.length}</span></h3>
+                {canC && <button className="btn primary small" onClick={() => { setMsg(null); setAttAdd(true); }}>+ Aggiungi pilota</button>}</div>
               <div className="card table-wrap">
                 <table>
                   <thead><tr><th>Pilota</th><th>Presenza</th><th>Classe</th><th>Fasce orarie</th><th>Note</th><th></th></tr></thead>
                   <tbody>
-                    {sortedAtt.map((a) => (
-                      <tr key={a.id}>
-                        <td><strong>{nick(a.driver_id)}</strong></td>
-                        <td className="status-group" data-label="Presenza">
-                          {STATUS.map((s) => (
-                            <button key={s.value} disabled={!canU} className={`status-pill${a.status === s.value ? " on" : ""}`}
-                              style={a.status === s.value ? { background: s.color, borderColor: s.color } : { borderColor: s.color }}
-                              onClick={() => a.status !== s.value && void setPresence(a.driver_id, s.value)}>{s.label}</button>
-                          ))}
-                        </td>
-                        <td data-label="Classe">
-                          <select disabled={!canU} value={a.class ?? ""} onChange={(e) => void updAtt(a, { class: e.target.value || null })}>
-                            <option value="">—</option>
-                            {[...new Set([...(ev.classes ?? []), ...(a.class ? [a.class] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
-                          </select>
-                        </td>
-                        <td data-label="Fasce orarie">
-                          {(ev.slots ?? []).length === 0 ? <span className="muted small">orari non pubblicati</span> : (ev.slots as string[]).map((sl) => (
-                            <label key={sl} className="check inline">
-                              <input type="checkbox" disabled={!canU} checked={(a.slots ?? []).includes(sl)}
-                                onChange={(e) => void updAtt(a, { slots: e.target.checked ? [...(a.slots ?? []), sl] : (a.slots ?? []).filter((x: string) => x !== sl) })} /> {sl}
-                            </label>
-                          ))}
-                        </td>
-                        <td data-label="Note"><input disabled={!canU} defaultValue={a.notes ?? ""} onBlur={(e) => e.target.value !== (a.notes ?? "") && void updAtt(a, { notes: e.target.value || null })} /></td>
-                        <td className="actions">{canD && <button className="btn small" onClick={() => void delAtt(a)}>Togli</button>}</td>
-                      </tr>
-                    ))}
+                    {sortedAtt.map((a) => {
+                      const st = STATUS.find((x) => x.value === a.status);
+                      return (
+                        <tr key={a.id}>
+                          <td><strong>{nick(a.driver_id)}</strong></td>
+                          <td>{st ? <span className="status-pill on" style={{ background: st.color, borderColor: st.color }}>{st.label}</span> : "—"}</td>
+                          <td>{a.class ?? "—"}</td>
+                          <td>{(a.slots ?? []).length ? (a.slots as string[]).join(", ") : <span className="muted">—</span>}</td>
+                          <td className="clip">{a.notes ?? "—"}</td>
+                          <td className="actions">
+                            {canU && <button className="btn small" onClick={() => { setMsg(null); setAttEdit({ ...a }); }}>Modifica</button>}
+                            {canD && <button className="btn small danger" onClick={() => setAsk({ title: `Togliere ${nick(a.driver_id)} dalle presenze?`, run: () => delAtt(a) })}>Togli</button>}
+                          </td>
+                        </tr>
+                      );
+                    })}
                     {att.length === 0 && <tr><td colSpan={6} className="muted">Nessuna presenza registrata.</td></tr>}
                   </tbody>
                 </table>
               </div>
+              {attAdd && (
+                <Modal kicker="Presenze" title="Aggiungi pilota" onClose={() => setAttAdd(false)}
+                  footer={<button className="btn" onClick={() => setAttAdd(false)}>Chiudi</button>}>
+                  <label>Pilota
+                    <select id="lmu-add-driver" defaultValue="">
+                      <option value="">— scegli —</option>
+                      <optgroup label="Piloti Le Mans Ultimate">
+                        {notListed.filter((d) => d.plays_lmu).map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}
+                      </optgroup>
+                      <optgroup label="Altri iscritti DSP (diventano piloti LMU)">
+                        {notListed.filter((d) => !d.plays_lmu).map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}
+                      </optgroup>
+                    </select>
+                  </label>
+                  <span className="muted small">Presenza</span>
+                  <div className="row" style={{ flexWrap: "wrap", margin: "6px 0 18px" }}>
+                    {STATUS.map((s) => (
+                      <button key={s.value} className="btn small status-btn" style={{ borderColor: s.color }} onClick={() => {
+                        const el = document.getElementById("lmu-add-driver") as HTMLSelectElement | null;
+                        if (el?.value) { void setPresence(el.value, s.value); el.value = ""; }
+                      }}>{s.label}</button>
+                    ))}
+                  </div>
+                  {can("drivers", "create") && (
+                    <div className="sub-form">
+                      <h4 className="form-card-title">Non è in elenco?</h4>
+                      <div className="row" style={{ flexWrap: "nowrap" }}>
+                        <input id="lmu-new-nick" placeholder="Nickname del nuovo iscritto" style={{ marginTop: 0 }} />
+                        <button className="btn" onClick={() => void newDriver()}>Crea pilota</button>
+                      </div>
+                    </div>
+                  )}
+                  {msg && <p className={msg.ok ? "ok" : "alert"} style={{ marginTop: 12 }}>{msg.text}</p>}
+                </Modal>
+              )}
+              {attEdit && (
+                <Modal kicker="Modifica presenza" title={nick(attEdit.driver_id)} onClose={() => setAttEdit(null)}
+                  footer={<><button className="btn" onClick={() => setAttEdit(null)}>Annulla</button>
+                    <button className="btn primary" onClick={() => { const o = att.find((x) => x.id === attEdit.id); void updAtt(attEdit, { status: attEdit.status, class: attEdit.class || null, slots: attEdit.slots ?? [], notes: attEdit.notes || null }).then(() => setAttEdit(null)); void o; }}>Salva</button></>}>
+                  <span className="muted small">Presenza</span>
+                  <div className="row" style={{ flexWrap: "wrap", margin: "6px 0 16px" }}>
+                    {STATUS.map((s) => (
+                      <button key={s.value} className={`status-pill${attEdit.status === s.value ? " on" : ""}`}
+                        style={attEdit.status === s.value ? { background: s.color, borderColor: s.color } : { borderColor: s.color }}
+                        onClick={() => setAttEdit({ ...attEdit, status: s.value })}>{s.label}</button>
+                    ))}
+                  </div>
+                  <div className="form-grid">
+                    <label>Classe
+                      <select value={attEdit.class ?? ""} onChange={(e) => setAttEdit({ ...attEdit, class: e.target.value })}>
+                        <option value="">—</option>
+                        {[...new Set([...(ev.classes ?? []), ...(attEdit.class ? [attEdit.class] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </label>
+                    <label>Note<input value={attEdit.notes ?? ""} onChange={(e) => setAttEdit({ ...attEdit, notes: e.target.value })} /></label>
+                    <fieldset className="topics">
+                      <legend>Fasce orarie</legend>
+                      {(ev.slots ?? []).length === 0 ? <span className="muted small">Orari non ancora pubblicati.</span> : (ev.slots as string[]).map((sl) => (
+                        <label key={sl} className="check"><input type="checkbox" checked={(attEdit.slots ?? []).includes(sl)}
+                          onChange={(e) => setAttEdit({ ...attEdit, slots: e.target.checked ? [...(attEdit.slots ?? []), sl] : (attEdit.slots ?? []).filter((x: string) => x !== sl) })} /> {sl}</label>
+                      ))}
+                    </fieldset>
+                  </div>
+                </Modal>
+              )}
               {can("exports", "create") && <DiscordPublish table={attTable} topic="lmu" />}
             </section>
           )}
 
           {tab === "crews" && (
             <section className="crud">
+              <div className="row between"><h3>Equipaggi <span className="muted count">{crews.length}</span></h3>
+                {canC && <button className="btn primary small" onClick={() => { setMsg(null); setCrewEdit({ name: `DSP ${crews.length + 1}`, class: ev.classes?.[0] ?? "", car_number: "", car_model: "", slot: "" }); }}>+ Nuovo equipaggio</button>}</div>
               <div className="lmu-crews">
                 {crews.map((c) => {
                   const ms = members.filter((m) => m.crew_id === c.id);
                   const warn = crewWarnings(c);
-                  const candidates = [...drivers].filter((d) => !ms.some((m) => m.driver_id === d.id))
-                    .sort((a, b) => {
-                      const ra = STATUS.findIndex((s) => s.value === att.find((x) => x.driver_id === a.id)?.status);
-                      const rb = STATUS.findIndex((s) => s.value === att.find((x) => x.driver_id === b.id)?.status);
-                      return (ra < 0 ? 9 : ra) - (rb < 0 ? 9 : rb) || String(a.nickname).localeCompare(String(b.nickname));
-                    });
                   return (
                     <div key={c.id} className="card crew" style={{ borderTopColor: classColor(c.class) }}>
-                      <div className="crew-fields">
-                        <label>Nome<input disabled={!canU} defaultValue={c.name} onBlur={(e) => e.target.value.trim() && e.target.value !== c.name && void updCrew(c, { name: e.target.value.trim() })} /></label>
-                        <label>N°<input disabled={!canU} defaultValue={c.car_number ?? ""} onBlur={(e) => e.target.value !== (c.car_number ?? "") && void updCrew(c, { car_number: e.target.value || null })} /></label>
-                        <label>Classe
-                          <select disabled={!canU} value={c.class ?? ""} onChange={(e) => void updCrew(c, { class: e.target.value || null })}>
-                            <option value="">—</option>
-                            {[...new Set([...(ev.classes ?? []), ...(c.class ? [c.class] : [])])].map((x) => <option key={x} value={x}>{x}</option>)}
-                          </select>
-                        </label>
-                        <label>Vettura<input disabled={!canU} defaultValue={c.car_model ?? ""} onBlur={(e) => e.target.value !== (c.car_model ?? "") && void updCrew(c, { car_model: e.target.value || null })} /></label>
-                        <label>Fascia
-                          <select disabled={!canU} value={c.slot ?? ""} onChange={(e) => void updCrew(c, { slot: e.target.value || null })}>
-                            <option value="">—</option>
-                            {[...new Set([...(ev.slots ?? []), ...(c.slot ? [c.slot] : [])])].map((x) => <option key={x} value={x}>{x}</option>)}
-                          </select>
-                        </label>
+                      <div className="crew-title">
+                        <strong>{c.car_number ? `#${c.car_number} ` : ""}{c.name}</strong>
+                        {c.class && <span className="class-tag" style={{ background: classColor(c.class) }}>{c.class}</span>}
                       </div>
+                      <span className="muted small">{[c.car_model, c.slot ? `fascia ${c.slot}` : ""].filter(Boolean).join(" · ") || "Vettura e fascia da definire"}</span>
                       <div className="crew-members">
                         {ms.map((m) => {
                           const st = STATUS.find((s) => s.value === att.find((x) => x.driver_id === m.driver_id)?.status);
-                          return (
-                            <span key={m.id} className="member" style={{ borderColor: st?.color ?? "var(--line)" }}>
-                              {nick(m.driver_id)}
-                              {canU && <button title="Togli" onClick={() => void delMember(m)}>×</button>}
-                            </span>
-                          );
+                          return <span key={m.id} className="member" style={{ borderColor: st?.color ?? "var(--line)" }}>{nick(m.driver_id)}</span>;
                         })}
-                        {canU && (
-                          <select value="" onChange={(e) => void addMember(c, e.target.value)}>
-                            <option value="">+ pilota</option>
-                            {[["Piloti Le Mans Ultimate", true], ["Altri iscritti DSP", false]].map(([label, lmu]) => (
-                              <optgroup key={String(label)} label={String(label)}>
-                                {candidates.filter((d) => !!d.plays_lmu === lmu).map((d) => {
-                                  const st = STATUS.find((s) => s.value === att.find((x) => x.driver_id === d.id)?.status);
-                                  return <option key={d.id} value={d.id}>{d.nickname}{st ? ` (${st.label.toLowerCase()})` : ""}</option>;
-                                })}
-                              </optgroup>
-                            ))}
-                          </select>
-                        )}
+                        {ms.length === 0 && <span className="muted small">Nessun pilota.</span>}
                       </div>
                       {warn.length > 0 && <ul className="crew-warn">{warn.map((w) => <li key={w}>{w}</li>)}</ul>}
-                      {canD && <div className="row"><button className="btn small danger" onClick={() => void delCrew(c)}>Elimina equipaggio</button></div>}
+                      {(canU || canD) && <div className="row" style={{ marginTop: "auto" }}>
+                        {canU && <button className="btn small" onClick={() => { setMsg(null); setCrewEdit({ ...c }); }}>Modifica</button>}
+                        {canD && <button className="btn small danger" onClick={() => setAsk({ title: `Eliminare l'equipaggio ${c.name}?`, run: () => delCrew(c) })}>Elimina</button>}
+                      </div>}
                     </div>
                   );
                 })}
-                {canC && <button className="card crew add" onClick={() => void addCrew()}>+ Nuovo equipaggio</button>}
               </div>
+              {crewEdit && (() => {
+                const c = crewEdit;
+                const ms = c.id ? members.filter((m) => m.crew_id === c.id) : [];
+                const candidates = [...drivers].filter((d) => !ms.some((m) => m.driver_id === d.id))
+                  .sort((a, b) => {
+                    const ra = STATUS.findIndex((s) => s.value === att.find((x) => x.driver_id === a.id)?.status);
+                    const rb = STATUS.findIndex((s) => s.value === att.find((x) => x.driver_id === b.id)?.status);
+                    return (ra < 0 ? 9 : ra) - (rb < 0 ? 9 : rb) || String(a.nickname).localeCompare(String(b.nickname));
+                  });
+                return (
+                  <Modal kicker={c.id ? "Modifica" : "Nuovo"} title="Equipaggio" onClose={() => setCrewEdit(null)}
+                    footer={<><button className="btn" onClick={() => setCrewEdit(null)}>{c.id ? "Chiudi" : "Annulla"}</button>
+                      <button className="btn primary" onClick={() => void saveCrew(c)}>{c.id ? "Salva" : "Crea equipaggio"}</button></>}>
+                    <div className="form-grid">
+                      <label>Nome<input value={c.name ?? ""} onChange={(e) => setCrewEdit({ ...c, name: e.target.value })} /></label>
+                      <label>N° vettura<input value={c.car_number ?? ""} onChange={(e) => setCrewEdit({ ...c, car_number: e.target.value })} /></label>
+                      <label>Classe
+                        <select value={c.class ?? ""} onChange={(e) => setCrewEdit({ ...c, class: e.target.value })}>
+                          <option value="">—</option>
+                          {[...new Set([...(ev.classes ?? []), ...(c.class ? [c.class] : [])])].map((x) => <option key={x} value={x}>{x}</option>)}
+                        </select>
+                      </label>
+                      <label>Fascia
+                        <select value={c.slot ?? ""} onChange={(e) => setCrewEdit({ ...c, slot: e.target.value })}>
+                          <option value="">—</option>
+                          {[...new Set([...(ev.slots ?? []), ...(c.slot ? [c.slot] : [])])].map((x) => <option key={x} value={x}>{x}</option>)}
+                        </select>
+                      </label>
+                      <label className="wide">Vettura<input value={c.car_model ?? ""} onChange={(e) => setCrewEdit({ ...c, car_model: e.target.value })} /></label>
+                    </div>
+                    {c.id ? (
+                      <div className="sub-form">
+                        <h4 className="form-card-title">Piloti dell'equipaggio</h4>
+                        <div className="crew-members" style={{ marginBottom: 12 }}>
+                          {ms.map((m) => {
+                            const st = STATUS.find((s) => s.value === att.find((x) => x.driver_id === m.driver_id)?.status);
+                            return <span key={m.id} className="member" style={{ borderColor: st?.color ?? "var(--line)" }}>{nick(m.driver_id)}<button title="Togli" onClick={() => void delMember(m)}>×</button></span>;
+                          })}
+                          {ms.length === 0 && <span className="muted small">Nessun pilota.</span>}
+                        </div>
+                        <select value="" style={{ marginTop: 0 }} onChange={(e) => void addMember(c, e.target.value)}>
+                          <option value="">+ aggiungi pilota</option>
+                          {[["Piloti Le Mans Ultimate", true], ["Altri iscritti DSP", false]].map(([label, lmu]) => (
+                            <optgroup key={String(label)} label={String(label)}>
+                              {candidates.filter((d) => !!d.plays_lmu === lmu).map((d) => {
+                                const st = STATUS.find((s) => s.value === att.find((x) => x.driver_id === d.id)?.status);
+                                return <option key={d.id} value={d.id}>{d.nickname}{st ? ` (${st.label.toLowerCase()})` : ""}</option>;
+                              })}
+                            </optgroup>
+                          ))}
+                        </select>
+                        {crewWarnings(c).length > 0 && <ul className="crew-warn" style={{ marginTop: 10 }}>{crewWarnings(c).map((w) => <li key={w}>{w}</li>)}</ul>}
+                      </div>
+                    ) : <p className="small-note" style={{ margin: 0 }}>Dopo aver creato l'equipaggio potrai aggiungere i piloti.</p>}
+                    {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+                  </Modal>
+                );
+              })()}
               {crews.length === 0 && !canC && <p className="muted">Nessun equipaggio.</p>}
               {can("exports", "create") && <DiscordPublish table={crewTable} topic="lmu" />}
             </section>
           )}
         </>
       )}
-      {events.length === 0 && !form && <p className="muted">Nessun evento. {canC ? "Aggiungilo con \"+ Nuovo evento\"." : ""}</p>}
+      {events.length === 0 && <p className="muted">Nessun evento. {canC ? "Aggiungilo con \"+ Nuovo evento\"." : ""}</p>}
 
       <LmuHonours canC={canC} canU={canU} canD={canD} canPublish={can("exports", "create")} color={classColor} />
 
       {isAdmin && settings && (
         <section className="crud">
-          <h3>Aggiornamento automatico (solo amministratori)</h3>
+          <div className="row between"><h3>Aggiornamento automatico <span className="muted count">solo amministratori</span></h3>
+            <button className="btn small" onClick={() => setSetOpen(true)}>Modifica</button></div>
           <div className="card">
-            <label className="check"><input type="checkbox" checked={!!settings.auto_import} onChange={(e) => void saveSettings({ auto_import: e.target.checked })} /> Ogni giorno leggi la pagina ufficiale e aggiungi i nuovi special events</label>
-            <p className="small-note">Gli eventi finiti passano da soli a "Disputato". Un evento modificato a mano dallo staff non viene più cambiato dall'aggiornamento; uno eliminato non viene reinserito. Le pagine dei trimestri successivi vengono cercate da sole.</p>
-            <p className="small-note">Pagine controllate:</p>
-            <ul className="small-note">
-              {(settings.source_urls ?? []).map((u: string) => (
-                <li key={u}><button className="link" onClick={() => void openLink(u)}>{u}</button>{" "}
-                  <button className="btn small" onClick={() => void saveSettings({ source_urls: (settings.source_urls as string[]).filter((x) => x !== u) })}>Togli</button></li>
-              ))}
-            </ul>
-            <div className="row" style={{ flexWrap: "wrap" }}>
-              <input style={{ flex: 1, minWidth: 260 }} value={newUrl} placeholder="https://lemansultimate.com/special-events-calendar-…" onChange={(e) => setNewUrl(e.target.value)} />
-              <button className="btn small" onClick={addSource}>Aggiungi pagina</button>
-            </div>
+            <dl className="kv" style={{ marginBottom: 8 }}>
+              <dt>Aggiornamento giornaliero</dt><dd>{settings.auto_import ? "Attivo" : "Spento"}</dd>
+              <dt>Pagine controllate</dt><dd>{(settings.source_urls ?? []).length}</dd>
+            </dl>
+            <p className="small-note" style={{ margin: 0 }}>Gli eventi finiti passano da soli a "Disputato". Un evento modificato a mano dallo staff non viene più cambiato dall'aggiornamento; uno eliminato non viene reinserito.</p>
           </div>
+          {setOpen && (
+            <Modal kicker="Modifica" title="Aggiornamento automatico" onClose={() => setSetOpen(false)} footer={<button className="btn" onClick={() => setSetOpen(false)}>Chiudi</button>}>
+              <label className="check"><input type="checkbox" checked={!!settings.auto_import} onChange={(e) => void saveSettings({ auto_import: e.target.checked })} /> Ogni giorno leggi la pagina ufficiale e aggiungi i nuovi special events</label>
+              <p className="small-note">Le pagine dei trimestri successivi vengono cercate da sole. Ogni modifica qui si salva subito.</p>
+              <h4 className="form-card-title">Pagine controllate</h4>
+              <div className="list-cards" style={{ marginBottom: 12 }}>
+                {(settings.source_urls ?? []).map((u: string) => (
+                  <div key={u} className="card list-card">
+                    <button className="link" style={{ textAlign: "left", wordBreak: "break-all" }} onClick={() => void openLink(u)}>{u}</button>
+                    <button className="btn small danger" onClick={() => void saveSettings({ source_urls: (settings.source_urls as string[]).filter((x) => x !== u) })}>Togli</button>
+                  </div>
+                ))}
+              </div>
+              <div className="row" style={{ flexWrap: "nowrap" }}>
+                <input style={{ flex: 1, marginTop: 0 }} value={newUrl} placeholder="https://lemansultimate.com/special-events-calendar-…" onChange={(e) => setNewUrl(e.target.value)} />
+                <button className="btn" onClick={addSource}>Aggiungi pagina</button>
+              </div>
+            </Modal>
+          )}
         </section>
       )}
+      {ask && <ConfirmModal title={ask.title} text={ask.text} onConfirm={() => { const a = ask; setAsk(null); void a.run(); }} onClose={() => setAsk(null)} />}
     </>
   );
 }

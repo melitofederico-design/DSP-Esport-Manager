@@ -795,3 +795,35 @@ img, svg, video, canvas { max-width: 100%; }
   .table-wrap.fit th:first-child, .table-wrap.fit td:first-child { position: static; }
   .table-wrap.fit th:first-child::after, .table-wrap.fit td:first-child::after { display: none; }
 }
+
+/* ---- Finestra larga; elenchi a schede (comunicati, piazzamenti, piani…) ---- */
+.card.modal.modal-x.wide { width: 980px; }
+.modal-foot .btn[style*="margin-right"] { min-width: 0; }
+.list-cards { display: flex; flex-direction: column; gap: 10px; }
+.card.list-card, .crud .card.list-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 18px; margin: 0; overflow: visible; }
+.list-card-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.list-card-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 2px; }
+.list-card-actions { display: flex; gap: 6px; flex: none; }
+@media (max-width: 600px) {
+  .card.list-card, .crud .card.list-card { flex-direction: column; align-items: stretch; padding: 12px 14px; }
+  .list-card-actions .btn { flex: 1; }
+  .modal-foot .btn[style*="margin-right"] { flex-basis: 100%; margin-right: 0 !important; }
+  .modal-foot { flex-wrap: wrap; }
+}
+.info-box { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); }
+.panel-body { padding: 16px 18px; }
+.panel-head .btn { align-self: center; }
+.sub-form { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+.modal-body .card.table-wrap { margin-bottom: 0; }
+.settings-summary .kv { margin-bottom: 12px; }
+.meta-kv { margin: 0 0 14px; grid-template-columns: max-content 1fr max-content 1fr; }
+@media (max-width: 860px) { .meta-kv { grid-template-columns: max-content 1fr; } }
+.crew-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.crew { min-height: 150px; }
+.card.panel.stint-panel { margin-bottom: 16px; overflow: visible; }
+.stint-panel .panel-body .form-grid { gap: 0 16px; }
+.discord-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0; }
+.btn.discord-btn { display: inline-flex; align-items: center; gap: 8px; background: #5865f2; border-color: #5865f2; color: #fff; font-weight: 600; }
+.btn.discord-btn:hover:not(:disabled) { background: #4752c4; border-color: #4752c4; }
+/* sezioni: titolo semplice con lo stesso spazio di quelli con comandi */
+.crud > h3 { margin: 0 0 12px; }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Row } from "./CrudPage";
 import { supabase } from "../lib/supabase";
+import Modal, { ConfirmModal } from "./Modal";
 
 const STATUS: Record<string, string> = { pending: "Da valutare", approved: "Approvata", rejected: "Respinta" };
 
@@ -31,7 +32,6 @@ export default function DriverRequests({ drivers, onDecided }: { drivers: Row[];
     const p = row(r.id as string);
     if (approve && p.mode === "existing" && !p.driver) return setMsg({ ok: false, text: "Scegli la scheda a cui collegare l'account." });
     if (approve && p.mode === "new" && !p.nickname.trim()) return setMsg({ ok: false, text: "Scrivi il nickname per la nuova scheda." });
-    if (!approve && !window.confirm(`Respingere la richiesta di ${r.display_name ?? r.email}?`)) return;
     setBusy(r.id as string);
     const { error } = await supabase.rpc("driver_request_decide", {
       p_request: r.id, p_approve: approve,
@@ -43,10 +43,13 @@ export default function DriverRequests({ drivers, onDecided }: { drivers: Row[];
     if (error) return setMsg({ ok: false, text: error.message });
     setMsg({ ok: true, text: approve ? "Richiesta approvata: il pilota può accedere." : "Richiesta respinta." });
     setPick({ ...pick, [r.id as string]: { mode: "new", driver: "", nickname: "", note: "" } });
+    setOpenId(null); setRejecting(null);
     onDecided();
     void load();
   }
 
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<Row | null>(null);
   const pending = rows.filter((r) => r.status === "pending");
   const done = rows.filter((r) => r.status !== "pending");
   const byName = [...drivers].sort((a, b) => String(a.nickname ?? "").localeCompare(String(b.nickname ?? ""), "it", { sensitivity: "base" }));
@@ -59,50 +62,67 @@ export default function DriverRequests({ drivers, onDecided }: { drivers: Row[];
       </p>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
       <section className="crud">
-        <h3>Da valutare <span className="muted count">{pending.length}</span></h3>
-        {pending.map((r) => {
-          const p = row(r.id as string);
-          return (
-            <div key={r.id as string} className="card decision-card">
-              <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+        <div className="row between"><h3>Da valutare <span className="muted count">{pending.length}</span></h3></div>
+        <div className="list-cards">
+          {pending.map((r) => (
+            <article key={r.id as string} className="card list-card">
+              <div className="list-card-main">
                 <strong>{r.requested_nickname as string}</strong>
-                <span className="muted small">{new Date(r.created_at as string).toLocaleString("it-IT")}</span>
+                <span className="muted small">{r.display_name as string} · {r.email as string}{r.platform ? ` · ${r.platform as string}` : ""} · {new Date(r.created_at as string).toLocaleString("it-IT")}</span>
               </div>
-              <p className="muted small">{r.display_name as string} · {r.email as string}{r.platform ? ` · ${r.platform as string}` : ""}</p>
-              {r.message ? <p className="decision-reason">{r.message as string}</p> : null}
-              <div className="form-grid">
-                <div className="radio-group">
-                  <label className="check"><input type="radio" checked={p.mode === "new"} onChange={() => set(r.id as string, { mode: "new" })} /> Nuova scheda</label>
-                  <label className="check"><input type="radio" checked={p.mode === "existing"} onChange={() => set(r.id as string, { mode: "existing" })} /> Scheda già presente</label>
-                </div>
-                {p.mode === "new" ? (
-                  <label>Nickname della scheda
-                    <input value={p.nickname || (r.requested_nickname as string)} onChange={(e) => set(r.id as string, { nickname: e.target.value })} />
-                  </label>
-                ) : (
-                  <label>Scheda pilota
-                    <select value={p.driver} onChange={(e) => set(r.id as string, { driver: e.target.value })}>
-                      <option value="">— scegli —</option>
-                      {byName.map((d) => <option key={d.id as string} value={d.id as string}>{d.nickname as string}{d.full_name ? ` (${d.full_name as string})` : ""}</option>)}
-                    </select>
-                  </label>
-                )}
-                <label className="wide">Nota (facoltativa, resta nello storico)
-                  <input value={p.note} onChange={(e) => set(r.id as string, { note: e.target.value })} />
-                </label>
+              <div className="list-card-actions">
+                <button className="btn small" disabled={busy === r.id} onClick={() => { setMsg(null); setRejecting(r); }}>Respingi</button>
+                <button className="btn small primary" disabled={busy === r.id} onClick={() => { setMsg(null); setOpenId(r.id as string); }}>Approva…</button>
               </div>
-              <div className="row">
-                <button className="btn small primary" disabled={busy === r.id} onClick={() => void decide(r, true)}>Approva</button>
-                <button className="btn small" disabled={busy === r.id} onClick={() => void decide(r, false)}>Respingi</button>
-              </div>
-            </div>
-          );
-        })}
-        {pending.length === 0 && <p className="muted">Nessuna richiesta da valutare.</p>}
+            </article>
+          ))}
+          {pending.length === 0 && <p className="muted">Nessuna richiesta da valutare.</p>}
+        </div>
       </section>
+      {(() => {
+        const r = pending.find((x) => x.id === openId);
+        if (!r) return null;
+        const p = row(r.id as string);
+        return (
+          <Modal kicker="Richiesta di accesso" title={r.requested_nickname as string} busy={busy === r.id} onClose={() => setOpenId(null)}
+            footer={<>
+              <button className="btn" disabled={busy === r.id} onClick={() => setOpenId(null)}>Annulla</button>
+              <button className="btn primary" disabled={busy === r.id} onClick={() => void decide(r, true)}>Approva</button>
+            </>}>
+            <div className="info-box" style={{ marginBottom: 16 }}>
+              <span className="muted small">{r.display_name as string} · {r.email as string}{r.platform ? ` · ${r.platform as string}` : ""}</span>
+              {r.message ? <span>{r.message as string}</span> : <span className="muted small">Nessun messaggio.</span>}
+            </div>
+            <div className="form-grid">
+              <div className="radio-group">
+                <label className="check"><input type="radio" checked={p.mode === "new"} onChange={() => set(r.id as string, { mode: "new" })} /> Nuova scheda</label>
+                <label className="check"><input type="radio" checked={p.mode === "existing"} onChange={() => set(r.id as string, { mode: "existing" })} /> Scheda già presente</label>
+              </div>
+              {p.mode === "new" ? (
+                <label className="wide">Nickname della scheda *
+                  <input value={p.nickname || (r.requested_nickname as string)} onChange={(e) => set(r.id as string, { nickname: e.target.value })} />
+                </label>
+              ) : (
+                <label className="wide">Scheda pilota *
+                  <select value={p.driver} onChange={(e) => set(r.id as string, { driver: e.target.value })}>
+                    <option value="">— scegli —</option>
+                    {byName.map((d) => <option key={d.id as string} value={d.id as string}>{d.nickname as string}{d.full_name ? ` (${d.full_name as string})` : ""}</option>)}
+                  </select>
+                </label>
+              )}
+              <label className="wide">Nota (facoltativa, resta nello storico)
+                <input value={p.note} onChange={(e) => set(r.id as string, { note: e.target.value })} />
+              </label>
+            </div>
+            {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+          </Modal>
+        );
+      })()}
+      {rejecting && <ConfirmModal title={`Respingere la richiesta di ${(rejecting.display_name ?? rejecting.email) as string}?`} confirmLabel="Respingi"
+        text="L'account resterà senza accesso." busy={busy === rejecting.id} onConfirm={() => void decide(rejecting, false)} onClose={() => setRejecting(null)} />}
       <section className="crud">
-        <h3>Storico richieste <span className="muted count">{done.length}</span></h3>
-        <button className="btn small" onClick={() => setShowDone(!showDone)}>{showDone ? "Nascondi" : "Mostra"}</button>
+        <div className="row between"><h3>Storico richieste <span className="muted count">{done.length}</span></h3>
+          <button className="btn small" onClick={() => setShowDone(!showDone)}>{showDone ? "Nascondi" : "Mostra"}</button></div>
         {showDone && (
           <div className="card table-wrap">
             <table>

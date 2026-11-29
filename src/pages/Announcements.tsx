@@ -6,6 +6,7 @@ import { CATEGORY_LOGOS } from "../lib/logos";
 import { itDate, useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
+import Modal, { ConfirmModal } from "../components/Modal";
 
 const SIGNATURE = "La Direzione Gara · DSP eSport Community";
 const today = () => new Date().toISOString().slice(0, 10);
@@ -57,24 +58,33 @@ export default function Announcements() {
     if (d.id && !(r.data?.length)) return setMsg({ ok: false, text: "Il comunicato è stato modificato da un altro utente: ricarica e riprova." });
     setD(null); setPreview(""); list.reload(); setMsg({ ok: true, text: "Comunicato salvato. Per pubblicarlo su Discord vai in Esportazioni → Comunicato." });
   }
+  const [del, setDel] = useState<Row | null>(null);
   async function remove(x: Row) {
-    if (!window.confirm(`Eliminare il comunicato N. ${x.number}?`)) return;
+    setBusy(true);
     const { error } = await supabase.from("announcements").delete().eq("id", x.id);
+    setBusy(false); setDel(null);
     if (error) setMsg({ ok: false, text: error.message }); else { list.reload(); setMsg({ ok: true, text: "Comunicato eliminato." }); }
   }
+  const close = () => { setD(null); setPreview(""); };
   const edit = (x: Row) => { setPreview(""); setD({ id: x.id, version: x.version, kind: x.kind, title: x.title, body: x.body ?? "", category_id: x.category_id ?? "", event_id: x.event_id ?? "", signature: x.signature ?? SIGNATURE, issued_on: x.issued_on }); };
 
   return (
     <>
-      <h2>Comunicati</h2>
+      <div className="page-head">
+        <h2>Comunicati</h2>
+        {can("announcements", "create") && <button className="btn primary" onClick={() => { setPreview(""); setMsg(null); setD(blank()); }}>+ Nuovo comunicato</button>}
+      </div>
       <p className="small-note">I comunicati ufficiali della direzione gara. Il numero è progressivo. Nel testo: una riga che inizia con "- " diventa un elenco puntato, **parola** diventa grassetto, una riga vuota separa i paragrafi. Si pubblicano su Discord da Esportazioni → Comunicato.</p>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
-      {can("announcements", "create") && !d && <button className="btn primary" onClick={() => { setPreview(""); setD(blank()); }}>Nuovo comunicato</button>}
 
       {d && (
-        <section className="card" style={{ margin: "14px 0" }}>
-          <h3>{d.id ? "Modifica comunicato" : "Nuovo comunicato"}</h3>
-          <div className="filters">
+        <Modal title={d.id ? "Comunicato" : "Comunicato"} kicker={d.id ? "Modifica" : "Nuovo"} size="wide" busy={busy} onClose={close}
+          footer={<>
+            <button className="btn" onClick={() => void showPreview(d)} style={{ marginRight: "auto" }}>Anteprima immagine</button>
+            <button className="btn" disabled={busy} onClick={close}>Annulla</button>
+            <button className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? "Salvataggio…" : "Salva"}</button>
+          </>}>
+          <div className="form-grid">
             <label>Tipo
               <select value={d.kind} onChange={(e) => upd({ kind: e.target.value })}>{ANNOUNCEMENT_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}</select>
             </label>
@@ -89,39 +99,42 @@ export default function Announcements() {
                 <option value="">— nessuna —</option>{catEvents.map((e) => <option key={e.id} value={e.id}>R{e.round_number} · {e.title}</option>)}
               </select>
             </label>
+            <label className="wide">Titolo *<input maxLength={120} value={d.title} onChange={(e) => upd({ title: e.target.value })} /></label>
+            <label className="wide">Testo<textarea rows={9} value={d.body} onChange={(e) => upd({ body: e.target.value })} placeholder={"Scrivi il testo.\n\n- primo punto\n- secondo punto con **grassetto**"} /></label>
+            <label className="wide">Firma<input maxLength={120} value={d.signature} onChange={(e) => upd({ signature: e.target.value })} /></label>
           </div>
-          <label>Titolo<input maxLength={120} value={d.title} onChange={(e) => upd({ title: e.target.value })} /></label>
-          <label>Testo<textarea rows={9} value={d.body} onChange={(e) => upd({ body: e.target.value })} placeholder={"Scrivi il testo.\n\n- primo punto\n- secondo punto con **grassetto**"} /></label>
-          <label>Firma<input maxLength={120} value={d.signature} onChange={(e) => upd({ signature: e.target.value })} /></label>
-          <div className="row" style={{ flexWrap: "wrap", marginTop: 10 }}>
-            <button className="btn primary" disabled={busy} onClick={() => void save()}>Salva</button>
-            <button className="btn" onClick={() => void showPreview(d)}>Anteprima immagine</button>
-            <button className="btn" disabled={busy} onClick={() => { setD(null); setPreview(""); }}>Annulla</button>
-          </div>
+          {msg && !msg.ok && <p className="alert">{msg.text}</p>}
           {preview && <img className="discord-preview" src={preview} alt="Anteprima del comunicato" />}
-        </section>
+        </Modal>
       )}
+      {del && <ConfirmModal title={`Eliminare il comunicato N. ${del.number}?`} text="Il comunicato non sarà più visibile; l'eliminazione resta nel registro operazioni." busy={busy}
+        onConfirm={() => void remove(del)} onClose={() => setDel(null)} />}
 
+      <section className="crud">
+        <div className="row between"><h3>Elenco <span className="muted count">{list.rows.length}</span></h3></div>
+        <div className="list-cards">
       {[...list.rows].reverse().map((a) => {
         const k = kindOf(a.kind);
         return (
-          <section key={a.id} className="card" style={{ margin: "12px 0" }}>
-            <div className="row between" style={{ flexWrap: "wrap" }}>
-              <div>
-                <span className="podium" style={{ background: "#111", color: "#fff", marginRight: 8 }}>N. {a.number}</span>
-                <span className="podium" style={{ background: k.color, color: "#fff", marginRight: 8 }}>{k.label.toUpperCase()}</span>
-                <strong>{a.title}</strong>
-                <div className="small-note">{itDate(a.issued_on)}{a.category_id ? ` · ${cats.rows.find((c) => c.id === a.category_id)?.code ?? ""}` : ""}{a.discord_posted_at ? " · pubblicato su Discord" : ""}</div>
+          <article key={a.id} className="card list-card">
+            <div className="list-card-main">
+              <div className="list-card-tags">
+                <span className="kind-chip" style={{ background: "#111" }}>N. {a.number}</span>
+                <span className="kind-chip" style={{ background: k.color }}>{k.label.toUpperCase()}</span>
               </div>
-              <div className="row">
-                {can("announcements", "update") && <button className="btn small" onClick={() => edit(a)}>Modifica</button>}
-                {can("announcements", "delete") && <button className="btn small" onClick={() => void remove(a)}>Elimina</button>}
-              </div>
+              <strong>{a.title}</strong>
+              <span className="muted small">{itDate(a.issued_on)}{a.category_id ? ` · ${cats.rows.find((c) => c.id === a.category_id)?.code ?? ""}` : ""}{a.discord_posted_at ? " · pubblicato su Discord" : ""}</span>
             </div>
-          </section>
+            <div className="list-card-actions">
+              {can("announcements", "update") && <button className="btn small" onClick={() => { setMsg(null); edit(a); }}>Modifica</button>}
+              {can("announcements", "delete") && <button className="btn small danger" onClick={() => setDel(a)}>Elimina</button>}
+            </div>
+          </article>
         );
       })}
       {list.rows.length === 0 && <p className="muted">Nessun comunicato.</p>}
+        </div>
+      </section>
     </>
   );
 }

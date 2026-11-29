@@ -12,6 +12,7 @@ import { itDate, useRows } from "../lib/options";
 import { buildSessionOptions, sessionIdFor } from "../lib/sessionOptions";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
+import Modal, { ConfirmModal } from "../components/Modal";
 
 const KIND = [
   { value: "race", label: "Gara" }, { value: "sprint", label: "Sprint" },
@@ -57,6 +58,9 @@ export default function RaceControl() {
   const [tab, setTab] = useState<"reports" | "absences">("reports");
   const [prefill, setPrefill] = useState<{ reportId: string; n: number; fields: Row; suggestionId: string | null } | null>(null);
   const [selecting, setSelecting] = useState(false);
+  const [decOpen, setDecOpen] = useState<string | null>(null);
+  const [delIds, setDelIds] = useState<string[] | null>(null);
+  const [delWarn, setDelWarn] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Segnalazioni automatiche dal modulo (23/11/2026): dsp.categories.report_sheet_id/gid
   // indica se QUESTA categoria ha un modulo collegato. Il controllo vero è ogni 10 minuti;
@@ -121,13 +125,14 @@ export default function RaceControl() {
   function toggleSelected(id: string) {
     setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   }
-  async function deleteReports(ids: string[]) {
+  async function deleteReports(ids: string[], confirmed = false) {
     if (!ids.length) return;
     const decCount = decisions.filter((d) => ids.includes(d.report_id as string)).length;
     const warn = decCount
       ? `Attenzione: ${decCount} decisione/i già registrate su quest${ids.length > 1 ? "e segnalazioni" : "a segnalazione"} resteranno valide (patente e classifica non cambiano), ma perderanno il collegamento con la segnalazione cancellata.\n\n`
       : "";
-    if (!window.confirm(`${warn}Cancellare definitivamente ${ids.length} segnalazione${ids.length > 1 ? "i" : ""} (con le relative difese e suggerimenti IA)? L'operazione non si può annullare.`)) return;
+    if (!confirmed) { setDelWarn(warn); setDelIds(ids); return; }
+    setDelIds(null);
     const { error } = await supabase.from("incident_reports").delete().in("id", ids);
     if (error) { setMsg({ ok: false, text: error.message }); return; }
     setSelected(new Set()); setSelecting(false); setOpen(null);
@@ -149,7 +154,7 @@ export default function RaceControl() {
 
   return (
     <>
-      <h2>Race Control{game ? ` – ${game.name}` : ""}</h2>
+      <div className="page-head"><h2>Race Control{game ? ` – ${game.name}` : ""}</h2></div>
       <div className="filters">
         <label>Stagione
           <select value={s.seasonId} onChange={(e) => s.setSeasonId(e.target.value)}>
@@ -205,7 +210,7 @@ export default function RaceControl() {
             </>
           )}
           {can("race_control", "create") && (
-            <button className="btn" onClick={() => setMode(mode === "import" ? "" : "import")}>Importa dal modulo (CSV)</button>
+            <button className="btn" onClick={() => setMode("import")}>Importa dal modulo (CSV)</button>
           )}
           {can("race_control", "create") && catRow?.report_sheet_id && (
             <button className="btn" disabled={segSyncing} onClick={() => void syncSegnalazioni()}>{segSyncing ? "Controllo…" : "Controlla modulo adesso"}</button>
@@ -219,7 +224,7 @@ export default function RaceControl() {
       )}
 
       {mode === "import" && (
-        <ImportPanel events={events.rows} driverCands={driverCands} reports={reports}
+        <ImportPanel events={events.rows} driverCands={driverCands} reports={reports} onClose={() => setMode("")}
           onDone={(text) => { setMode(""); setMsg({ ok: true, text }); setTick((t) => t + 1); }} />
       )}
 
@@ -285,13 +290,16 @@ export default function RaceControl() {
                   </div>
                 )}
                 {can("penalties", "create") && s.seasonId && (
-                  <DecisionForm key={`${r.id}-${prefill && prefill.reportId === r.id ? prefill.n : 0}`}
+                  <div className="row" style={{ marginTop: 12 }}><button className="btn primary small" onClick={() => setDecOpen(r.id)}>+ Registra decisione</button></div>
+                )}
+                {can("penalties", "create") && s.seasonId && (decOpen === r.id || (prefill && prefill.reportId === r.id)) && (
+                  <DecisionForm title={`Decisione · ${r.code ?? "segnalazione"}`} onCancel={() => { setDecOpen(null); setPrefill(null); }} key={`${r.id}-${prefill && prefill.reportId === r.id ? prefill.n : 0}`}
                     seasonId={s.seasonId} categoryId={cat} eventId={r.event_id} reportId={r.id}
                     drivers={involved} allDrivers={drivers.rows} sessions={sessionOptions}
                     defaultSessionId={sessionIdFor(sessions.rows, r.event_id as string, r.session_kind === "sprint" ? "sprint" : "race")}
                     initial={prefill && prefill.reportId === r.id ? prefill.fields : undefined}
                     aiSuggestionId={prefill && prefill.reportId === r.id ? prefill.suggestionId : null}
-                    onSaved={() => { setPrefill(null); setTick((t) => t + 1); void sessions.reload(); }} />
+                    onSaved={() => { setPrefill(null); setDecOpen(null); setTick((t) => t + 1); void sessions.reload(); }} />
                 )}
 
                 <RaceControlChat reportId={r.id} />
@@ -309,6 +317,9 @@ export default function RaceControl() {
         );
       })}
       {reports.length === 0 && <p className="muted">Nessuna segnalazione {eventId ? "per questa gara" : "in questa categoria"}.</p>}
+      {delIds && <ConfirmModal title={`Cancellare ${delIds.length} segnalazion${delIds.length > 1 ? "i" : "e"}?`} confirmLabel="Cancella"
+        text={`${delWarn}Vengono cancellate anche le difese e i suggerimenti IA collegati. L'operazione non si può annullare.`}
+        onConfirm={() => void deleteReports(delIds, true)} onClose={() => setDelIds(null)} />}
       </>}
     </>
   );
@@ -333,7 +344,7 @@ function DefenseForm({ reportId, drivers, onSaved }: { reportId: string; drivers
   const [f, setF] = useState<Row>({ driver_id: "", text: "", media: "" });
   const [show, setShow] = useState(false);
   const [err, setErr] = useState("");
-  if (!show) return <button className="btn small" onClick={() => setShow(true)}>+ Aggiungi difesa</button>;
+  if (!show) return <button className="btn small" onClick={() => { setErr(""); setShow(true); }}>+ Aggiungi difesa</button>;
   async function save() {
     if (!f.text.trim()) return setErr("Scrivi la versione del pilota.");
     const { error } = await supabase.from("report_defenses").insert({
@@ -344,13 +355,15 @@ function DefenseForm({ reportId, drivers, onSaved }: { reportId: string; drivers
     setShow(false); setF({ driver_id: "", text: "", media: "" }); onSaved();
   }
   return (
-    <div className="form-grid card" style={{ background: "var(--panel)" }}>
+    <Modal kicker="Nuova" title="Difesa" onClose={() => setShow(false)}
+      footer={<><button className="btn" onClick={() => setShow(false)}>Annulla</button><button className="btn primary" onClick={() => void save()}>Salva difesa</button></>}>
+    <div className="form-grid">
       <label>Pilota<select value={f.driver_id} onChange={(e) => setF({ ...f, driver_id: e.target.value })}><option value="">—</option>{drivers.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}</select></label>
       <label>Link clip/immagini (uno per riga)<textarea rows={2} value={f.media} onChange={(e) => setF({ ...f, media: e.target.value })} /></label>
       <label className="wide">Versione dei fatti<textarea rows={3} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} /></label>
       {err && <p className="alert wide">{err}</p>}
-      <div className="row end wide"><button className="btn" onClick={() => setShow(false)}>Annulla</button><button className="btn primary" onClick={() => void save()}>Salva difesa</button></div>
     </div>
+    </Modal>
   );
 }
 
@@ -371,7 +384,7 @@ const FIELDS: { key: Field; label: string; guess: RegExp }[] = [
   { key: "date", label: "Data e ora invio", guess: /informazioni cronologiche|timestamp|data|ora/i },
 ];
 
-function ImportPanel({ events, driverCands, reports, onDone }: { events: Row[]; driverCands: Candidate<string>[]; reports: Row[]; onDone: (text: string) => void }) {
+function ImportPanel({ events, driverCands, reports, onDone, onClose }: { events: Row[]; driverCands: Candidate<string>[]; reports: Row[]; onDone: (text: string) => void; onClose: () => void }) {
   const [rows, setRows] = useState<string[][]>([]);
   const [map, setMap] = useState<Partial<Record<Field, number>>>({});
   const [busy, setBusy] = useState(false);
@@ -450,8 +463,11 @@ function ImportPanel({ events, driverCands, reports, onDone }: { events: Row[]; 
   }
 
   return (
-    <div className="card">
-      <h3>Importa dal modulo di segnalazione</h3>
+    <Modal kicker="Importa" title="Risposte del modulo di segnalazione (CSV)" size="wide" busy={busy} onClose={onClose}
+      footer={<>
+        <button className="btn" disabled={busy} onClick={onClose}>Annulla</button>
+        <button className="btn primary" disabled={busy || rows.length <= 1 || map.round === undefined} onClick={() => void run()}>{busy ? "Importazione…" : "Importa"}</button>
+      </>}>
       <p className="small-note">Esporta le risposte del modulo in formato CSV (in Google Moduli: Risposte → foglio collegato → File → Scarica → CSV) e caricalo qui.
         Puoi reimportare lo stesso file più volte: le risposte già presenti vengono saltate.</p>
       <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void onFile(f); }} />
@@ -470,10 +486,9 @@ function ImportPanel({ events, driverCands, reports, onDone }: { events: Row[]; 
           </div>
           <p className="small-note">Le risposte senza round ma con un codice ID già presente vengono importate come difese.</p>
           {err && <p className="alert">{err}</p>}
-          <div className="row end"><button className="btn primary" disabled={busy || map.round === undefined} onClick={() => void run()}>{busy ? "Importazione…" : "Importa"}</button></div>
         </>
       )}
       {err && rows.length <= 1 && <p className="alert">{err}</p>}
-    </div>
+    </Modal>
   );
 }

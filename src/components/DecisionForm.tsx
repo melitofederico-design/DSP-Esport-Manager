@@ -1,6 +1,8 @@
+import type React from "react";
 import { useState } from "react";
 import type { Row } from "./CrudPage";
 import { supabase } from "../lib/supabase";
+import Modal from "./Modal";
 import { parseNewSession } from "../lib/sessionOptions";
 
 // Modulo per registrare la decisione dei giudici su un pilota.
@@ -17,7 +19,9 @@ type Props = {
   initial?: Row;                  // per precompilare dal Suggerimento IA (il giudice verifica/modifica comunque)
   aiSuggestionId?: string | null;  // se la decisione nasce da un Suggerimento IA: per capire quanto viene seguito nel tempo
   onSaved: () => void;
-  onCancel?: () => void;
+  onCancel: () => void;
+  title?: string;
+  children?: React.ReactNode;   // contenuto in cima alla finestra (es. scelta della gara)
 };
 
 const num = (v: string): number | null => (v.trim() === "" || isNaN(Number(v)) ? null : Number(v));
@@ -84,8 +88,12 @@ export default function DecisionForm(p: Props) {
   }
 
   return (
-    <div className="card" style={{ marginTop: 10 }}>
-      <h3>Registra decisione</h3>
+    <Modal kicker="Nuova" title={p.title ?? "Decisione dei giudici"} busy={busy} onClose={p.onCancel}
+      footer={<>
+        <button className="btn" disabled={busy} onClick={p.onCancel}>Annulla</button>
+        <button className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? "Salvataggio…" : "Registra decisione"}</button>
+      </>}>
+      {p.children}
       <div className="form-grid">
         <label>Pilota *
           <select value={f.driver_id} onChange={(e) => set("driver_id", e.target.value)}>
@@ -120,11 +128,7 @@ export default function DecisionForm(p: Props) {
         <label className="wide">Motivazione<textarea rows={3} value={f.reason} onChange={(e) => set("reason", e.target.value)} /></label>
       </div>
       {err && <p className="alert">{err}</p>}
-      <div className="row end">
-        {p.onCancel && <button className="btn" disabled={busy} onClick={p.onCancel}>Annulla</button>}
-        <button className="btn primary" disabled={busy} onClick={() => void save()}>Registra decisione</button>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

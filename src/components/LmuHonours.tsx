@@ -3,6 +3,7 @@ import type { Row } from "./CrudPage";
 import DiscordPublish from "./DiscordPublish";
 import type { Table } from "../lib/exporter";
 import { supabase } from "../lib/supabase";
+import Modal, { ConfirmModal } from "./Modal";
 
 // Albo d'oro Le Mans Ultimate: i migliori piazzamenti DSP negli special events (inseriti dallo staff).
 const empty = (): Row => ({ id: "", year: new Date().getFullYear(), event_name: "", class: "", class_position: "", overall_position: "", crew_name: "", car_number: "", car_model: "", drivers: "", notes: "" });
@@ -35,8 +36,9 @@ export default function LmuHonours({ canC, canU, canD, canPublish, color }: { ca
     if (error) return setErr(error.message);
     setForm(null); void load();
   }
+  const [toDel, setToDel] = useState<Row | null>(null);
   async function del(r: Row) {
-    if (!window.confirm(`Eliminare "${r.event_name} ${r.year}" dall'albo?`)) return;
+    setToDel(null);
     const { error } = await supabase.from("lmu_honours").delete().eq("id", r.id);
     if (error) setErr(error.message); else void load();
   }
@@ -51,7 +53,8 @@ export default function LmuHonours({ canC, canU, canD, canPublish, color }: { ca
   const set = (k: string, v: unknown) => setForm((f) => ({ ...(f as Row), [k]: v }));
   return (
     <section className="crud">
-      <h3>Albo d'oro Le Mans Ultimate</h3>
+      <div className="row between"><h3>Albo d'oro Le Mans Ultimate <span className="muted count">{rows.length}</span></h3>
+        {canC && <button className="btn primary small" onClick={() => { setErr(""); setForm(empty()); }}>+ Nuovo piazzamento</button>}</div>
       <p className="small-note">I migliori piazzamenti di DSP negli special events, inseriti dallo staff.</p>
       {err && <div className="notice err">{err}</div>}
       {rows.length === 0 && <p className="muted">Ancora nessun piazzamento inserito.</p>}
@@ -69,30 +72,36 @@ export default function LmuHonours({ canC, canU, canD, canPublish, color }: { ca
               {r.notes ? <span className="muted small">{r.notes as string}</span> : null}
               {(canU || canD) && (
                 <span className="row" style={{ gap: 8 }}>
-                  {canU && <button className="btn small" onClick={() => setForm({ ...r, drivers: ((r.driver_names as string[]) ?? []).join(", "), class_position: r.class_position ?? "", overall_position: r.overall_position ?? "" })}>Modifica</button>}
-                  {canD && <button className="btn small danger" onClick={() => void del(r)}>Elimina</button>}
+                  {canU && <button className="btn small" onClick={() => { setErr(""); setForm({ ...r, drivers: ((r.driver_names as string[]) ?? []).join(", "), class_position: r.class_position ?? "", overall_position: r.overall_position ?? "" }); }}>Modifica</button>}
+                  {canD && <button className="btn small danger" onClick={() => setToDel(r)}>Elimina</button>}
                 </span>
               )}
             </div>
           </div>
         ))}
-        {canC && <button className="card lmu-event add" onClick={() => setForm(empty())}>+ Nuovo piazzamento</button>}
       </div>
       {form && (
-        <div className="form-grid card">
-          <label>Anno<input type="number" value={form.year as number} onChange={(e) => set("year", e.target.value)} /></label>
-          <label>Evento<input value={form.event_name as string} onChange={(e) => set("event_name", e.target.value)} placeholder="es. 6 Hours Monza" /></label>
-          <label>Classe<input value={form.class as string} onChange={(e) => set("class", e.target.value)} placeholder="Hypercar, LMGT3…" /></label>
-          <label>Posizione di classe<input type="number" min={1} value={form.class_position as number} onChange={(e) => set("class_position", e.target.value)} /></label>
-          <label>Posizione assoluta<input type="number" min={1} value={form.overall_position as number} onChange={(e) => set("overall_position", e.target.value)} /></label>
-          <label>Equipaggio<input value={form.crew_name as string} onChange={(e) => set("crew_name", e.target.value)} /></label>
-          <label>N° vettura<input value={form.car_number as string} onChange={(e) => set("car_number", e.target.value)} /></label>
-          <label>Vettura<input value={form.car_model as string} onChange={(e) => set("car_model", e.target.value)} /></label>
-          <label>Piloti (separati da virgola)<input value={form.drivers as string} onChange={(e) => set("drivers", e.target.value)} /></label>
-          <label>Note<input value={form.notes as string} onChange={(e) => set("notes", e.target.value)} /></label>
-          <div className="row"><button className="btn" onClick={() => void save()}>Salva</button><button className="btn" onClick={() => setForm(null)}>Annulla</button></div>
-        </div>
+        <Modal kicker={form.id ? "Modifica" : "Nuovo"} title="Piazzamento nell'albo d'oro" onClose={() => setForm(null)}
+          footer={<>
+            <button className="btn" onClick={() => setForm(null)}>Annulla</button>
+            <button className="btn primary" onClick={() => void save()}>Salva</button>
+          </>}>
+          <div className="form-grid">
+            <label>Anno<input type="number" value={form.year as number} onChange={(e) => set("year", e.target.value)} /></label>
+            <label>Evento *<input value={form.event_name as string} onChange={(e) => set("event_name", e.target.value)} placeholder="es. 6 Hours Monza" /></label>
+            <label>Classe<input value={form.class as string} onChange={(e) => set("class", e.target.value)} placeholder="Hypercar, LMGT3…" /></label>
+            <label>Posizione di classe<input type="number" min={1} value={form.class_position as number} onChange={(e) => set("class_position", e.target.value)} /></label>
+            <label>Posizione assoluta<input type="number" min={1} value={form.overall_position as number} onChange={(e) => set("overall_position", e.target.value)} /></label>
+            <label>Equipaggio<input value={form.crew_name as string} onChange={(e) => set("crew_name", e.target.value)} /></label>
+            <label>N° vettura<input value={form.car_number as string} onChange={(e) => set("car_number", e.target.value)} /></label>
+            <label>Vettura<input value={form.car_model as string} onChange={(e) => set("car_model", e.target.value)} /></label>
+            <label className="wide">Piloti (separati da virgola)<input value={form.drivers as string} onChange={(e) => set("drivers", e.target.value)} /></label>
+            <label className="wide">Note<input value={form.notes as string} onChange={(e) => set("notes", e.target.value)} /></label>
+          </div>
+          {err && <p className="alert">{err}</p>}
+        </Modal>
       )}
+      {toDel && <ConfirmModal title={`Eliminare "${toDel.event_name} ${toDel.year}" dall'albo?`} onConfirm={() => void del(toDel)} onClose={() => setToDel(null)} />}
       {canPublish && rows.length > 0 && <DiscordPublish table={table} topic="lmu" />}
     </section>
   );

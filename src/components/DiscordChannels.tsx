@@ -3,6 +3,7 @@ import type { Row } from "./CrudPage";
 import { postToDiscord } from "../lib/discord";
 import { supabase } from "../lib/supabase";
 import { TOPICS } from "../lib/tables";
+import Modal, { ConfirmModal } from "./Modal";
 
 // Canali Discord (solo amministratori). L'indirizzo webhook non viene mai mostrato per intero.
 const empty = (): Row => ({ id: "", name: "", webhook_url: "", active: true, topics: [] as string[], notes: "" });
@@ -11,7 +12,8 @@ const mask = (u: string) => (u ? `…/webhooks/${u.split("/webhooks/")[1]?.slice
 export default function DiscordChannels() {
   const [rows, setRows] = useState<Row[]>([]);
   const [posts, setPosts] = useState<Row[]>([]);
-  const [f, setF] = useState<Row>(empty());
+  const [f, setF] = useState<Row | null>(null);
+  const [del, setDel] = useState<Row | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -25,6 +27,7 @@ export default function DiscordChannels() {
   useEffect(() => { void load(); }, [load]);
 
   async function save() {
+    if (!f) return;
     const name = String(f.name ?? "").trim();
     const url = String(f.webhook_url ?? "").trim();
     if (!name) return setMsg({ ok: false, text: "Scrivi il nome del canale (es. #classifiche-f1)." });
@@ -36,10 +39,10 @@ export default function DiscordChannels() {
     const r = f.id ? await supabase.from("discord_channels").update(row).eq("id", f.id) : await supabase.from("discord_channels").insert(row);
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: /unique|duplicate/i.test(r.error.message) ? "Esiste già un canale con questo nome." : r.error.message });
-    setF(empty()); setMsg({ ok: true, text: "Canale salvato." }); void load();
+    setF(null); setMsg({ ok: true, text: "Canale salvato." }); void load();
   }
   async function remove(c: Row) {
-    if (!window.confirm(`Eliminare il canale ${c.name} dal gestionale? (Su Discord non cambia nulla)`)) return;
+    setDel(null);
     const r = await supabase.from("discord_channels").delete().eq("id", c.id);
     if (r.error) setMsg({ ok: false, text: r.error.message }); else void load();
   }
@@ -49,30 +52,37 @@ export default function DiscordChannels() {
     catch (e) { setMsg({ ok: false, text: `Prova non riuscita: ${e instanceof Error ? e.message : String(e)}` }); }
     setBusy(false); void load();
   }
-  const toggleTopic = (t: string) => setF({ ...f, topics: (f.topics as string[]).includes(t) ? (f.topics as string[]).filter((x) => x !== t) : [...(f.topics as string[]), t] });
+  const toggleTopic = (t: string) => f && setF({ ...f, topics: (f.topics as string[]).includes(t) ? (f.topics as string[]).filter((x) => x !== t) : [...(f.topics as string[]), t] });
   const chName = (id: unknown) => rows.find((c) => c.id === id)?.name ?? "—";
 
   return (
     <section className="crud">
-      <h3>Canali Discord <span className="muted count">{rows.length}</span></h3>
+      <div className="row between"><h3>Canali Discord <span className="muted count">{rows.length}</span></h3>
+        <button className="btn primary small" onClick={() => { setMsg(null); setF(empty()); }}>+ Nuovo canale</button></div>
       <p className="small-note">Visibile solo agli amministratori. Su Discord: Modifica canale → Integrazioni → Webhook → Nuovo webhook → Copia URL webhook. Chi conosce l'indirizzo può scrivere nel canale: non condividerlo.</p>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
-      <div className="form-grid card">
-        <label>Nome del canale<input value={f.name} placeholder="#classifiche-f1" onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
-        <label>Indirizzo webhook{f.id ? " (vuoto = resta quello attuale)" : ""}<input type="password" autoComplete="off" value={f.webhook_url} placeholder="https://discord.com/api/webhooks/…" onChange={(e) => setF({ ...f, webhook_url: e.target.value })} /></label>
-        <label>Note<input value={f.notes ?? ""} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
-        <label className="check"><input type="checkbox" checked={!!f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Attivo</label>
-        <fieldset className="topics">
-          <legend>Pubblica qui in automatico</legend>
-          {TOPICS.map((t) => (
-            <label key={t.value} className="check"><input type="checkbox" checked={(f.topics as string[]).includes(t.value)} onChange={() => toggleTopic(t.value)} /> {t.label}</label>
-          ))}
-        </fieldset>
-        <div className="row">
-          <button className="btn primary" disabled={busy} onClick={() => void save()}>{f.id ? "Salva modifiche" : "Aggiungi canale"}</button>
-          {f.id && <button className="btn" onClick={() => setF(empty())}>Annulla</button>}
-        </div>
-      </div>
+      {f && (
+        <Modal kicker={f.id ? "Modifica" : "Nuovo"} title="Canale Discord" busy={busy} onClose={() => setF(null)}
+          footer={<>
+            <button className="btn" disabled={busy} onClick={() => setF(null)}>Annulla</button>
+            <button className="btn primary" disabled={busy} onClick={() => void save()}>{f.id ? "Salva modifiche" : "Aggiungi canale"}</button>
+          </>}>
+          <div className="form-grid">
+            <label>Nome del canale *<input value={f.name} placeholder="#classifiche-f1" onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+            <label>Indirizzo webhook{f.id ? " (vuoto = resta quello attuale)" : " *"}<input type="password" autoComplete="off" value={f.webhook_url} placeholder="https://discord.com/api/webhooks/…" onChange={(e) => setF({ ...f, webhook_url: e.target.value })} /></label>
+            <label>Note<input value={f.notes ?? ""} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
+            <label className="check"><input type="checkbox" checked={!!f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Attivo</label>
+            <fieldset className="topics">
+              <legend>Pubblica qui in automatico</legend>
+              {TOPICS.map((t) => (
+                <label key={t.value} className="check"><input type="checkbox" checked={(f.topics as string[]).includes(t.value)} onChange={() => toggleTopic(t.value)} /> {t.label}</label>
+              ))}
+            </fieldset>
+          </div>
+          {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+        </Modal>
+      )}
+      {del && <ConfirmModal title={`Eliminare il canale ${del.name}?`} text="Viene tolto dal gestionale; su Discord non cambia nulla." onConfirm={() => void remove(del)} onClose={() => setDel(null)} />}
       <div className="card table-wrap">
         <table>
           <thead><tr><th>Canale</th><th>Indirizzo</th><th>Pubblica</th><th>Stato</th><th></th></tr></thead>
@@ -85,8 +95,8 @@ export default function DiscordChannels() {
                 <td><span className={`badge${c.active ? " on" : " off"}`}>{c.active ? "Attivo" : "Disattivato"}</span></td>
                 <td className="actions">
                   <button className="btn small" disabled={busy || !c.active} onClick={() => void test(c)}>Prova</button>
-                  <button className="btn small" onClick={() => setF({ ...c, webhook_url: "", notes: c.notes ?? "" })}>Modifica</button>
-                  <button className="btn small danger" onClick={() => void remove(c)}>Elimina</button>
+                  <button className="btn small" onClick={() => { setMsg(null); setF({ ...c, webhook_url: "", notes: c.notes ?? "" }); }}>Modifica</button>
+                  <button className="btn small danger" onClick={() => setDel(c)}>Elimina</button>
                 </td>
               </tr>
             ))}
@@ -95,7 +105,7 @@ export default function DiscordChannels() {
         </table>
       </div>
       {posts.length > 0 && <>
-        <h3>Ultime pubblicazioni</h3>
+        <div className="row between" style={{ marginTop: 24 }}><h3>Ultime pubblicazioni <span className="muted count">{posts.length}</span></h3></div>
         <div className="card table-wrap">
           <table>
             <thead><tr><th>Quando</th><th>Canale</th><th>Contenuto</th><th>Esito</th></tr></thead>

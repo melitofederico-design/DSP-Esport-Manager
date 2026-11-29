@@ -12,6 +12,7 @@ import { buildTable, type TableKind } from "../lib/tables";
 import { itDate, useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
+import Modal from "../components/Modal";
 
 const ROLES = [
   { value: "official", label: "Pilota ufficiale" },
@@ -309,6 +310,8 @@ export default function Results() {
       : { ok: true, text: `Risultato ufficiale e pubblicato su Discord: ${ok.join(", ")}.` });
   }
 
+  const [metaOpen, setMetaOpen] = useState(false);
+  const [adjOpen, setAdjOpen] = useState(false);
   async function addAdj() {
     if (!adjForm.result_id) return setMsg({ ok: false, text: "Scegli il pilota a cui si riferisce la decisione." });
     const row = {
@@ -321,6 +324,7 @@ export default function Results() {
     const r = await supabase.from("result_adjustments").insert(row);
     if (r.error) return setMsg({ ok: false, text: r.error.message });
     setAdjForm({ result_id: "", kind: "time_penalty", seconds: "", points: "", reason: "" });
+    setAdjOpen(false);
     await load();
   }
   async function toggleAdj(a: Row) {
@@ -414,6 +418,7 @@ export default function Results() {
                   <button className="btn" onClick={() => void publishOfficial(session.id as string)}>Ripubblica su Discord</button>
                 )}
                 <button className="btn" onClick={() => void setOfficial(!official)}>{official ? "Riporta a provvisorio" : "Rendi ufficiale"}</button>
+                {canEdit && <button className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? "Salvataggio…" : "Salva risultato"}</button>}
               </div>
             )}
           </div>
@@ -476,8 +481,22 @@ export default function Results() {
           </section>
 
           <section className="crud">
-            <div className="row between"><h3>Pole, giro veloce, pilota del giorno</h3></div>
+            <div className="row between"><h3>Pole, giro veloce, pilota del giorno</h3>
+              {canEdit && <button className="btn small" onClick={() => setMetaOpen(true)}>Modifica</button>}</div>
             <div className="card form-card">
+              <dl className="kv meta-kv">
+                <dt>Pole position</dt><dd>{meta.pole_driver_id ? driverName(meta.pole_driver_id) : "—"}{meta.pole_time ? ` · ${meta.pole_time}` : ""}</dd>
+                {kind === "race" && <><dt>Giro veloce</dt><dd>{meta.fastest_lap_driver_id ? driverName(meta.fastest_lap_driver_id) : "—"}{meta.fastest_lap_time ? ` · ${meta.fastest_lap_time}` : ""}</dd></>}
+                <dt>Driver of the Race</dt><dd>{meta.driver_of_the_race_id ? driverName(meta.driver_of_the_race_id) : "—"}</dd>
+                <dt>Tempo del vincitore</dt><dd>{meta.winner_time || "—"}</dd>
+              </dl>
+            </div>
+            {metaOpen && (
+              <Modal kicker="Modifica" title="Pole, giro veloce, pilota del giorno" busy={busy} onClose={() => setMetaOpen(false)}
+                footer={<>
+                  <button className="btn" disabled={busy} onClick={() => setMetaOpen(false)}>Chiudi</button>
+                  <button className="btn primary" disabled={busy} onClick={() => void save().then(() => setMetaOpen(false))}>{busy ? "Salvataggio…" : "Salva risultato"}</button>
+                </>}>
             <div className="form-grid">
               <label>Pole position
                 <select value={meta.pole_driver_id ?? ""} disabled={!canEdit} onChange={(e) => setMeta({ ...meta, pole_driver_id: e.target.value })}>
@@ -503,8 +522,9 @@ export default function Results() {
               </label>
               <label>Tempo del vincitore<input value={meta.winner_time ?? ""} disabled={!canEdit} onChange={(e) => setMeta({ ...meta, winner_time: e.target.value })} /></label>
             </div>
-            {canEdit && <div className="form-actions"><button className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? "Salvataggio…" : "Salva risultato"}</button></div>}
-            </div>
+                {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+              </Modal>
+            )}
           </section>
 
           <section className="crud">
@@ -532,7 +552,8 @@ export default function Results() {
           </section>
 
           <section className="crud">
-            <div className="row between"><h3>Decisioni dei giudici <span className="muted count">{adjs.length}</span></h3></div>
+            <div className="row between"><h3>Decisioni dei giudici <span className="muted count">{adjs.length}</span></h3>
+              {can("penalties", "create") && lineOptions.length > 0 && <button className="btn primary small" onClick={() => { setMsg(null); setAdjOpen(true); }}>+ Nuova decisione</button>}</div>
             <p className="small-note">Non cambiano il risultato caricato: la classifica si ricalcola da sola. Una decisione annullata (es. ricorso accolto) resta nello storico.</p>
             <div className="card table-wrap">
               <table>
@@ -554,9 +575,9 @@ export default function Results() {
                 </tbody>
               </table>
             </div>
-            {can("penalties", "create") && lineOptions.length > 0 && (
-              <div className="card form-card" style={{ marginTop: 14 }}>
-              <h4 className="form-card-title">Nuova decisione</h4>
+            {adjOpen && (
+              <Modal kicker="Nuova" title="Decisione dei giudici" onClose={() => setAdjOpen(false)}
+                footer={<><button className="btn" onClick={() => setAdjOpen(false)}>Annulla</button><button className="btn primary" onClick={() => void addAdj()}>Aggiungi decisione</button></>}>
               <div className="form-grid">
                 <label>Pilota
                   <select value={adjForm.result_id} onChange={(e) => setAdjForm({ ...adjForm, result_id: e.target.value })}>
@@ -573,8 +594,8 @@ export default function Results() {
                 {adjForm.kind === "points" && <label>Punti (negativi per toglierli)<input type="number" value={adjForm.points} onChange={(e) => setAdjForm({ ...adjForm, points: e.target.value })} /></label>}
                 <label className="wide">Motivo<textarea rows={2} value={adjForm.reason} onChange={(e) => setAdjForm({ ...adjForm, reason: e.target.value })} /></label>
               </div>
-              <div className="form-actions"><button className="btn primary" onClick={() => void addAdj()}>Aggiungi decisione</button></div>
-              </div>
+              {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+              </Modal>
             )}
           </section>
         </>

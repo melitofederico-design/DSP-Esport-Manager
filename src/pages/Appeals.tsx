@@ -3,6 +3,7 @@ import type { Row } from "../components/CrudPage";
 import { describeDecision } from "../components/DecisionForm";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
+import Modal from "../components/Modal";
 
 const STATUS: Record<string, string> = { open: "Da decidere", upheld: "Accolto", rejected: "Respinto" };
 const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : "");
@@ -54,15 +55,23 @@ export default function Appeals() {
     if (error) return setMsg({ ok: false, text: error.message });
     setMsg({ ok: true, text: status === "upheld" ? "Reclamo accolto: ricordati di correggere la decisione in Penalità/Race Control." : "Reclamo respinto." });
     setResponse({ ...response, [r.id as string]: "" });
+    setOpen(null);
     setTick((t) => t + 1);
   }
 
   const pending = rows.filter((r) => r.status === "open");
   const done = rows.filter((r) => r.status !== "open");
 
+  const sel = pending.find((r) => r.id === open) ?? null;
+  const selDec = sel ? decisions[sel.decision_id as string] : undefined;
+  const info = (r: Row) => {
+    const dec = decisions[r.decision_id as string];
+    return { driver: dec ? drivers[dec.driver_id as string] : undefined, ev: dec ? events[dec.event_id as string] : undefined, cat: dec ? categories[dec.category_id as string] : undefined };
+  };
+
   return (
     <>
-      <h2>Reclami e ricorsi</h2>
+      <div className="page-head"><h2>Reclami e ricorsi</h2></div>
       <p className="small-note">
         Solo il pilota coinvolto in una decisione può reclamarla, entro 48 ore dalla decisione (dalla sua area pilota).
         Accogliere un reclamo registra solo l'esito: la decisione va comunque corretta o annullata a mano in Penalità o Race Control.
@@ -70,60 +79,55 @@ export default function Appeals() {
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
 
       <section className="crud">
-        <h3>Da decidere <span className="muted count">{pending.length}</span></h3>
-        {pending.map((r) => {
-          const dec = decisions[r.decision_id as string];
-          const driver = dec ? drivers[dec.driver_id as string] : undefined;
-          const ev = dec ? events[dec.event_id as string] : undefined;
-          const cat = dec ? categories[dec.category_id as string] : undefined;
-          const isOpen = open === (r.id as string);
-          return (
-            <div key={r.id as string} className="card decision-card">
-              <div className="row between" style={{ flexWrap: "wrap", cursor: "pointer" }} onClick={() => setOpen(isOpen ? null : (r.id as string))}>
-                <div>
-                  <strong>{driver?.nickname as string ?? "?"}</strong>{" "}
-                  <span className="muted">· {cat?.code as string ?? ""} {ev ? `R${ev.round_number} ${ev.title}` : ""} · reclamo del {fmt(r.filed_at as string)}</span>
+        <div className="row between"><h3>Da decidere <span className="muted count">{pending.length}</span></h3></div>
+        <div className="list-cards">
+          {pending.map((r) => {
+            const { driver, ev, cat } = info(r);
+            return (
+              <article key={r.id as string} className="card list-card">
+                <div className="list-card-main">
+                  <div className="list-card-tags"><span className="badge on">{STATUS[r.status as string]}</span></div>
+                  <strong>{driver?.nickname as string ?? "?"}</strong>
+                  <span className="muted small">{cat?.code as string ?? ""} {ev ? `R${ev.round_number} ${ev.title}` : ""} · reclamo del {fmt(r.filed_at as string)}</span>
                 </div>
-                <span className="badge on">{STATUS[r.status as string]}</span>
-              </div>
-              {isOpen && (
-                <div style={{ marginTop: 10 }}>
-                  {dec && <p className="small-note" style={{ margin: "0 0 8px" }}>Decisione: {describeDecision(dec)}{dec.reason ? ` — ${dec.reason as string}` : ""}</p>}
-                  <p style={{ whiteSpace: "pre-wrap" }}>{r.text as string}</p>
-                  {((r.media_urls as string[] | undefined) ?? []).map((u) => (
-                    <div key={u} className="row" style={{ gap: 6 }}><code className="clip" style={{ maxWidth: 520 }}>{u}</code></div>
-                  ))}
-                  {canDecide && (
-                    <div className="form-grid" style={{ marginTop: 10 }}>
-                      <label className="wide">Risposta per il pilota
-                        <textarea rows={2} value={response[r.id as string] ?? ""} onChange={(e) => setResponse({ ...response, [r.id as string]: e.target.value })} />
-                      </label>
-                      <div className="row end wide">
-                        <button className="btn" onClick={() => void decide(r, "rejected")}>Respingi</button>
-                        <button className="btn primary" onClick={() => void decide(r, "upheld")}>Accogli</button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-        {pending.length === 0 && <p className="muted">Nessun reclamo da decidere.</p>}
+                <div className="list-card-actions"><button className="btn small primary" onClick={() => { setMsg(null); setOpen(r.id as string); }}>{canDecide ? "Esamina" : "Dettagli"}</button></div>
+              </article>
+            );
+          })}
+          {pending.length === 0 && <p className="muted">Nessun reclamo da decidere.</p>}
+        </div>
       </section>
 
+      {sel && (
+        <Modal kicker="Reclamo" title={`${info(sel).driver?.nickname as string ?? "?"} · ${info(sel).ev ? `R${info(sel).ev!.round_number} ${info(sel).ev!.title}` : ""}`} onClose={() => setOpen(null)}
+          footer={canDecide ? <>
+            <button className="btn" onClick={() => setOpen(null)} style={{ marginRight: "auto" }}>Chiudi</button>
+            <button className="btn" onClick={() => void decide(sel, "rejected")}>Respingi</button>
+            <button className="btn primary" onClick={() => void decide(sel, "upheld")}>Accogli</button>
+          </> : <button className="btn" onClick={() => setOpen(null)}>Chiudi</button>}>
+          {selDec && <div className="info-box"><span className="muted small">Decisione reclamata</span><strong>{describeDecision(selDec)}</strong>{selDec.reason ? <span className="small">{selDec.reason as string}</span> : null}</div>}
+          <h4 className="form-card-title" style={{ marginTop: 16 }}>Testo del reclamo</h4>
+          <p style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>{sel.text as string}</p>
+          {((sel.media_urls as string[] | undefined) ?? []).map((u) => <div key={u}><code className="clip" style={{ maxWidth: "100%" }}>{u}</code></div>)}
+          {canDecide && (
+            <label style={{ marginTop: 14 }}>Risposta per il pilota *
+              <textarea rows={3} value={response[sel.id as string] ?? ""} onChange={(e) => setResponse({ ...response, [sel.id as string]: e.target.value })} />
+            </label>
+          )}
+          {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+        </Modal>
+      )}
+
       <section className="crud">
-        <h3>Storico <span className="muted count">{done.length}</span></h3>
-        <button className="btn small" onClick={() => setShowDone(!showDone)}>{showDone ? "Nascondi" : "Mostra"}</button>
+        <div className="row between"><h3>Storico <span className="muted count">{done.length}</span></h3>
+          <button className="btn small" onClick={() => setShowDone(!showDone)}>{showDone ? "Nascondi" : "Mostra"}</button></div>
         {showDone && (
           <div className="card table-wrap">
             <table>
               <thead><tr><th>Pilota</th><th>Gara</th><th>Esito</th><th>Risposta</th><th>Deciso il</th></tr></thead>
               <tbody>
                 {done.map((r) => {
-                  const dec = decisions[r.decision_id as string];
-                  const driver = dec ? drivers[dec.driver_id as string] : undefined;
-                  const ev = dec ? events[dec.event_id as string] : undefined;
+                  const { driver, ev } = info(r);
                   return (
                     <tr key={r.id as string}>
                       <td>{driver?.nickname as string ?? "?"}</td>

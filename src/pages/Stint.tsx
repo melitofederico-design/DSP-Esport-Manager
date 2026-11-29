@@ -4,6 +4,7 @@ import DiscordPublish from "../components/DiscordPublish";
 import type { Table } from "../lib/exporter";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
+import Modal, { ConfirmModal } from "../components/Modal";
 import { useRows } from "../lib/options";
 import { DEFAULTS, calcStints, fmtHms, fmtLap, parseLap, type StintParams } from "../lib/stintCalc";
 
@@ -40,16 +41,19 @@ export default function Stint() {
     setPlanId(id); setName(r.name as string); setEventId((r.event_id as string) ?? ""); setNotes((r.notes as string) ?? "");
     setP({ ...DEFAULTS, ...((r.params as Partial<StintParams>) ?? {}) });
   }
+  const [saving, setSaving] = useState<null | { asNew: boolean }>(null);
+  const [askDel, setAskDel] = useState(false);
   async function save(asNew = false) {
     if (!name.trim()) return setMsg({ ok: false, text: "Dai un nome al piano." });
     const payload = { name: name.trim(), event_id: eventId || null, params: p, notes: notes.trim() || null };
     const q = planId && !asNew ? supabase.from("lmu_stint_plans").update(payload).eq("id", planId).select().single() : supabase.from("lmu_stint_plans").insert(payload).select().single();
     const { data, error } = await q;
     if (error) return setMsg({ ok: false, text: error.message });
-    setPlanId((data as Row).id as string); setMsg({ ok: true, text: "Piano salvato." }); void loadPlans();
+    setPlanId((data as Row).id as string); setSaving(null); setMsg({ ok: true, text: "Piano salvato." }); void loadPlans();
   }
   async function remove() {
-    if (!planId || !window.confirm(`Eliminare il piano "${name}"?`)) return;
+    setAskDel(false);
+    if (!planId) return;
     const { error } = await supabase.from("lmu_stint_plans").delete().eq("id", planId);
     if (error) return setMsg({ ok: false, text: error.message });
     openPlan(""); void loadPlans();
@@ -75,33 +79,47 @@ export default function Stint() {
 
   return (
     <div>
-      <h2>Stint</h2>
+      <div className="page-head">
+        <h2>Stint</h2>
+        <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+          {planId && canD && <button className="btn small danger" onClick={() => setAskDel(true)}>Elimina piano</button>}
+          {planId && canC && <button className="btn small" onClick={() => { setMsg(null); setSaving({ asNew: true }); }}>Salva come nuovo</button>}
+          {(planId ? canU : canC) && <button className="btn primary small" onClick={() => { setMsg(null); setSaving({ asNew: false }); }}>{planId ? "Salva modifiche" : "Salva piano"}</button>}
+        </div>
+      </div>
       <p className="small-note">Calcola quanti stint servono, quanti giri e quanto carburante, e chi guida quando. I valori (tempo sul giro, consumo) si copiano da TinyPedal o dal gioco: per ora si inseriscono a mano.</p>
       {msg && <div className={`notice ${msg.ok ? "ok" : "err"}`}>{msg.text}</div>}
 
-      <div className="card" style={{ padding: 14 }}>
-        <div className="row" style={{ flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+      <div className="filters">
+        <label>Piano
           <select value={planId} onChange={(e) => openPlan(e.target.value)}>
             <option value="">+ Nuovo piano (non salvato)</option>
             {plans.map((x) => <option key={x.id as string} value={x.id as string}>{x.name as string}</option>)}
           </select>
-          {(planId ? canU : canC) && <button className="btn small primary" onClick={() => void save(false)}>{planId ? "Salva modifiche" : "Salva piano"}</button>}
-          {planId && canC && <button className="btn small" onClick={() => void save(true)}>Salva come nuovo</button>}
-          {planId && canD && <button className="btn small danger" onClick={() => void remove()}>Elimina</button>}
-        </div>
-        <div className="form-grid" style={{ marginTop: 12 }}>
-          <label>Nome del piano<input key={`${rev}-name`} defaultValue={name} onBlur={(e) => setName(e.target.value)} /></label>
-          <label>Evento (facoltativo)
-            <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
-              <option value="">— nessuno —</option>
-              {events.rows.map((e) => <option key={e.id as string} value={e.id as string}>{e.name as string}</option>)}
-            </select>
-          </label>
-        </div>
+        </label>
       </div>
 
-      <div className="card" style={{ padding: 14 }}>
-        <h3 style={{ marginTop: 0 }}>Gara e vettura</h3>
+      {saving && (
+        <Modal kicker={saving.asNew || !planId ? "Nuovo" : "Modifica"} title="Piano stint" onClose={() => setSaving(null)}
+          footer={<><button className="btn" onClick={() => setSaving(null)}>Annulla</button><button className="btn primary" onClick={() => void save(saving.asNew)}>Salva</button></>}>
+          <div className="form-grid">
+            <label>Nome del piano *<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+            <label>Evento (facoltativo)
+              <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
+                <option value="">— nessuno —</option>
+                {events.rows.map((e) => <option key={e.id as string} value={e.id as string}>{e.name as string}</option>)}
+              </select>
+            </label>
+            <label className="wide">Note<textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="es. strategia gomme, meteo…" /></label>
+          </div>
+          {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+        </Modal>
+      )}
+      {askDel && <ConfirmModal title={`Eliminare il piano "${name}"?`} onConfirm={() => void remove()} onClose={() => setAskDel(false)} />}
+
+      <div className="card panel stint-panel">
+        <header className="panel-head"><h3>Gara e vettura</h3></header>
+        <div className="panel-body">
         <div className="form-grid">
           {field("Durata gara", "raceMin", "minuti")}
           <label>Tempo medio sul giro <span className="muted small">(es. 3:30.5)</span>
@@ -118,10 +136,12 @@ export default function Stint() {
           {field("Giri di riserva", "reserveLaps", "giri")}
           {field("Durata massima stint (0 = nessuno)", "maxStintMin", "minuti")}
         </div>
+        </div>
       </div>
 
-      <div className="card" style={{ padding: 14 }}>
-        <h3 style={{ marginTop: 0 }}>Soste ai box</h3>
+      <div className="card panel stint-panel">
+        <header className="panel-head"><h3>Soste ai box</h3></header>
+        <div className="panel-body">
         <div className="form-grid">
           {field("Tempo perso entrando e uscendo dai box", "pitLossSec", "secondi")}
           {field("Fermo alla piazzola (rifornimento + cambio pilota)", "stopSec", "secondi")}
@@ -131,10 +151,12 @@ export default function Stint() {
         <label className="check" style={{ marginTop: 8 }}>
           <input type="checkbox" checked={p.equal} onChange={(e) => set("equal", e.target.checked)} /> Stint di lunghezza uguale (stesso numero di soste, giri distribuiti)
         </label>
+        </div>
       </div>
 
-      <div className="card" style={{ padding: 14 }}>
-        <h3 style={{ marginTop: 0 }}>Piloti (in ordine di guida)</h3>
+      <div className="card panel stint-panel">
+        <header className="panel-head"><h3>Piloti (in ordine di guida)</h3></header>
+        <div className="panel-body">
         {p.drivers.length === 0 && <p className="muted small">Nessun pilota: gli stint saranno numerati senza nome.</p>}
         {p.drivers.map((d, i) => (
           <div key={d} className="row" style={{ alignItems: "center", gap: 8, marginBottom: 6 }}>
@@ -153,10 +175,12 @@ export default function Stint() {
           <button className="btn small" onClick={() => { const el = document.getElementById("stint-free") as HTMLInputElement; addDriver(el.value); el.value = ""; }}>Aggiungi</button>
         </div>
         <div className="form-grid" style={{ marginTop: 10 }}>{field("Massimo di guida per pilota (0 = nessun limite)", "maxDriveMin", "minuti")}</div>
+        </div>
       </div>
 
-      <div className="card" style={{ padding: 14 }}>
-        <h3 style={{ marginTop: 0 }}>Risultato</h3>
+      <div className="card panel stint-panel">
+        <header className="panel-head"><h3>Risultato</h3></header>
+        <div className="panel-body">
         {res.warnings.map((w) => <div key={w} className="notice err">{w}</div>)}
         {res.stints.length > 0 && (
           <>
@@ -196,10 +220,11 @@ export default function Stint() {
                 Tempo di guida: {res.perDriver.map((d) => <span key={d.driver} style={{ marginRight: 14, color: d.over ? "#c53030" : undefined }}><b>{d.driver}</b> {fmtHms(d.sec)} ({d.stints} stint)</span>)}
               </p>
             )}
-            <label style={{ display: "block", marginTop: 8 }}>Note<textarea key={`${rev}-notes`} rows={2} defaultValue={notes} onBlur={(e) => setNotes(e.target.value)} placeholder="es. strategia gomme, meteo…" /></label>
+            {notes && <p className="small-note" style={{ marginTop: 8 }}>Note: {notes}</p>}
             {can("exports", "create") && <DiscordPublish table={table} topic="lmu" />}
           </>
         )}
+        </div>
       </div>
     </div>
   );

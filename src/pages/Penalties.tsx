@@ -118,21 +118,19 @@ export default function Penalties() {
 
       {can("penalties", "create") && (
         <div style={{ marginBottom: 14 }}>
-          {!adding
-            ? <button className="btn primary" onClick={() => setAdding(true)}>+ Decisione senza segnalazione</button>
-            : (
-              <div className="card">
-                <label>Gara di riferimento (facoltativa)
-                  <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
-                    <option value="">— nessuna (es. punti tolti per assenze) —</option>
-                    {events.rows.map((e) => <option key={e.id} value={e.id}>R{e.round_number} · {e.title}</option>)}
-                  </select>
-                </label>
-                <DecisionForm seasonId={s.seasonId} categoryId={cat} eventId={eventId || undefined} drivers={[]} allDrivers={drivers.rows}
-                  sessions={sessionOptions} onCancel={() => setAdding(false)}
-                  onSaved={() => { setAdding(false); setTick((t) => t + 1); void sessions.reload(); }} />
-              </div>
-            )}
+          <button className="btn primary" onClick={() => setAdding(true)}>+ Decisione senza segnalazione</button>
+          {adding && (
+            <DecisionForm title="Decisione senza segnalazione" seasonId={s.seasonId} categoryId={cat} eventId={eventId || undefined} drivers={[]} allDrivers={drivers.rows}
+              sessions={sessionOptions} onCancel={() => setAdding(false)}
+              onSaved={() => { setAdding(false); setTick((t) => t + 1); void sessions.reload(); }}>
+              <label>Gara di riferimento (facoltativa)
+                <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
+                  <option value="">— nessuna (es. punti tolti per assenze) —</option>
+                  {events.rows.map((e) => <option key={e.id} value={e.id}>R{e.round_number} · {e.title}</option>)}
+                </select>
+              </label>
+            </DecisionForm>
+          )}
         </div>
       )}
 

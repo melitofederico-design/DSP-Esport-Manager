@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import Modal, { ConfirmModal } from "../components/Modal";
 import { supabase } from "../lib/supabase";
 import { Profile, useAuth } from "../lib/auth";
 import { ACTIONS, MODULES } from "../lib/permissions";
@@ -90,6 +91,7 @@ export default function Users() {
   const [editing, setEditing] = useState<Profile | null>(null);
   const [editPerms, setEditPerms] = useState<PermSet>(new Set());
   const [editCats, setEditCats] = useState<Set<string>>(new Set());
+  const [ask, setAsk] = useState<{ title: string; text?: string; label: string; danger: boolean; go: () => void } | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ email: "", name: "", role: "guest", password: randomPassword() });
   const [newPerms, setNewPerms] = useState<PermSet>(new Set());
@@ -148,13 +150,15 @@ export default function Users() {
 
   return (
     <>
-      <div className="row between">
+      <div className="page-head">
         <h2>Utenti e permessi</h2>
         <button className="btn primary" onClick={() => setCreating(true)}>+ Nuovo utente</button>
       </div>
       <p className="muted">Amministratori: {admins} / 5</p>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
 
+      <section className="crud">
+      <div className="row between"><h3>Utenti <span className="muted count">{users.length}</span></h3></div>
       <div className="card table-wrap">
         <table>
           <thead><tr><th>Nome</th><th>Email</th><th>Ruolo</th><th>Stato</th><th>Permessi</th><th>Categorie Race Control</th><th></th></tr></thead>
@@ -182,11 +186,11 @@ export default function Users() {
                         {u.role === "admin" ? "Rendi guest" : "Rendi admin"}
                       </button>
                       <button className="btn small" disabled={busy}
-                        onClick={() => { const pw = randomPassword(); if (confirm(`Reimpostare la password di ${u.email}?`)) run(() => callAdmin({ action: "reset_password", user_id: u.id, password: pw }), `Nuova password temporanea: ${pw}`); }}>
+                        onClick={() => setAsk({ title: `Reimpostare la password di ${u.email}?`, text: "Verrà creata una nuova password temporanea da comunicare all'utente.", label: "Reimposta", danger: false, go: () => { const pw = randomPassword(); run(() => callAdmin({ action: "reset_password", user_id: u.id, password: pw }), `Nuova password temporanea: ${pw}`); } })}>
                         Reset password
                       </button>
                       <button className="btn small danger" disabled={busy}
-                        onClick={() => { if (confirm(`Eliminare definitivamente ${u.email}? L'operazione non è reversibile.`)) run(() => callAdmin({ action: "delete_user", user_id: u.id }), "Utente eliminato"); }}>
+                        onClick={() => setAsk({ title: `Eliminare definitivamente ${u.email}?`, text: "L'operazione non è reversibile.", label: "Elimina", danger: true, go: () => run(() => callAdmin({ action: "delete_user", user_id: u.id }), "Utente eliminato") })}>
                         Elimina
                       </button>
                     </>
@@ -198,14 +202,12 @@ export default function Users() {
         </table>
       </div>
 
+      </section>
+      {ask && <ConfirmModal title={ask.title} text={ask.text} confirmLabel={ask.label} danger={ask.danger} onConfirm={() => { const a = ask; setAsk(null); a.go(); }} onClose={() => setAsk(null)} />}
+
       {editing && (
-        <div className="modal-bg">
-          <div className="card modal">
-            <h3>Permessi di {editing.display_name || editing.email}</h3>
-            <PermMatrix value={editPerms} onChange={setEditPerms} />
-            <h3 style={{ marginTop: 16 }}>Categorie Race Control</h3>
-            <CategoryPicker cats={cats} champs={champs} value={editCats} onChange={setEditCats} />
-            <div className="row end">
+        <Modal kicker="Permessi" title={editing.display_name || editing.email} size="wide" busy={busy} onClose={() => setEditing(null)}
+          footer={<>
               <button className="btn" onClick={() => setEditing(null)}>Annulla</button>
               <button className="btn primary" disabled={busy}
                 onClick={() => run(async () => {
@@ -215,15 +217,20 @@ export default function Users() {
                 }, "Permessi salvati")}>
                 Salva
               </button>
-            </div>
-          </div>
-        </div>
+          </>}>
+            <PermMatrix value={editPerms} onChange={setEditPerms} />
+            <h4 className="form-card-title" style={{ marginTop: 18 }}>Categorie Race Control</h4>
+            <CategoryPicker cats={cats} champs={champs} value={editCats} onChange={setEditCats} />
+        </Modal>
       )}
 
       {creating && (
-        <div className="modal-bg">
-          <div className="card modal">
-            <h3>Nuovo utente</h3>
+        <Modal kicker="Nuovo" title="Utente" size="wide" busy={busy} onClose={() => setCreating(false)}
+          footer={<>
+              <button className="btn" onClick={() => setCreating(false)}>Annulla</button>
+              <button className="btn primary" disabled={busy || !form.email || form.password.length < 10} onClick={createUser}>Crea utente</button>
+          </>}>
+          <div className="form-grid">
             <label>Email<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
             <label>Nome<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
             <label>Ruolo
@@ -235,14 +242,10 @@ export default function Users() {
             <label>Password temporanea (min. 10 caratteri)
               <input value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             </label>
-            {form.role === "guest" && <PermMatrix value={newPerms} onChange={setNewPerms} />}
-            {form.role === "guest" && <><h3 style={{ marginTop: 16 }}>Categorie Race Control</h3><CategoryPicker cats={cats} champs={champs} value={newCats} onChange={setNewCats} /></>}
-            <div className="row end">
-              <button className="btn" onClick={() => setCreating(false)}>Annulla</button>
-              <button className="btn primary" disabled={busy || !form.email || form.password.length < 10} onClick={createUser}>Crea utente</button>
-            </div>
           </div>
-        </div>
+            {form.role === "guest" && <><h4 className="form-card-title" style={{ marginTop: 8 }}>Permessi</h4><PermMatrix value={newPerms} onChange={setNewPerms} /></>}
+            {form.role === "guest" && <><h4 className="form-card-title" style={{ marginTop: 18 }}>Categorie Race Control</h4><CategoryPicker cats={cats} champs={champs} value={newCats} onChange={setNewCats} /></>}
+        </Modal>
       )}
     </>
   );

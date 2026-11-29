@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
+import Modal, { ConfirmModal } from "../components/Modal";
 
 const KIND: Record<string, string> = {
   opening: "Saldo iniziale", decision: "Decisione dei giudici", warnings: "2 warning",
@@ -69,29 +70,29 @@ export default function Licenses() {
 
   return (
     <>
-      <h2>Patenti a punti</h2>
+      <div className="page-head">
+        <h2>Patenti a punti</h2>
+        {can("licenses", "create") && <button className="btn" onClick={() => setBulk(true)}>+1 a tutti (inizio campionato)</button>}
+      </div>
       <div className="filters">
         <label>Stagione
           <select value={s.seasonId} onChange={(e) => s.setSeasonId(e.target.value)}>
             {s.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>
-        {can("licenses", "create") && <button className="btn" onClick={() => setBulk(true)}>+1 a tutti (inizio campionato)</button>}
       </div>
       <p className="small-note">Regolamento 9: 5 punti iniziali, massimo 8. A zero scatta la squalifica per il GP successivo e si riparte da 2. Ogni 2 warning della stagione: -1 punto.</p>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
       {alerts.length > 0 && <div className="warn"><strong>Da applicare o verificare:</strong><ul>{alerts.map((a) => <li key={a}>{a}</li>)}</ul></div>}
 
       {bulk && (
-        <div className="modal-bg">
-          <div className="card modal narrow">
-            <h3>Aggiungere 1 punto patente a tutti?</h3>
-            <p className="muted">Vale per tutti i piloti con una patente in questa stagione ({rows.filter((r) => r.balance !== null).length}). Nessuno supera 8 punti. Si può annullare eliminando i movimenti "Ricarica".</p>
-            <div className="row end"><button className="btn" onClick={() => setBulk(false)}>Annulla</button><button className="btn primary" onClick={() => void rechargeAll()}>Aggiungi</button></div>
-          </div>
-        </div>
+        <ConfirmModal title="Aggiungere 1 punto patente a tutti?" danger={false} confirmLabel="Aggiungi"
+          text={`Vale per tutti i piloti con una patente in questa stagione (${rows.filter((r) => r.balance !== null).length}). Nessuno supera 8 punti. Si può annullare eliminando i movimenti "Ricarica".`}
+          onConfirm={() => void rechargeAll()} onClose={() => setBulk(false)} />
       )}
 
+      <section className="crud">
+      <div className="row between"><h3>Piloti <span className="muted count">{rows.length}</span></h3></div>
       <div className="card table-wrap">
         <table>
           <thead><tr><th>Pilota</th><th>Patente</th><th>Punti persi</th><th>Warning</th><th>Reprimende</th><th>Ultime posizioni</th><th>Azzeramenti</th><th></th></tr></thead>
@@ -105,7 +106,7 @@ export default function Licenses() {
                 <td>{r.reprimands ? `${r.reprimands}${r.reprimands_pending ? " (1 in attesa della 2ª)" : ""}` : "—"}</td>
                 <td>{r.back_of_grid || "—"}</td>
                 <td>{r.resets || "—"}</td>
-                <td className="actions"><button className="btn small" onClick={() => setSel(sel === r.driver_id ? null : r.driver_id)}>{sel === r.driver_id ? "Chiudi" : "Movimenti"}</button></td>
+                <td className="actions"><button className="btn small" onClick={() => { setMsg(null); setSel(r.driver_id); }}>Movimenti</button></td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={8} className="muted">Nessun dato.</td></tr>}
@@ -113,10 +114,12 @@ export default function Licenses() {
         </table>
       </div>
 
+      </section>
+
       {sel && (
-        <section className="crud">
-          <h3>Movimenti di {driverName(sel)}</h3>
-          <div className="card table-wrap">
+        <Modal kicker="Patente a punti" title={`Movimenti di ${driverName(sel)}`} size="wide" onClose={() => setSel(null)}
+          footer={<button className="btn" onClick={() => setSel(null)}>Chiudi</button>}>
+          <div className="card table-wrap" style={{ marginBottom: 16 }}>
             <table>
               <thead><tr><th>Data</th><th>Tipo</th><th>Punti</th><th>Motivo</th></tr></thead>
               <tbody>
@@ -128,18 +131,23 @@ export default function Licenses() {
                     <td className="clip" title={m.reason ?? ""}>{m.reason ?? "—"}</td>
                   </tr>
                 ))}
+                {moves.length === 0 && <tr><td colSpan={4} className="muted">Nessun movimento.</td></tr>}
               </tbody>
             </table>
           </div>
           {can("licenses", "create") && (
-            <div className="form-grid" style={{ marginTop: 10 }}>
-              <label>Punti da aggiungere o togliere<input type="number" value={form.delta} placeholder="es. 1 oppure -2" onChange={(e) => setForm({ ...form, delta: e.target.value })} /></label>
-              <label>Motivo<input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></label>
-              <div><button className="btn primary" onClick={() => void addMove()}>Aggiungi rettifica</button></div>
+            <div className="sub-form">
+              <h4 className="form-card-title">Nuova rettifica</h4>
+              <div className="form-grid">
+                <label>Punti da aggiungere o togliere<input type="number" value={form.delta} placeholder="es. 1 oppure -2" onChange={(e) => setForm({ ...form, delta: e.target.value })} /></label>
+                <label>Motivo<input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></label>
+              </div>
+              {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+              <div className="row end" style={{ marginTop: 0 }}><button className="btn primary" onClick={() => void addMove()}>Aggiungi rettifica</button></div>
             </div>
           )}
-          <p className="small-note">I movimenti delle decisioni si cambiano dalla pagina Penalità (annullando la decisione); quelli dei warning si aggiornano da soli.</p>
-        </section>
+          <p className="small-note" style={{ marginTop: 12 }}>I movimenti delle decisioni si cambiano dalla pagina Penalità (annullando la decisione); quelli dei warning si aggiornano da soli.</p>
+        </Modal>
       )}
     </>
   );

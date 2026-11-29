@@ -4,6 +4,7 @@ import TwitchStatus from "../components/TwitchStatus";
 import { useAuth } from "../lib/auth";
 import { itDate } from "../lib/options";
 import { supabase } from "../lib/supabase";
+import Modal, { ConfirmModal } from "../components/Modal";
 import { fillTitle, openLink, twitch, type RaceInfo } from "../lib/twitch";
 
 const PLACEHOLDERS = "{campionato} {categoria} {nome_categoria} {round} {gp} {circuito} {data}";
@@ -18,6 +19,8 @@ export default function Twitch() {
   const [busy, setBusy] = useState(false);
   const [device, setDevice] = useState<{ user_code: string; verification_uri: string } | null>(null);
   const poll = useRef<number | null>(null);
+  const [editSet, setEditSet] = useState(false);
+  const [askOff, setAskOff] = useState(false);
 
   const load = useCallback(async () => {
     const [{ data: se }, { data: nr }] = await Promise.all([
@@ -42,7 +45,7 @@ export default function Twitch() {
     }).eq("id", 1);
     setBusy(false);
     if (error) return setMsg({ ok: false, text: error.message });
-    setMsg({ ok: true, text: "Impostazioni salvate." }); void load();
+    setMsg({ ok: true, text: "Impostazioni salvate." }); setEditSet(false); void load();
   }
 
   async function connect() {
@@ -67,7 +70,7 @@ export default function Twitch() {
     setBusy(false);
   }
   async function disconnect() {
-    if (!window.confirm("Scollegare l'account Twitch? Il titolo automatico si ferma.")) return;
+    setAskOff(false);
     try { await twitch("disconnect"); setMsg({ ok: true, text: "Account scollegato." }); void load(); }
     catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
   }
@@ -84,7 +87,7 @@ export default function Twitch() {
 
   return (
     <>
-      <h2>Twitch – DSP Live TV</h2>
+      <div className="page-head"><h2>Twitch – DSP Live TV</h2></div>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
       <div className="grid twitch-grid">
         <TwitchStatus />
@@ -109,10 +112,56 @@ export default function Twitch() {
         </div>
       </div>
 
-      {isAdmin && f && (
+      {isAdmin && s && (
         <section className="crud">
-          <h3>Impostazioni (solo amministratori)</h3>
-          <div className="form-grid card">
+          <div className="row between"><h3>Impostazioni <span className="muted count">solo amministratori</span></h3>
+            <button className="btn small" onClick={() => { setMsg(null); setF(s); setEditSet(true); }}>Modifica impostazioni</button></div>
+          <div className="card settings-summary">
+            <dl className="kv">
+              <dt>Canale</dt><dd>{s.channel_login || "—"}</dd>
+              <dt>Avviso su Discord</dt><dd>{s.auto_live ? "Attivo" : "Spento"}</dd>
+              <dt>Video nel calendario</dt><dd>{s.auto_vod ? "Attivo" : "Spento"}</dd>
+              <dt>Titolo automatico</dt><dd>{s.auto_title ? `Attivo, ${s.title_minutes_before} minuti prima` : "Spento"}</dd>
+              <dt>Modello del titolo</dt><dd>{s.title_template || "—"}</dd>
+            </dl>
+            <p className="small-note" style={{ margin: 0 }}>L'avviso va nei canali Discord con la spunta "Dirette Twitch" (Esportazioni → Canali Discord).</p>
+          </div>
+        </section>
+      )}
+
+      {isAdmin && (
+        <section className="crud">
+          <div className="row between"><h3>Account Twitch per il titolo</h3></div>
+          <div className="card">
+            {s?.connected_login ? (
+              <div className="row" style={{ flexWrap: "wrap", alignItems: "center" }}>
+                <span className="badge on">Collegato: {s.connected_login}</span>
+                <span className="muted small">dal {new Date(s.connected_at).toLocaleString("it-IT")}</span>
+                <button className="btn small" style={{ marginLeft: "auto" }} onClick={() => setAskOff(true)}>Scollega</button>
+              </div>
+            ) : device ? (
+              <>
+                <p>Si è aperta la pagina di Twitch. Accedi con l'<strong>account del canale</strong> e, se te lo chiede, inserisci questo codice:</p>
+                <p className="device-code">{device.user_code}</p>
+                <p className="small-note">In attesa dell'autorizzazione… <button className="btn small" onClick={() => void openLink(device.verification_uri)}>Riapri la pagina</button></p>
+              </>
+            ) : (
+              <div className="row between" style={{ flexWrap: "wrap", gap: 12 }}>
+                <p className="muted" style={{ margin: 0, flex: "1 1 320px" }}>Per cambiare il titolo serve l'autorizzazione dell'account proprietario del canale (Twitch non lo permette ad altri account). Per avviso e video non serve.</p>
+                <button className="btn primary" disabled={busy} onClick={() => void connect()}>Collega account Twitch</button>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {editSet && f && (
+        <Modal kicker="Modifica" title="Impostazioni Twitch" busy={busy} onClose={() => setEditSet(false)}
+          footer={<>
+            <button className="btn" disabled={busy} onClick={() => setEditSet(false)}>Annulla</button>
+            <button className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? "Salvataggio…" : "Salva impostazioni"}</button>
+          </>}>
+          <div className="form-grid">
             <label>Canale Twitch<input value={f.channel_login ?? ""} placeholder="es. dsplivetv oppure https://www.twitch.tv/…" onChange={(e) => setF({ ...f, channel_login: e.target.value })} /></label>
             <label>Minuti prima della gara per il titolo<input type="number" min={0} max={600} value={f.title_minutes_before} onChange={(e) => setF({ ...f, title_minutes_before: e.target.value })} /></label>
             <fieldset className="topics">
@@ -124,33 +173,12 @@ export default function Twitch() {
             <label className="wide">Messaggio su Discord ({"{titolo} {gioco} {link}"})<textarea rows={3} value={f.live_message ?? ""} onChange={(e) => setF({ ...f, live_message: e.target.value })} /></label>
             <label className="wide">Modello del titolo ({PLACEHOLDERS})<input value={f.title_template ?? ""} maxLength={200} onChange={(e) => setF({ ...f, title_template: e.target.value })} /></label>
             {preview && <p className="small-note wide">Esempio con la prossima gara: <strong>{preview}</strong></p>}
-            <div className="row"><button className="btn primary" disabled={busy} onClick={() => void save()}>Salva impostazioni</button></div>
           </div>
-          <p className="small-note">L'avviso va nei canali Discord con la spunta "Dirette Twitch" (Esportazioni → Canali Discord).</p>
-
-          <h3>Account Twitch per il titolo</h3>
-          <div className="card">
-            {s?.connected_login ? (
-              <div className="row" style={{ flexWrap: "wrap", alignItems: "center" }}>
-                <span className="badge on">Collegato: {s.connected_login}</span>
-                <span className="muted small">dal {new Date(s.connected_at).toLocaleString("it-IT")}</span>
-                <button className="btn small" onClick={() => void disconnect()}>Scollega</button>
-              </div>
-            ) : device ? (
-              <>
-                <p>Si è aperta la pagina di Twitch. Accedi con l'<strong>account del canale</strong> e, se te lo chiede, inserisci questo codice:</p>
-                <p className="device-code">{device.user_code}</p>
-                <p className="small-note">In attesa dell'autorizzazione… <button className="btn small" onClick={() => void openLink(device.verification_uri)}>Riapri la pagina</button></p>
-              </>
-            ) : (
-              <>
-                <p className="muted">Per cambiare il titolo serve l'autorizzazione dell'account proprietario del canale (Twitch non lo permette ad altri account). Per avviso e video non serve.</p>
-                <button className="btn primary" disabled={busy} onClick={() => void connect()}>Collega account Twitch</button>
-              </>
-            )}
-          </div>
-        </section>
+          {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+        </Modal>
       )}
+      {askOff && <ConfirmModal title="Scollegare l'account Twitch?" text="Il titolo automatico si ferma finché non lo ricolleghi." confirmLabel="Scollega"
+        onConfirm={() => void disconnect()} onClose={() => setAskOff(false)} />}
     </>
   );
 }

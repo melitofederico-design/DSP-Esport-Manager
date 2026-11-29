@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Modal from "./Modal";
 import type { Row } from "./CrudPage";
 import { announcementPng } from "../pages/Announcements";
 import { saveBytes } from "../lib/exporter";
@@ -59,6 +60,7 @@ export default function AnnouncementExport({ champId, seasonId }: { champId?: st
     setBusy(false);
   }
 
+  const [pubOpen, setPubOpen] = useState(false);
   if (rows.length === 0) return <p className="muted">Nessun comunicato: creane uno dalla pagina Comunicati.</p>;
   return (
     <>
@@ -69,27 +71,30 @@ export default function AnnouncementExport({ champId, seasonId }: { champId?: st
           </select>
         </label>
       </div>
-      <div className="row" style={{ flexWrap: "wrap", marginBottom: 14 }}>
+      <div className="discord-bar">
         <button className="btn primary" onClick={() => void download()}>Scarica immagine</button>
+        {can("exports", "create") && channels && channels.length > 0 && (
+          <button className="btn discord-btn" onClick={() => { setMsg(null); setPubOpen(true); }}>Pubblica su Discord</button>
+        )}
+        {a?.discord_posted_at && <span className="muted small">Già pubblicato il {itDate(String(a.discord_posted_at).slice(0, 10))}.</span>}
       </div>
-      {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
+      {msg && !pubOpen && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
       {can("exports", "create") && channels && (channels.length === 0
         ? <p className="small-note">Discord: nessun canale collegato. Un amministratore lo aggiunge in Esportazioni → Canali Discord.</p>
-        : (
-          <div className="card discord-box">
-            <h3>Pubblica su Discord</h3>
-            <div className="pills" role="group" aria-label="Canali">
+        : pubOpen && (
+          <Modal kicker="Discord" title={a ? `Comunicato N. ${a.number}` : "Comunicato"} busy={busy} onClose={() => setPubOpen(false)}
+            footer={<><button className="btn" disabled={busy} onClick={() => setPubOpen(false)}>Chiudi</button>
+              <button className="btn primary" disabled={busy || chosen.length === 0} onClick={() => void publish()}>{busy ? "Invio…" : "Pubblica"}</button></>}>
+            <span className="muted small">Canali</span>
+            <div className="pills" role="group" aria-label="Canali" style={{ marginTop: 6 }}>
               {channels.map((c) => (
                 <button key={c.id} className={chosen.includes(c.id) ? "active" : ""} aria-pressed={chosen.includes(c.id)}
                   onClick={() => setChosen(chosen.includes(c.id) ? chosen.filter((x) => x !== c.id) : [...chosen, c.id])}>{c.name}</button>
               ))}
             </div>
-            <label>Testo del messaggio<textarea rows={3} maxLength={1900} value={text} onChange={(e) => setText(e.target.value)} /></label>
-            <div className="row" style={{ marginTop: 10 }}>
-              <button className="btn primary" disabled={busy || chosen.length === 0} onClick={() => void publish()}>{busy ? "Invio…" : "Pubblica su Discord"}</button>
-            </div>
-            {a?.discord_posted_at && <p className="small-note">Già pubblicato il {itDate(String(a.discord_posted_at).slice(0, 10))}.</p>}
-          </div>
+            <label>Testo del messaggio<textarea rows={4} maxLength={1900} value={text} onChange={(e) => setText(e.target.value)} /></label>
+            {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
+          </Modal>
         ))}
       {preview && <img className="discord-preview" src={preview} alt="Anteprima del comunicato" />}
     </>

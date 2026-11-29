@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Row } from "./CrudPage";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
+import Modal from "./Modal";
 
 // Indisponibilità segnalate dai piloti (regolamento 5.1) e assenze contate dal gestionale.
 // Le sanzioni sono solo PROPOSTE: lo staff le conferma o le scarta.
@@ -32,6 +33,7 @@ export default function AbsencesPanel({ seasonId, categoryId, events, drivers }:
   const nick = (id: unknown) => drivers.find((d) => d.id === id)?.nickname ?? "?";
   const round = (id: unknown) => events.find((e) => e.id === id)?.round_number ?? "?";
 
+  const [adding, setAdding] = useState(false);
   async function addAvail() {
     if (!f.driver_id || !f.event_id) return setMsg({ ok: false, text: "Scegli pilota e gara." });
     const { error } = await supabase.from("availability").insert({
@@ -39,7 +41,7 @@ export default function AbsencesPanel({ seasonId, categoryId, events, drivers }:
       ...(f.declared_at ? { declared_at: new Date(f.declared_at).toISOString() } : {}),
     });
     if (error) return setMsg({ ok: false, text: /duplicate|unique/i.test(error.message) ? "Questa indisponibilità è già registrata." : error.message });
-    setF({ driver_id: "", event_id: "", declared_at: "", notes: "" }); setMsg(null); setTick((t) => t + 1);
+    setF({ driver_id: "", event_id: "", declared_at: "", notes: "" }); setMsg(null); setAdding(false); setTick((t) => t + 1);
   }
   async function toggleAvail(a: Row) {
     const { error } = await supabase.from("availability").update({ status: a.status === "unavailable" ? "withdrawn" : "unavailable" }).eq("id", a.id);
@@ -73,7 +75,7 @@ export default function AbsencesPanel({ seasonId, categoryId, events, drivers }:
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
 
       <section className="crud">
-        <h3>Da valutare <span className="muted count">{proposals.length}</span></h3>
+        <div className="row between"><h3>Da valutare <span className="muted count">{proposals.length}</span></h3></div>
         <p className="small-note">Il gestionale segnala allo staff; nessuna sanzione parte da sola. Sanzioni suggerite dalla tabella penalità; assenze consentite: {allowed} (regolamento 1.3).</p>
         <div className="card table-wrap">
           <table>
@@ -100,7 +102,7 @@ export default function AbsencesPanel({ seasonId, categoryId, events, drivers }:
       </section>
 
       <section className="crud">
-        <h3>Assenze per pilota</h3>
+        <div className="row between"><h3>Assenze per pilota <span className="muted count">{perDriver.size}</span></h3></div>
         <p className="small-note">Contate sui GP già caricati: Sprint e Gara dello stesso round valgono 1 assenza. * = non segnalata entro le 20:00.</p>
         <div className="card table-wrap">
           <table>
@@ -121,15 +123,19 @@ export default function AbsencesPanel({ seasonId, categoryId, events, drivers }:
       </section>
 
       <section className="crud">
-        <h3>Indisponibilità segnalate <span className="muted count">{avail.length}</span></h3>
-        {can("race_control", "create") && (
-          <div className="form-grid card">
+        <div className="row between"><h3>Indisponibilità segnalate <span className="muted count">{avail.length}</span></h3>
+          {can("race_control", "create") && <button className="btn primary small" onClick={() => { setMsg(null); setAdding(true); }}>+ Registra indisponibilità</button>}</div>
+        {adding && (
+          <Modal kicker="Nuova" title="Indisponibilità" onClose={() => setAdding(false)}
+            footer={<><button className="btn" onClick={() => setAdding(false)}>Annulla</button><button className="btn primary" onClick={() => void addAvail()}>Registra</button></>}>
+          <div className="form-grid">
             <label>Pilota<select value={f.driver_id} onChange={(e) => setF({ ...f, driver_id: e.target.value })}><option value="">—</option>{drivers.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}</select></label>
             <label>Gara<select value={f.event_id} onChange={(e) => setF({ ...f, event_id: e.target.value })}><option value="">—</option>{events.map((e) => <option key={e.id} value={e.id}>R{e.round_number} · {e.title}</option>)}</select></label>
             <label>Segnalata il (vuoto = adesso)<input type="datetime-local" value={f.declared_at} onChange={(e) => setF({ ...f, declared_at: e.target.value })} /></label>
             <label>Note<input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
-            <div><button className="btn primary" onClick={() => void addAvail()}>Registra indisponibilità</button></div>
           </div>
+          {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+          </Modal>
         )}
         <div className="card table-wrap">
           <table>

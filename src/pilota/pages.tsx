@@ -6,6 +6,7 @@ import TwitchStatus from "../components/TwitchStatus";
 import { PODIUM } from "../lib/discord";
 import { itDate } from "../lib/options";
 import { openLink } from "../lib/twitch";
+import Modal, { ConfirmModal } from "../components/Modal";
 import { call, fmtDateTime, linesToUrls, useCall, type J } from "./api";
 import type { PageKey } from "./PilotaApp";
 
@@ -307,17 +308,18 @@ export function Licence(ctx: Ctx) {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState("");
+  const [appealing, setAppealing] = useState<J | null>(null);
   async function appeal(d: J) {
     const text = (draft[d.id] ?? "").trim();
     if (!text) return setMsg({ ok: false, text: "Scrivi il motivo del reclamo." });
     setBusy(d.id);
-    try { await call("pilota_submit_appeal", { p_decision: d.id, p_text: text }); setMsg({ ok: true, text: "Reclamo inviato allo staff." }); setDraft({ ...draft, [d.id]: "" }); lic.reload(); }
+    try { await call("pilota_submit_appeal", { p_decision: d.id, p_text: text }); setMsg({ ok: true, text: "Reclamo inviato allo staff." }); setDraft({ ...draft, [d.id]: "" }); setAppealing(null); lic.reload(); }
     catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
     setBusy("");
   }
   return (
     <>
-      <h2>Patente e decisioni</h2>
+      <div className="page-head"><h2>Patente e decisioni</h2></div>
       <div className="grid twitch-grid">
         {(ctx.me?.licence ?? []).map((l: J) => (
           <div key={l.season_id} className="card licence-card">
@@ -330,7 +332,7 @@ export function Licence(ctx: Ctx) {
       <p className="small-note">Regolamento 9: 5 punti iniziali, massimo 8. A zero scatta la squalifica per il GP successivo e si riparte da 2. Ogni 2 warning della stagione: -1 punto.</p>
       <Msg m={msg} />
       <section className="crud">
-        <h3>Decisioni dei giudici</h3>
+        <div className="row between"><h3>Decisioni dei giudici <span className="muted count">{(lic.data?.decisions ?? []).length}</span></h3></div>
         {(lic.data?.decisions ?? []).map((d: J) => (
           <div key={d.id} className="card decision-card">
             <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
@@ -346,11 +348,9 @@ export function Licence(ctx: Ctx) {
                 {d.appeal.response && <p className="decision-reason ok-text">Risposta dello staff: {d.appeal.response}</p>}
               </div>
             ) : d.can_appeal ? (
-              <div className="form-grid" style={{ marginTop: 6 }}>
-                <label className="wide">Reclama questa decisione (entro il {fmtDateTime(d.appeal_deadline)})
-                  <textarea rows={2} value={draft[d.id] ?? ""} onChange={(e) => setDraft({ ...draft, [d.id]: e.target.value })} />
-                </label>
-                <div className="row wide"><button className="btn small" disabled={busy === d.id} onClick={() => void appeal(d)}>Invia reclamo</button></div>
+              <div className="row between" style={{ flexWrap: "wrap", marginTop: 4 }}>
+                <span className="small-note" style={{ margin: 0 }}>Puoi reclamare entro il {fmtDateTime(d.appeal_deadline)}.</span>
+                <button className="btn small" onClick={() => { setMsg(null); setAppealing(d); }}>Reclama</button>
               </div>
             ) : (
               <p className="small-note">Reclamo non più possibile: sono passate più di 48 ore dalla decisione.</p>
@@ -359,8 +359,17 @@ export function Licence(ctx: Ctx) {
         ))}
         {!(lic.data?.decisions ?? []).length && <p className="muted">Nessuna decisione.</p>}
       </section>
+      {appealing && (
+        <Modal kicker="Reclamo" title={`${appealing.category_code ? `${appealing.category_code} · ` : ""}${appealing.round ? `R${appealing.round} ` : ""}${appealing.event ?? ""}`} busy={busy === appealing.id} onClose={() => setAppealing(null)}
+          footer={<><button className="btn" onClick={() => setAppealing(null)}>Annulla</button><button className="btn primary" disabled={busy === appealing.id} onClick={() => void appeal(appealing)}>Invia reclamo</button></>}>
+          <div className="info-box" style={{ marginBottom: 14 }}><span className="muted small">Decisione</span><strong>{appealing.outcome === "no_action" ? "Nessuna azione" : describeDecision(appealing)}</strong>{appealing.reason && <span className="small">{appealing.reason}</span>}</div>
+          <label>Motivo del reclamo *<textarea rows={4} value={draft[appealing.id] ?? ""} onChange={(e) => setDraft({ ...draft, [appealing.id]: e.target.value })} /></label>
+          <p className="small-note" style={{ margin: 0 }}>Entro il {fmtDateTime(appealing.appeal_deadline)}. Lo staff risponde nella tua area.</p>
+          {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+        </Modal>
+      )}
       <section className="crud">
-        <h3>Movimenti della patente</h3>
+        <div className="row between"><h3>Movimenti della patente</h3></div>
         <div className="card table-wrap">
           <table>
             <thead><tr><th>Quando</th><th>Stagione</th><th>Tipo</th><th>Punti</th><th>Motivo</th></tr></thead>
@@ -384,42 +393,43 @@ export function Availability(_ctx: Ctx) {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const mineIds = new Set((av.data?.mine ?? []).map((m: J) => m.event_id));
+  const [declaring, setDeclaring] = useState<J | null>(null);
+  const [canceling, setCanceling] = useState<string | null>(null);
   async function declare(id: string) {
-    try { await call("pilota_set_availability", { p_event: id, p_notes: notes[id] ?? null }); setMsg({ ok: true, text: "Indisponibilità registrata." }); av.reload(); }
+    try { await call("pilota_set_availability", { p_event: id, p_notes: notes[id] ?? null }); setMsg({ ok: true, text: "Indisponibilità registrata." }); setDeclaring(null); av.reload(); }
     catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
   }
   async function cancel(id: string) {
-    if (!window.confirm("Annullare l'indisponibilità? Risulterai disponibile per la gara.")) return;
+    setCanceling(null);
     try { await call("pilota_cancel_availability", { p_id: id }); setMsg({ ok: true, text: "Indisponibilità annullata." }); av.reload(); }
     catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
   }
   return (
     <>
-      <h2>Indisponibilità</h2>
+      <div className="page-head"><h2>Indisponibilità</h2></div>
       <p className="small-note">Regolamento 5.1: va segnalata entro le 20:00 del giorno di gara. Data e ora della segnalazione restano registrate.</p>
       <Msg m={msg} />
       <section className="crud">
-        <h3>Prossime gare</h3>
+        <div className="row between"><h3>Prossime gare <span className="muted count">{(av.data?.events ?? []).length}</span></h3></div>
         <div className="card table-wrap">
           <table>
-            <thead><tr><th>Data</th><th>Gara</th><th>Entro</th><th>Note</th><th></th></tr></thead>
+            <thead><tr><th>Data</th><th>Gara</th><th>Entro</th><th></th></tr></thead>
             <tbody>
               {(av.data?.events ?? []).map((e: J) => (
                 <tr key={e.id}>
                   <td>{itDate(e.starts_on)}{e.start_time ? ` · ${String(e.start_time).slice(0, 5)}` : ""}</td>
                   <td><strong>{e.category_code} · R{e.round} {e.title}</strong></td>
                   <td>{fmtDateTime(e.deadline)}</td>
-                  <td>{!mineIds.has(e.id) && <input value={notes[e.id] ?? ""} placeholder="Motivo (facoltativo)" onChange={(x) => setNotes({ ...notes, [e.id]: x.target.value })} />}</td>
-                  <td className="actions">{mineIds.has(e.id) ? <span className="badge on">Segnalata</span> : <button className="btn small primary" onClick={() => void declare(e.id)}>Non ci sarò</button>}</td>
+                  <td className="actions">{mineIds.has(e.id) ? <span className="badge on">Segnalata</span> : <button className="btn small primary" onClick={() => { setMsg(null); setDeclaring(e); }}>Non ci sarò</button>}</td>
                 </tr>
               ))}
-              {!(av.data?.events ?? []).length && <tr><td colSpan={5} className="muted">Nessuna gara in programma.</td></tr>}
+              {!(av.data?.events ?? []).length && <tr><td colSpan={4} className="muted">Nessuna gara in programma.</td></tr>}
             </tbody>
           </table>
         </div>
       </section>
       <section className="crud">
-        <h3>Le mie indisponibilità</h3>
+        <div className="row between"><h3>Le mie indisponibilità <span className="muted count">{(av.data?.mine ?? []).length}</span></h3></div>
         <div className="card table-wrap">
           <table>
             <thead><tr><th>Gara</th><th>Segnalata il</th><th>Entro le 20:00</th><th>Note</th><th></th></tr></thead>
@@ -430,7 +440,7 @@ export function Availability(_ctx: Ctx) {
                   <td>{fmtDateTime(m.declared_at)}</td>
                   <td>{m.in_time ? <span className="badge on">Sì</span> : <span className="badge off">No</span>}</td>
                   <td className="clip">{m.notes ?? ""}</td>
-                  <td className="actions">{m.can_cancel && <button className="btn small" onClick={() => void cancel(m.id)}>Annulla</button>}</td>
+                  <td className="actions">{m.can_cancel && <button className="btn small" onClick={() => setCanceling(m.id)}>Annulla</button>}</td>
                 </tr>
               ))}
               {!(av.data?.mine ?? []).length && <tr><td colSpan={5} className="muted">Nessuna indisponibilità registrata.</td></tr>}
@@ -438,6 +448,16 @@ export function Availability(_ctx: Ctx) {
           </table>
         </div>
       </section>
+      {declaring && (
+        <Modal kicker="Indisponibilità" title={`${declaring.category_code} · R${declaring.round} ${declaring.title}`} onClose={() => setDeclaring(null)}
+          footer={<><button className="btn" onClick={() => setDeclaring(null)}>Annulla</button><button className="btn primary" onClick={() => void declare(declaring.id)}>Non ci sarò</button></>}>
+          <p className="muted" style={{ marginTop: 0 }}>{itDate(declaring.starts_on)}{declaring.start_time ? ` · ore ${String(declaring.start_time).slice(0, 5)}` : ""} · da segnalare entro {fmtDateTime(declaring.deadline)}.</p>
+          <label>Motivo (facoltativo)<input value={notes[declaring.id] ?? ""} onChange={(x) => setNotes({ ...notes, [declaring.id]: x.target.value })} /></label>
+          {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+        </Modal>
+      )}
+      {canceling && <ConfirmModal title="Annullare l'indisponibilità?" text="Risulterai disponibile per la gara." confirmLabel="Annulla indisponibilità" danger={false}
+        onConfirm={() => void cancel(canceling)} onClose={() => setCanceling(null)} />}
     </>
   );
 }
@@ -447,16 +467,17 @@ const LMU_ST = [{ v: "yes", l: "Ci sono", c: "#1f9d55" }, { v: "maybe", l: "Fors
 export function Lmu(_ctx: Ctx) {
   const ev = useCall<J[]>("pilota_lmu", {});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ e: J; status: string; class: string; slots: string[]; notes: string } | null>(null);
   async function save(e: J, patch: J) {
     const cur = { status: e.mine?.status ?? "yes", class: e.mine?.class ?? null, slots: e.mine?.slots ?? [], notes: e.mine?.notes ?? null, ...patch };
     try {
       await call("pilota_set_lmu", { p_event: e.id, p_status: cur.status, p_class: cur.class || null, p_slots: cur.slots, p_notes: cur.notes });
-      setMsg({ ok: true, text: "Presenza salvata." }); ev.reload();
+      setMsg({ ok: true, text: "Presenza salvata." }); setEditing(null); ev.reload();
     } catch (x) { setMsg({ ok: false, text: (x as Error).message }); }
   }
   return (
     <>
-      <h2>Le Mans Ultimate – special events</h2>
+      <div className="page-head"><h2>Le Mans Ultimate – special events</h2></div>
       <Msg m={msg} />
       <div className="lmu-crews">
         {(ev.data ?? []).map((e: J) => (
@@ -467,31 +488,12 @@ export function Lmu(_ctx: Ctx) {
             </div>
             <p className="muted small">{e.race_day ? itDate(e.race_day) : `Settimana del ${itDate(e.week_start)}`}{e.duration_hours ? ` · ${Number(e.duration_hours)} ore` : ""}{e.track ? ` · ${e.track}` : ""} · {e.counts?.yes ?? 0} ci sono, {e.counts?.maybe ?? 0} forse</p>
             {e.status === "scheduled" ? (
-              <>
-                <div className="status-group">
-                  {LMU_ST.map((s) => (
-                    <button key={s.v} className={`status-pill${e.mine?.status === s.v ? " on" : ""}`} style={e.mine?.status === s.v ? { background: s.c, borderColor: s.c } : { borderColor: s.c }}
-                      onClick={() => void save(e, { status: s.v })}>{s.l}</button>
-                  ))}
-                </div>
-                {e.mine && e.mine.status !== "no" && (
-                  <div className="form-grid">
-                    <label>Classe
-                      <select value={e.mine.class ?? ""} onChange={(x) => void save(e, { class: x.target.value || null })}>
-                        <option value="">—</option>
-                        {(e.classes ?? []).map((c: string) => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    </label>
-                    <div>
-                      <span className="muted small">Fasce orarie</span><br />
-                      {(e.slots ?? []).length ? (e.slots as string[]).map((sl) => (
-                        <label key={sl} className="check inline"><input type="checkbox" checked={(e.mine.slots ?? []).includes(sl)}
-                          onChange={(x) => void save(e, { slots: x.target.checked ? [...(e.mine.slots ?? []), sl] : (e.mine.slots ?? []).filter((y: string) => y !== sl) })} /> {sl}</label>
-                      )) : <span className="muted small">orari non pubblicati</span>}
-                    </div>
-                  </div>
-                )}
-              </>
+              <div className="row between" style={{ flexWrap: "wrap" }}>
+                {(() => { const st = LMU_ST.find((x) => x.v === e.mine?.status); return st
+                  ? <span className="status-pill on" style={{ background: st.c, borderColor: st.c }}>{st.l}{e.mine?.class ? ` · ${e.mine.class}` : ""}{(e.mine?.slots ?? []).length ? ` · ${(e.mine.slots as string[]).join(", ")}` : ""}</span>
+                  : <span className="muted small">Non hai ancora risposto.</span>; })()}
+                <button className="btn small primary" onClick={() => { setMsg(null); setEditing({ e, status: e.mine?.status ?? "yes", class: e.mine?.class ?? "", slots: e.mine?.slots ?? [], notes: e.mine?.notes ?? "" }); }}>{e.mine ? "Modifica presenza" : "Rispondi"}</button>
+              </div>
             ) : <span className="badge">{STATUS_EV[e.status] ?? e.status}</span>}
             {(e.crews ?? []).length > 0 && (
               <div>
@@ -505,6 +507,37 @@ export function Lmu(_ctx: Ctx) {
         ))}
         {!(ev.data ?? []).length && <p className="muted">Nessun evento in programma.</p>}
       </div>
+      {editing && (
+        <Modal kicker="Presenza" title={editing.e.name} onClose={() => setEditing(null)}
+          footer={<><button className="btn" onClick={() => setEditing(null)}>Annulla</button>
+            <button className="btn primary" onClick={() => void save(editing.e, { status: editing.status, class: editing.class || null, slots: editing.slots, notes: editing.notes || null })}>Salva</button></>}>
+          <div className="row" style={{ flexWrap: "wrap", marginBottom: 16 }}>
+            {LMU_ST.map((st) => (
+              <button key={st.v} className={`status-pill${editing.status === st.v ? " on" : ""}`} style={editing.status === st.v ? { background: st.c, borderColor: st.c } : { borderColor: st.c }}
+                onClick={() => setEditing({ ...editing, status: st.v })}>{st.l}</button>
+            ))}
+          </div>
+          {editing.status !== "no" && (
+            <div className="form-grid">
+              <label>Classe
+                <select value={editing.class} onChange={(x) => setEditing({ ...editing, class: x.target.value })}>
+                  <option value="">—</option>
+                  {(editing.e.classes ?? []).map((c: string) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </label>
+              <label>Note<input value={editing.notes} onChange={(x) => setEditing({ ...editing, notes: x.target.value })} /></label>
+              <fieldset className="topics">
+                <legend>Fasce orarie</legend>
+                {(editing.e.slots ?? []).length ? (editing.e.slots as string[]).map((sl) => (
+                  <label key={sl} className="check"><input type="checkbox" checked={editing.slots.includes(sl)}
+                    onChange={(x) => setEditing({ ...editing, slots: x.target.checked ? [...editing.slots, sl] : editing.slots.filter((y) => y !== sl) })} /> {sl}</label>
+                )) : <span className="muted small">Orari non ancora pubblicati.</span>}
+              </fieldset>
+            </div>
+          )}
+          {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+        </Modal>
+      )}
     </>
   );
 }
@@ -519,6 +552,8 @@ export function Reports(_ctx: Ctx) {
   const [def, setDef] = useState<Record<string, { text: string; media: string }>>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [newOpen, setNewOpen] = useState(false);
+  const [defending, setDefending] = useState<J | null>(null);
   const ev = (evs.data ?? []).find((e: J) => e.id === f.event);
   const late = ev && new Date(ev.report_deadline).getTime() < Date.now();
   const sorted = useMemo(() => mine.data ?? [], [mine.data]);
@@ -528,13 +563,13 @@ export function Reports(_ctx: Ctx) {
     if (!f.event) return setMsg({ ok: false, text: "Scegli la gara." });
     if (!f.involved.length) return setMsg({ ok: false, text: "Scegli almeno un pilota segnalato." });
     if (!f.description.trim()) return setMsg({ ok: false, text: "Scrivi la tua versione dei fatti." });
-    if (late && !window.confirm("Sei oltre la scadenza del regolamento 7.3. Inviare comunque? Lo staff valuterà.")) return;
     setBusy(true);
     try {
       const code = await call<string>("pilota_submit_report", { p_event: f.event, p_session_kind: f.session, p_lap: f.lap, p_corner: f.corner,
         p_involved: f.involved, p_description: f.description, p_media: linesToUrls(f.media) });
       setMsg({ ok: true, text: `Segnalazione inviata: codice ${code}.` });
       setF({ event: "", session: "race", lap: "", corner: "", involved: [], description: "", media: "" });
+      setNewOpen(false);
       mine.reload();
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
     setBusy(false);
@@ -542,20 +577,24 @@ export function Reports(_ctx: Ctx) {
   async function defend(r: J) {
     const d = def[r.id] ?? { text: "", media: "" };
     if (!d.text.trim()) return setMsg({ ok: false, text: "Scrivi la tua versione dei fatti." });
-    if (new Date(r.defense_deadline).getTime() < Date.now() && !window.confirm("Sei oltre la scadenza per la difesa. Inviare comunque? Lo staff valuterà.")) return;
     try {
       await call("pilota_submit_defense", { p_report: r.id, p_text: d.text, p_media: linesToUrls(d.media) });
-      setMsg({ ok: true, text: "Difesa inviata." }); setDef({ ...def, [r.id]: { text: "", media: "" } }); mine.reload();
+      setMsg({ ok: true, text: "Difesa inviata." }); setDef({ ...def, [r.id]: { text: "", media: "" } }); setDefending(null); mine.reload();
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
   }
 
   return (
     <>
-      <h2>Segnalazioni</h2>
+      <div className="page-head">
+        <h2>Segnalazioni</h2>
+        <button className="btn primary" onClick={() => { setMsg(null); setNewOpen(true); }}>+ Nuova segnalazione</button>
+      </div>
       <Msg m={msg} />
-      <section className="crud">
-        <h3>Nuova segnalazione</h3>
-        <form className="form-grid card" onSubmit={submit}>
+      {newOpen && (
+        <Modal kicker="Nuova" title="Segnalazione" size="wide" busy={busy} onClose={() => setNewOpen(false)}
+          footer={<><button className="btn" disabled={busy} onClick={() => setNewOpen(false)}>Annulla</button>
+            <button className="btn primary" form="new-report" type="submit" disabled={busy}>{busy ? "Invio…" : late ? "Invia comunque" : "Invia segnalazione"}</button></>}>
+          <form id="new-report" className="form-grid" onSubmit={submit}>
           <label>Gara *
             <select value={f.event} onChange={(e) => setF({ ...f, event: e.target.value, involved: [] })}>
               <option value="">— scegli —</option>
@@ -582,11 +621,12 @@ export function Reports(_ctx: Ctx) {
           <label className="wide">Link clip video/immagini (uno per riga)<textarea rows={2} value={f.media} onChange={(e) => setF({ ...f, media: e.target.value })} /></label>
           <p className="small-note wide">Un video allegato viene guardato anche dall'IA che aiuta i giudici; se ce ne sono più di uno, viene letto solo il primo.</p>
           {ev && <p className={`small-note wide${late ? " alert-text" : ""}`}>Scadenza (regolamento 7.3): {fmtDateTime(ev.report_deadline)}{late ? " – scaduta: lo staff valuterà" : ""}</p>}
-          <div className="row"><button className="btn primary" disabled={busy}>{busy ? "Invio…" : "Invia segnalazione"}</button></div>
         </form>
-      </section>
+          {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+        </Modal>
+      )}
       <section className="crud">
-        <h3>Le mie segnalazioni e quelle che mi riguardano</h3>
+        <div className="row between"><h3>Le mie segnalazioni e quelle che mi riguardano <span className="muted count">{sorted.length}</span></h3></div>
         {sorted.map((r: J) => (
           <div key={r.id} className="card decision-card">
             <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
@@ -598,18 +638,30 @@ export function Reports(_ctx: Ctx) {
             {(r.media_urls ?? []).map((u: string) => <button key={u} className="btn small" onClick={() => void openLink(u)}>Clip</button>)}
             {(r.my_defenses ?? []).map((d: J, i: number) => <p key={i} className="ok-text">La mia difesa ({fmtDateTime(d.submitted_at)}): {d.text}</p>)}
             {r.i_am_involved && r.status === "open" && (
-              <div className="form-grid">
-                <label className="wide">La mia difesa<textarea rows={3} value={def[r.id]?.text ?? ""} onChange={(e) => setDef({ ...def, [r.id]: { text: e.target.value, media: def[r.id]?.media ?? "" } })} /></label>
-                <label className="wide">Link clip video/immagini (uno per riga)<textarea rows={2} value={def[r.id]?.media ?? ""} onChange={(e) => setDef({ ...def, [r.id]: { text: def[r.id]?.text ?? "", media: e.target.value } })} /></label>
-                <p className="small-note wide">Un video allegato viene guardato anche dall'IA che aiuta i giudici; se ce ne sono più di uno, viene letto solo il primo.</p>
-                <p className="small-note wide">Scadenza difesa: {fmtDateTime(r.defense_deadline)}</p>
-                <div className="row"><button className="btn primary" onClick={() => void defend(r)}>Invia difesa</button></div>
+              <div className="row between" style={{ flexWrap: "wrap" }}>
+                <span className="small-note" style={{ margin: 0 }}>Scadenza difesa: {fmtDateTime(r.defense_deadline)}</span>
+                <button className="btn small primary" onClick={() => { setMsg(null); setDefending(r); }}>Scrivi la difesa</button>
               </div>
             )}
           </div>
         ))}
         {!sorted.length && <p className="muted">Nessuna segnalazione.</p>}
       </section>
+      {defending && (() => {
+        const r = defending;
+        const lateD = new Date(r.defense_deadline).getTime() < Date.now();
+        return (
+          <Modal kicker="Difesa" title={`${r.code} · ${r.category_code} R${r.round} ${r.event}`} onClose={() => setDefending(null)}
+            footer={<><button className="btn" onClick={() => setDefending(null)}>Annulla</button><button className="btn primary" onClick={() => void defend(r)}>{lateD ? "Invia comunque" : "Invia difesa"}</button></>}>
+            <div className="info-box" style={{ marginBottom: 14 }}><span className="muted small">Segnalazione</span><span>{r.description}</span></div>
+            <label>La mia difesa *<textarea rows={4} value={def[r.id]?.text ?? ""} onChange={(e) => setDef({ ...def, [r.id]: { text: e.target.value, media: def[r.id]?.media ?? "" } })} /></label>
+            <label>Link clip video/immagini (uno per riga)<textarea rows={2} value={def[r.id]?.media ?? ""} onChange={(e) => setDef({ ...def, [r.id]: { text: def[r.id]?.text ?? "", media: e.target.value } })} /></label>
+            <p className="small-note">Un video allegato viene guardato anche dall'IA che aiuta i giudici; se ce ne sono più di uno, viene letto solo il primo.</p>
+            <p className={`small-note${lateD ? " alert-text" : ""}`} style={{ margin: 0 }}>Scadenza difesa: {fmtDateTime(r.defense_deadline)}{lateD ? " – scaduta: lo staff valuterà" : ""}</p>
+            {msg && !msg.ok && <p className="alert">{msg.text}</p>}
+          </Modal>
+        );
+      })()}
     </>
   );
 }

@@ -3,6 +3,7 @@ import type { Row } from "./CrudPage";
 import { useAuth } from "../lib/auth";
 import { supabase, supabaseUrl } from "../lib/supabase";
 import { openLink } from "../lib/twitch";
+import { ConfirmModal } from "./Modal";
 
 // Indirizzi del calendario DSP da aggiungere a Google Calendar (o iPhone / Outlook).
 // Una volta aggiunto, il calendario si aggiorna da solo (Google lo rilegge ogni qualche ora).
@@ -13,6 +14,7 @@ export default function CalendarFeed({ scopes }: { scopes: { code: string; label
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [askKey, setAskKey] = useState(false);
 
   const load = () => supabase.from("calendar_feed").select("*").eq("id", 1).maybeSingle().then(({ data }) => setFeed(data as Row | null));
   useEffect(() => { void load(); }, []);
@@ -26,7 +28,7 @@ export default function CalendarFeed({ scopes }: { scopes: { code: string; label
     catch { setMsg({ ok: false, text: "Copia non riuscita: seleziona l'indirizzo e copialo a mano." }); }
   }
   async function newKey() {
-    if (!window.confirm("Cambiare il codice? Tutti gli indirizzi attuali smettono di funzionare: chi li ha aggiunti dovrà aggiungere quelli nuovi.")) return;
+    setAskKey(false);
     const bytes = new Uint8Array(12);
     crypto.getRandomValues(bytes);
     const key = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -87,11 +89,13 @@ export default function CalendarFeed({ scopes }: { scopes: { code: string; label
           {isAdmin && (
             <div className="cal-admin">
               <span className="muted small">Amministrazione</span>
-              <button className="btn small" tabIndex={open ? 0 : -1} onClick={() => void newKey()}>Cambia codice</button>
+              <button className="btn small" tabIndex={open ? 0 : -1} onClick={() => setAskKey(true)}>Cambia codice</button>
               <button className="btn small" tabIndex={open ? 0 : -1} onClick={() => void toggle()}>{feed.enabled ? "Disattiva i calendari" : "Riattiva i calendari"}</button>
             </div>
           )}
           {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
+          {askKey && <ConfirmModal title="Cambiare il codice dei calendari?" confirmLabel="Cambia codice"
+            text="Tutti gli indirizzi attuali smettono di funzionare: chi li ha aggiunti dovrà aggiungere quelli nuovi." onConfirm={() => void newKey()} onClose={() => setAskKey(false)} />}
         </div>
       </div>
     </div>
