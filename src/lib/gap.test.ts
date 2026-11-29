@@ -19,6 +19,13 @@ describe("parseGap", () => {
     expect(parseGap("+1:05,868", false)?.gapMs).toBe(65868);
     expect(parseGap("+12:05.8", false)?.gapMs).toBe(725800);
   });
+  it("accetta le scritte italiane della schermata del gioco", () => {
+    expect(parseGap("RIT", false)?.status).toBe("dnf");
+    expect(parseGap("SQ", false)?.status).toBe("dsq");
+    expect(parseGap("NP", false)?.status).toBe("dnp");
+    expect(parseGap("+1 giro", false)?.lapsBehind).toBe(1);
+    expect(parseGap("+2 giri", false)?.lapsBehind).toBe(2);
+  });
   it("completa i millesimi mancanti", () => {
     expect(parseGap("+6,3", false)?.gapMs).toBe(6300);
     expect(parseGap("+6,34", false)?.gapMs).toBe(6340);

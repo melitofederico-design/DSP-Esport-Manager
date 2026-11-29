@@ -5,7 +5,8 @@ import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { parseGap } from "../lib/gap";
 import { readResultImage } from "../lib/ocr";
-import { driverCandidates, emptyLine, footerPicker, lineWarnings, ocrRowsToLines, teamCandidates, type Line } from "../lib/resultImport";
+import { driverCandidates, emptyLine, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, teamCandidates, type Line } from "../lib/resultImport";
+import type { OcrResult } from "../lib/ocr";
 import { defaultMessage, listChannels, publishTable, type Channel } from "../lib/discord";
 import { CATEGORY_LOGOS } from "../lib/logos";
 import { buildTable, type TableKind } from "../lib/tables";
@@ -31,6 +32,7 @@ const ADJ = [
   { value: "disqualification", label: "Squalifica" },
 ];
 
+type PngRead = { name: string; url: string; read: OcrResult };
 const num = (v: string): number | null => (v.trim() === "" || isNaN(Number(v)) ? null : Number(v));
 
 export default function Results() {
@@ -59,8 +61,9 @@ export default function Results() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [adjForm, setAdjForm] = useState<Row>({ result_id: "", kind: "time_penalty", seconds: "", points: "", reason: "" });
-  const [ocr, setOcr] = useState<{ done: number; total: number } | null>(null);
-  const [imageUrl, setImageUrl] = useState("");
+  const [ocr, setOcr] = useState<{ done: number; total: number; file: number; files: number } | null>(null);
+  const [reads, setReads] = useState<PngRead[]>([]);        // PNG letti per questa sessione (uno o due)
+  useEffect(() => { setReads([]); }, [eventId, kind]);
   // Discord: quando il risultato diventa ufficiale si pubblicano risultato e classifiche
   const [channels, setChannels] = useState<Channel[]>([]);
   const [autoDiscord, setAutoDiscord] = useState(true);
@@ -128,41 +131,61 @@ export default function Results() {
     return data;
   }
 
-  // Lettura automatica del PNG: compila la tabella, poi si controlla e si salva
-  async function importPng(file: File) {
-    if (!event) return;
+  // Lettura automatica dei PNG: compila la tabella, poi si controlla e si salva.
+  // Con 22 piloti la schermata del gioco ne mostra una parte: si caricano due PNG (insieme, oppure
+  // il secondo con "Aggiungi un altro PNG"); le righe si uniscono per posizione, senza doppioni.
+  async function importPngs(files: File[], add: boolean) {
+    if (!event || !files.length) return;
     setMsg(null);
     let ss = session;
     if (!ss) { ss = await createSession(false); if (!ss) return; }
-    setImageUrl(URL.createObjectURL(file));
-    setOcr({ done: 0, total: 1 });
-    try {
-      const r = await readResultImage(file, (done, total) => setOcr({ done, total }));
-      const driverCands = driverCandidates(drivers.rows, aliases.rows);
-      const { lines: out, skipped } = ocrRowsToLines(r.rows, driverCands, teamCandidates(teams.rows));
-      const pick = footerPicker(out, driverCands);
-      setLines(out);
-      setMeta((m) => ({
-        ...m,
-        pole_driver_id: pick(r.pole?.name), pole_time: r.pole?.time ?? "",
-        fastest_lap_driver_id: kind === "race" ? pick(r.fastestLap?.name) : "", fastest_lap_time: kind === "race" ? r.fastestLap?.time ?? "" : "",
-        driver_of_the_race_id: pick(r.driverOfTheRace),
-        winner_time: out[0]?.gap_text ?? "",
-      }));
-      const unknown = out.filter((l) => !l.driver_id).length;
-      const notes = [
-        `Letto il PNG: ${out.length} piloti.`,
-        unknown ? `${unknown} da scegliere a mano (evidenziati).` : "Tutti i piloti riconosciuti.",
-        r.kind && r.kind !== kind ? `Attenzione: il PNG sembra una ${r.kind === "sprint" ? "Sprint" : "Gara"}, ma hai selezionato ${kind === "sprint" ? "la Sprint" : "la Gara"}.` : "",
-        skipped.length ? `Ignorate righe senza pilota (${skipped.join(", ")}).` : "",
-        "Controlla con l'immagine e poi premi Salva risultato.",
-      ].filter(Boolean).join(" ");
-      setMsg({ ok: !unknown, text: notes });
-    } catch (e) {
-      setMsg({ ok: false, text: `Lettura del PNG non riuscita: ${e instanceof Error ? e.message : String(e)}` });
-    } finally {
-      setOcr(null);
+    const done: PngRead[] = add ? [...reads] : [];
+    const failed: string[] = [];
+    for (let k = 0; k < files.length; k++) {
+      const f = files[k];
+      setOcr({ done: 0, total: 1, file: k + 1, files: files.length });
+      try {
+        const read = await readResultImage(f, (d, t) => setOcr({ done: d, total: t, file: k + 1, files: files.length }));
+        done.push({ name: f.name, url: URL.createObjectURL(f), read });
+      } catch (e) {
+        failed.push(`${f.name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
+    setOcr(null);
+    setReads(done);
+    if (!done.length) { setMsg({ ok: false, text: `Lettura del PNG non riuscita. ${failed.join(" ")}` }); return; }
+    applyReads(done, failed, add);
+  }
+
+  function applyReads(all: PngRead[], failed: string[], added: boolean) {
+    const r = mergeReads(all.map((x) => x.read));
+    const driverCands = driverCandidates(drivers.rows, aliases.rows);
+    const roleOf = (id: string) => entries.rows.find((e) => e.driver_id === id)?.role as string | undefined;
+    const { lines: out, skipped } = ocrRowsToLines(r.rows, driverCands, teamCandidates(teams.rows), roleOf);
+    const pick = footerPicker(out, driverCands);
+    setLines(out);
+    setMeta((m) => ({
+      ...m,
+      pole_driver_id: pick(r.pole?.name), pole_time: r.pole?.time ?? "",
+      fastest_lap_driver_id: kind === "race" ? pick(r.fastestLap?.name) : "", fastest_lap_time: kind === "race" ? r.fastestLap?.time ?? "" : "",
+      driver_of_the_race_id: pick(r.driverOfTheRace),
+      // tempo del vincitore solo se c'è la 1ª posizione
+      winner_time: r.rows[0] && (r.rows[0].pos ?? 1) === 1 ? out[0]?.gap_text ?? "" : m.winner_time ?? "",
+    }));
+    const unknown = out.filter((l) => !l.driver_id).length;
+    const catCode = String(cats.rows.find((c) => c.id === cat)?.code ?? "");
+    const notes = [
+      `Letto ${all.length === 1 ? "il PNG" : `${all.length} PNG`}: ${r.rows.filter((x) => !x.missing).length} piloti.`,
+      unknown ? `${unknown} da scegliere a mano (evidenziati).` : "Tutti i piloti riconosciuti.",
+      r.kind && r.kind !== kind ? `Attenzione: il PNG sembra una ${r.kind === "sprint" ? "Sprint" : "Gara"}, ma hai selezionato ${kind === "sprint" ? "la Sprint" : "la Gara"}.` : "",
+      r.series && catCode && r.series !== catCode.toUpperCase() ? `Attenzione: il PNG è di ${r.series.replace("F", "Formula ")}, ma hai selezionato la categoria ${catCode}.` : "",
+      ...r.notes,
+      skipped.length ? `Ignorate righe senza pilota (${skipped.join(", ")}).` : "",
+      failed.length ? `Non letti: ${failed.join(" ")}` : "",
+      added ? "Le correzioni fatte a mano prima di aggiungere il PNG vanno ricontrollate." : "",
+      "Controlla con le immagini e poi premi Salva risultato.",
+    ].filter(Boolean).join(" ");
+    setMsg({ ok: !unknown && !r.notes.length && !failed.length, text: notes });
   }
 
   async function newDriverFromRead(i: number) {
@@ -295,7 +318,7 @@ export default function Results() {
         <label>Gara
           <select value={`${eventId}|${kind}`} onChange={(e) => {
             const [id, k] = e.target.value.split("|");
-            setEventId(id); setKind(k === "sprint" ? "sprint" : "race"); setImageUrl("");
+            setEventId(id); setKind(k === "sprint" ? "sprint" : "race"); setReads([]);
           }}>
             {events.rows.length === 0 && <option value="|race">— nessuna gara —</option>}
             {events.rows.flatMap((e) => {
@@ -321,23 +344,34 @@ export default function Results() {
             <div>
               <strong>Carica il PNG del risultato</strong>
               <p className="small-note" style={{ margin: "4px 0 0" }}>
-                L'app legge piloti, team, distacchi, pole e giro veloce. Poi controlli e premi Salva: nulla viene salvato prima.
+                La schermata dei risultati del gioco: l'app legge posizioni, piloti, team, griglia, soste, distacchi, punti, pole (chi partiva 1°) e giro veloce (il tempo in viola).
+                Con più piloti di quelli visibili servono due PNG: scegli entrambi insieme, oppure aggiungi il secondo dopo; le righe ripetute si contano una volta sola.
+                Poi controlli e premi Salva: nulla viene salvato prima.
               </p>
             </div>
-            <label className="btn primary" style={{ display: "inline-flex", alignItems: "center", margin: 0, color: "var(--on-accent)" }}>
-              {ocr ? `Lettura… ${Math.round((ocr.done / Math.max(1, ocr.total)) * 100)}%` : "Scegli PNG"}
-              <input type="file" accept="image/png,image/jpeg" style={{ display: "none" }} disabled={!!ocr}
-                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importPng(f); }} />
-            </label>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <label className="btn primary" style={{ display: "inline-flex", alignItems: "center", margin: 0, color: "var(--on-accent)" }}>
+                {ocr ? `Lettura${ocr.files > 1 ? ` ${ocr.file}/${ocr.files}` : ""}… ${Math.round((ocr.done / Math.max(1, ocr.total)) * 100)}%` : "Scegli PNG"}
+                <input type="file" accept="image/png,image/jpeg,image/webp" multiple style={{ display: "none" }} disabled={!!ocr}
+                  onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void importPngs(f, false); }} />
+              </label>
+              {reads.length > 0 && !ocr && (
+                <label className="btn" style={{ display: "inline-flex", alignItems: "center", margin: 0 }}>
+                  Aggiungi un altro PNG
+                  <input type="file" accept="image/png,image/jpeg,image/webp" multiple style={{ display: "none" }}
+                    onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void importPngs(f, true); }} />
+                </label>
+              )}
+            </div>
           </div>
           {ocr && ocr.done === 0 && <p className="small-note">La prima lettura prepara il riconoscimento del testo: può richiedere qualche secondo in più.</p>}
         </div>
       )}
 
-      {imageUrl && session && (
+      {reads.length > 0 && session && (
         <details className="card" open>
-          <summary style={{ cursor: "pointer" }}>Immagine caricata (per il controllo)</summary>
-          <img src={imageUrl} alt="PNG del risultato" style={{ width: "100%", marginTop: 10, borderRadius: 8 }} />
+          <summary style={{ cursor: "pointer" }}>{reads.length === 1 ? "Immagine caricata (per il controllo)" : `Immagini caricate (${reads.length}) (per il controllo)`}</summary>
+          {reads.map((x) => <img key={x.url} src={x.url} alt={`PNG del risultato: ${x.name}`} style={{ width: "100%", marginTop: 10, borderRadius: 8 }} />)}
         </details>
       )}
 

@@ -1,6 +1,7 @@
 // Lettura dei PNG dei risultati DSP ("RACE RESULTS" / "SPRINT RESULTS") direttamente sul computer:
 // il riconoscimento del testo (Tesseract) gira dentro l'app, nessuna immagine viene inviata fuori.
 import { createWorker, type Worker } from "tesseract.js";
+import { assignPositions, cellBoxes, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findRows, isPurple, okLap, okNum, okTime, parseTitle, trimInvalidTail, type Word } from "./gameTable";
 
 type Box = [number, number, number, number]; // x0, y0, x1, y1 in pixel del modello
 type Layout = {
@@ -28,9 +29,15 @@ const LAYOUTS: Layout[] = [
 export type OcrRow = {
   driver: string; wildCard: boolean; team: string; grid: string; pit: string;
   penalty: string; gap: string; points: string; bonus: string;
+  pos?: number;            // posizione letta (schermata del gioco): serve a unire due PNG
+  best?: string;           // giro migliore (schermata del gioco)
+  fastest?: boolean;       // giro migliore scritto in viola = giro più veloce della gara
+  missing?: boolean;       // posizione non presente in nessun PNG: riga vuota da completare
 };
 export type OcrResult = {
+  format: "game" | "dsp"; // schermata del gioco o vecchio PNG DSP
   kind: "race" | "sprint" | null;
+  series: string | null;   // "F1", "F2"... se scritto nel titolo
   rows: OcrRow[];
   pole: { name: string; time: string } | null;
   fastestLap: { name: string; time: string } | null;
@@ -98,8 +105,142 @@ async function read(w: Worker, canvas: HTMLCanvasElement): Promise<string> {
 
 const PSM_LINE = "7" as unknown as import("tesseract.js").PSM;
 
+const PSM_SPARSE = "11" as unknown as import("tesseract.js").PSM;
+const PSM_BLOCK = "6" as unknown as import("tesseract.js").PSM;
+
+// Ritaglio per numeri e tempi: ingrandito, in bianco e nero (testo nero su bianco) e con un margine bianco intorno,
+// che aiuta Tesseract a leggere anche le cifre singole
+function bwCell(img: HTMLImageElement, b: Box, scale: number, pad = 10): HTMLCanvasElement {
+  const [x0, y0, x1, y1] = b.map(Math.round) as Box;
+  const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0);
+  const c = document.createElement("canvas");
+  c.width = (w + pad * 2) * scale; c.height = (h + pad * 2) * scale;
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, x0, y0, w, h, pad * scale, pad * scale, w * scale, h * scale);
+  const d = ctx.getImageData(0, 0, c.width, c.height);
+  const px = d.data;
+  const g = new Float32Array(px.length / 4);
+  let min = 255, max = 0;
+  for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+    if (px[i + 3] === 0) { g[j] = -1; continue; }          // margine (vuoto)
+    const v = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+    g[j] = v; if (v < min) min = v; if (v > max) max = v;
+  }
+  const thr = (min + max) / 2;                               // testo chiaro su fondo scuro
+  for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+    const v = g[j] >= 0 && g[j] > thr ? 0 : 255;
+    px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
+  }
+  ctx.putImageData(d, 0, 0);
+  return c;
+}
+
+// Legge un PNG dei risultati: prima prova la schermata del gioco (colonne trovate dalle intestazioni),
+// se non trova le intestazioni usa il vecchio PNG DSP a misure fisse.
 export async function readResultImage(file: File, onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
   const img = await loadImage(file);
+  const w = await getWorker();
+  await w.setParameters({ tessedit_pageseg_mode: PSM_SPARSE, tessedit_char_whitelist: "" });
+  const page = await w.recognize(whole(img));
+  const words: Word[] = page.data.words.map((x) => ({ t: x.text, x0: x.bbox.x0, y0: x.bbox.y0, x1: x.bbox.x1, y1: x.bbox.y1 }));
+  const hd = findHeader(words);
+  if (hd) return readGameTable(img, w, words, hd, onProgress);
+  return readDspLayout(img, w, onProgress);
+}
+
+function whole(img: HTMLImageElement): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext("2d")!.drawImage(img, 0, 0);
+  return c;
+}
+
+// Quanti pixel viola ci sono nel riquadro (giro più veloce)
+function purpleCount(img: HTMLImageElement, b: Box): number {
+  const [x0, y0, x1, y1] = b.map(Math.round) as Box;
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, x1 - x0); c.height = Math.max(1, y1 - y0);
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(img, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+  const d = ctx.getImageData(0, 0, c.width, c.height).data;
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (isPurple(d[i], d[i + 1], d[i + 2])) n++;
+  return n;
+}
+
+async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd: NonNullable<ReturnType<typeof findHeader>>,
+  onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
+  const { ys, pitch } = findRows(words, hd, img.naturalHeight);
+  if (!ys.length) throw new Error("Tabella trovata, ma nessuna riga leggibile.");
+  const boxes = ys.map((y) => cellBoxes(hd, y, pitch));
+  const total = ys.length * 8;
+  let done = 0;
+  const tick = () => onProgress?.(++done, total);
+  type K = keyof (typeof boxes)[number];
+  // nomi e scuderie: testo libero
+  const text = async (k: K) => {
+    await w.setParameters({ tessedit_pageseg_mode: PSM_LINE, tessedit_char_whitelist: "" });
+    const out: string[] = [];
+    for (const b of boxes) { out.push(await read(w, cell(img, b[k]))); tick(); }
+    return out;
+  };
+  // numeri e tempi: immagine in bianco e nero con margine; se la lettura non ha la forma attesa
+  // si riprova con un altro ingrandimento (3, poi 2, poi 4)
+  const strict = async (k: K, wl: string, fix: (t: string, i: number) => string, ok: (v: string, i: number) => boolean) => {
+    await w.setParameters({ tessedit_pageseg_mode: PSM_BLOCK, tessedit_char_whitelist: wl });
+    const out: string[] = [];
+    for (let i = 0; i < boxes.length; i++) {
+      let first = "";
+      for (const scale of [3, 2, 4]) {
+        const v = fix(await read(w, bwCell(img, boxes[i][k], scale)), i);
+        if (scale === 3) first = v;
+        if (ok(v, i)) { first = v; break; }
+      }
+      out.push(first); tick();
+    }
+    return out;
+  };
+  const drv = await text("drv");
+  const team = await text("team");
+  const pos = await strict("pos", "0123456789", digits, okNum);
+  const position = assignPositions(pos);
+  const grid = await strict("grid", "0123456789", digits, okNum);
+  const pit = await strict("pit", "0123456789", digits, okNum);
+  const pts = await strict("pts", "0123456789", digits, okNum);
+  const best = await strict("best", "0123456789:.,", cleanLap, okLap);
+  const time = await strict("time", "0123456789:.,+ giroGIRORITSQNPDFLAPlap", (t, i) => cleanTime(t, position[i] === 1), (v, i) => okTime(v, position[i] === 1));
+  await w.setParameters({ tessedit_pageseg_mode: PSM_LINE, tessedit_char_whitelist: "" });
+
+  const purple = boxes.map((b) => purpleCount(img, b.best));
+  const area = (pitch * 0.84) * (hd.time.x0 - hd.best.x0);
+  const maxP = Math.max(...purple);
+  const rows: OcrRow[] = trimInvalidTail(ys.map((_, i) => ({
+    pos: position[i],
+    driver: cleanName(drv[i]),
+    wildCard: false,
+    team: cleanTeam(team[i]),
+    grid: grid[i],
+    pit: pit[i],
+    penalty: "",
+    gap: time[i],
+    points: pts[i],
+    bonus: "",
+    best: best[i],
+    fastest: maxP > area * 0.01 && purple[i] === maxP,
+  })));
+  const { kind, series } = parseTitle(words, hd);
+  const fl = rows.find((r) => r.fastest);
+  const pole = rows.find((r) => r.grid === "1");
+  return {
+    format: "game", kind, series, rows,
+    pole: pole ? { name: pole.driver, time: "" } : null,           // nella schermata non c'è il tempo della pole
+    fastestLap: fl ? { name: fl.driver, time: fl.best ?? "" } : null,
+    driverOfTheRace: null,
+  };
+}
+
+async function readDspLayout(img: HTMLImageElement, w: Worker, onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
   const W = img.naturalWidth, H = img.naturalHeight;
   const lay = H / W > 0.72 ? LAYOUTS[0] : LAYOUTS[1];
   const sx = W / lay.w, sy = H / lay.h;
@@ -107,7 +248,6 @@ export async function readResultImage(file: File, onProgress?: (done: number, to
   const rowBox = (i: number, col: [number, number]): Box =>
     box(col[0], lay.y0 + lay.rh * i + 2, col[1], lay.y0 + lay.rh * (i + 1) - 2);
 
-  const w = await getWorker();
   const total = lay.rows * 8 + 4;
   let done = 0;
   const tick = () => onProgress?.(++done, total);
@@ -165,7 +305,9 @@ export async function readResultImage(file: File, onProgress?: (done: number, to
   const dotr = find(/Driver\s*of\s*The\s*Race\s*:?\s*(.+)$/i);
 
   return {
+    format: "dsp",
     kind: /SPRINT/i.test(title) ? "sprint" : /RACE/i.test(title) ? "race" : null,
+    series: null,
     rows,
     pole: pole ? { name: pole[1].trim(), time: pole[2] } : null,
     fastestLap: fl ? { name: fl[1].trim(), time: fl[2] } : null,

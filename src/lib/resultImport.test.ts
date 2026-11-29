@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OcrRow } from "./ocr";
-import { driverCandidates, footerPicker, lineWarnings, ocrRowsToLines, teamCandidates, emptyLine, type Line } from "./resultImport";
+import { driverCandidates, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, teamCandidates, emptyLine, type Line } from "./resultImport";
 
 const drivers = [
   { id: "d1", nickname: "CarloOriglia" },
@@ -115,5 +115,78 @@ describe("lineWarnings", () => {
       "Riga 2: distacco \"???\" non riconosciuto.",
       "MarcoRossi non è iscritto in questa categoria: è un sostituto o una wild card?",
     ]);
+  });
+});
+
+describe("mergeReads (uno o due PNG della schermata del gioco)", () => {
+  type R = import("./ocr").OcrResult;
+  const g = (pos: number, driver: string, extra: Partial<OcrRow> = {}): OcrRow => row({ pos, driver, gap: pos === 1 ? "48:49,319" : `+${pos},000`, best: "1:44,000", ...extra });
+  const read = (rows: OcrRow[], over: Partial<R> = {}): R => ({ format: "game", kind: "race", series: "F1", rows, pole: null, fastestLap: null, driverOfTheRace: null, ...over });
+  const first = read([1, 2, 3, 4, 5, 6].map((p) => g(p, `P${p}`, p === 1 ? { grid: "3" } : p === 4 ? { grid: "1" } : {})));
+  const second = read([4, 5, 6, 7, 8].map((p) => g(p, `P${p}`, p === 7 ? { fastest: true, best: "1:42,870" } : p === 4 ? { grid: "1" } : {})));
+
+  it("unisce due PNG che si sovrappongono, senza doppioni", () => {
+    const m = mergeReads([first, second]);
+    expect(m.rows.map((r) => r.pos)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(m.notes).toEqual([]);
+    expect(m.kind).toBe("race");
+  });
+  it("l'ordine dei PNG non conta", () => {
+    expect(mergeReads([second, first]).rows.map((r) => r.driver)).toEqual(mergeReads([first, second]).rows.map((r) => r.driver));
+  });
+  it("giro veloce dal tempo in viola e pole da chi partiva 1°", () => {
+    const m = mergeReads([first, second]);
+    expect(m.fastestLap).toEqual({ name: "P7", time: "1:42,870" });
+    expect(m.pole).toEqual({ name: "P4", time: "" });
+  });
+  it("stesso PNG caricato due volte: avviso", () => {
+    const m = mergeReads([first, first]);
+    expect(m.rows).toHaveLength(6);
+    expect(m.notes[0]).toMatch(/non aggiunge piloti/);
+  });
+  it("posizioni mancanti: righe vuote al loro posto e avviso", () => {
+    const m = mergeReads([second]);
+    expect(m.rows.map((r) => r.pos)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(m.rows.slice(0, 3).every((r) => r.missing)).toBe(true);
+    expect(m.notes[0]).toMatch(/Mancano le posizioni 1, 2, 3/);
+  });
+  it("stessa posizione con piloti diversi nei due PNG: avviso", () => {
+    const other = read([g(5, "Qualcunaltro"), g(6, "P6")]);
+    expect(mergeReads([first, other]).notes[0]).toMatch(/Posizione 5/);
+  });
+  it("Gara e Sprint mescolate, o categorie diverse: avviso", () => {
+    expect(mergeReads([first, read(second.rows, { kind: "sprint" })]).notes[0]).toMatch(/Gara, l'altro una Sprint/);
+    expect(mergeReads([first, read(second.rows, { series: "F2" })]).notes[0]).toMatch(/categorie diverse/);
+  });
+  it("due piloti partiti 1° (griglia letta male): pole da scegliere a mano", () => {
+    const m = mergeReads([read([g(1, "A", { grid: "1" }), g(2, "B", { grid: "1" })])]);
+    expect(m.pole).toBeNull();
+    expect(m.notes[0]).toMatch(/pole a mano/);
+  });
+  it("vecchio PNG DSP (senza posizioni): righe come sono", () => {
+    const m = mergeReads([read([row({ driver: "A" }), row({ driver: "B" })], { format: "dsp", pole: { name: "A", time: "1:30,000" } })]);
+    expect(m.rows.map((r) => r.driver)).toEqual(["A", "B"]);
+    expect(m.pole?.name).toBe("A");
+  });
+});
+
+describe("ocrRowsToLines con la schermata del gioco", () => {
+  it("righe mancanti e nomi illeggibili restano al loro posto (l'ordine d'arrivo non si sposta)", () => {
+    const rows: OcrRow[] = [
+      row({ pos: 1, missing: true }),
+      row({ pos: 2, driver: "", gap: "+3,000", grid: "4" }),
+      row({ pos: 3, driver: "RickyRDV", gap: "DNP" }),
+      row({ pos: 4, driver: "xq", gap: "DNP" }),
+    ];
+    const { lines, skipped } = ocrRowsToLines(rows, dc, tc);
+    expect(lines).toHaveLength(4);
+    expect(lines[0].driver_id).toBe("");
+    expect(lines[1]).toMatchObject({ driver_id: "", gap_text: "+3,000", grid: "4" });
+    expect(lines[2].driver_id).toBe("d2");
+    expect(skipped).toEqual([]);
+  });
+  it("wild card dalle iscrizioni", () => {
+    const { lines } = ocrRowsToLines([row({ pos: 1, driver: "RickyRDV", gap: "45:00,000" })], dc, tc, (id) => (id === "d2" ? "wild_card" : "official"));
+    expect(lines[0].role).toBe("wild_card");
   });
 });

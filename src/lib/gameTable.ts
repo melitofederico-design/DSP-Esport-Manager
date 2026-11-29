@@ -1,0 +1,157 @@
+// Lettura della schermata dei risultati del gioco ("RISULTATI (TOTALI)", F1 in italiano o in inglese):
+// tutta la parte di calcolo, senza immagini né Tesseract, così si verifica con i test (gameTable.test.ts).
+//
+// La schermata non ha una misura fissa (risoluzione del gioco, ritagli): le colonne si trovano
+// dalle intestazioni (POS., PILOTA, SCUDERIA, GRIGLIA, SOSTE, MIGLIORE, TEMPO, PTI.) e le righe
+// dal testo letto sotto di esse. Tutte le misure sono relative all'altezza di una riga.
+
+export type Word = { t: string; x0: number; y0: number; x1: number; y1: number };
+export type Box = [number, number, number, number]; // x0, y0, x1, y1
+
+export const COLS = ["pos", "drv", "team", "grid", "pit", "best", "time", "pts"] as const;
+export type Col = (typeof COLS)[number];
+export type Header = Record<Col, Word>;
+
+const HEAD: Record<Col, RegExp> = {
+  pos: /^POS\.?$/i,
+  drv: /^(PILOTA|DRIVER)$/i,
+  team: /^(SCUDERIA|TEAM)$/i,
+  grid: /^(GRIGLIA|GRID)$/i,
+  pit: /^(SOSTE|STOPS|PITS?)$/i,
+  best: /^(MIGLIORE|BEST)$/i,
+  time: /^(TEMPO|TIME)$/i,
+  pts: /^(PTI|PTS|PUNTI|POINTS)\.?$/i,
+};
+
+const yc = (w: Word) => (w.y0 + w.y1) / 2;
+const xc = (w: Word) => (w.x0 + w.x1) / 2;
+const clean = (t: string) => t.replace(/[^A-Za-z.]/g, "");
+
+// Intestazioni della tabella: tutte sulla stessa riga, da sinistra a destra nell'ordine previsto
+export function findHeader(words: Word[]): Header | null {
+  for (const p of words.filter((w) => HEAD.pos.test(clean(w.t)))) {
+    const h = p.y1 - p.y0;
+    const same = words.filter((w) => Math.abs(yc(w) - yc(p)) < h);
+    const out: Partial<Header> = { pos: p };
+    for (const c of COLS.slice(1)) {
+      const m = same.filter((w) => HEAD[c].test(clean(w.t)) && w.x0 > p.x0).sort((a, b) => a.x0 - b.x0)[0];
+      if (m) out[c] = m;
+    }
+    if (COLS.every((c) => out[c]) && COLS.every((c, i) => i === 0 || out[c]!.x0 > out[COLS[i - 1]]!.x0)) return out as Header;
+  }
+  return null;
+}
+
+// Centri verticali delle righe della tabella e distanza tra una riga e l'altra.
+// Una riga a metà (tagliata dal bordo dell'immagine) non viene presa.
+export function findRows(words: Word[], hd: Header, imgH: number): { ys: number[]; pitch: number } {
+  const hh = hd.pos.y1 - hd.pos.y0;
+  const left = hd.pos.x0 - hh * 2, right = hd.pts.x1 + hh * 2;
+  const ys = words
+    .filter((w) => w.y0 > hd.pos.y1 + hh * 0.3 && xc(w) > left && xc(w) < right && w.t.replace(/[^A-Za-z0-9]/g, "").length > 0)
+    .map(yc).sort((a, b) => a - b);
+  // raggruppa le parole della stessa riga
+  const groups: number[][] = [];
+  for (const y of ys) {
+    const g = groups[groups.length - 1];
+    if (g && y - g[g.length - 1] < hh * 0.8) g.push(y); else groups.push([y]);
+  }
+  // si tengono solo i gruppi con almeno 2 parole (pos + pilota, tempo...): le scritte isolate non sono righe
+  const centers = groups.filter((g) => g.length >= 2).map((g) => g.reduce((a, b) => a + b, 0) / g.length);
+  if (centers.length === 0) return { ys: [], pitch: 0 };
+  const diffs = centers.slice(1).map((c, i) => c - centers[i]).filter((d) => d > hh * 1.5).sort((a, b) => a - b);
+  const pitch = diffs.length ? diffs[Math.floor(diffs.length / 2)] : hh * 2.7;
+  // righe a passo regolare dalla prima: si accetta una riga se c'è testo vicino (anche una sola riga mancante in mezzo)
+  const out: number[] = [];
+  const near = (y: number) => centers.find((c) => Math.abs(c - y) < pitch * 0.35);
+  let y = centers[0], misses = 0;
+  while (y + pitch * 0.45 <= imgH && misses < 2) {
+    const c = near(y);
+    if (c !== undefined) { out.push(c); y = c + pitch; misses = 0; }
+    else { misses++; if (near(y + pitch) !== undefined) out.push(y); y += pitch; }
+  }
+  return { ys: out, pitch };
+}
+
+// Riquadri delle celle di una riga (in pixel dell'immagine)
+export function cellBoxes(hd: Header, y: number, pitch: number): Record<Col, Box> {
+  const p = pitch, top = y - p * 0.42, bot = y + p * 0.42;
+  const b = (x0: number, x1: number): Box => [x0, top, x1, bot];
+  return {
+    pos: b(hd.pos.x0 - p * 0.15, hd.pos.x0 + p * 0.75),
+    // bandiera, logo del team e simbolo della piattaforma occupano circa 2,6 righe di larghezza prima del nome
+    drv: b(hd.drv.x0 + p * 2.58, hd.team.x0 - p * 0.15),
+    team: b(hd.team.x0 + p * 0.25, hd.grid.x0 - p * 0.2),       // salta la barretta colorata del team
+    grid: b(hd.grid.x0 - p * 0.15, hd.pit.x0 - p * 0.15),
+    pit: b(hd.pit.x0 - p * 0.15, hd.best.x0 - p * 0.15),
+    best: b(hd.best.x0 - p * 0.15, hd.time.x0 - p * 0.15),
+    time: b(hd.time.x0 - p * 0.15, hd.pts.x0 - p * 0.3),
+    pts: b(hd.pts.x0 - p * 0.3, hd.pts.x1 + p * 0.3),
+  };
+}
+
+// Gara o Sprint e serie ("FORMULA 1", "FORMULA 2") dalle scritte sopra la tabella
+export function parseTitle(words: Word[], hd: Header): { kind: "race" | "sprint" | null; series: string | null } {
+  const above = words.filter((w) => w.y1 < hd.pos.y0).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0).map((w) => w.t).join(" ");
+  const kind = /\bSPRINT\b/i.test(above) ? "sprint" : /\b(GARA|RACE|GRAND\s+PRIX|GP)\b/i.test(above) ? "race" : null;
+  const s = /FORMULA\s*([123])\b/i.exec(above);
+  return { kind, series: s ? `F${s[1]}` : null };
+}
+
+// Posizioni: le righe di una schermata sono consecutive. Si prende lo scostamento (posizione − numero di riga)
+// che compare più spesso tra quelle lette: un numero letto male non sposta tutta la classifica.
+export function assignPositions(read: string[]): number[] {
+  const votes = new Map<number, number>();
+  read.forEach((t, i) => {
+    const n = parseInt(t.replace(/\D/g, ""), 10);
+    if (n >= 1 && n <= 40) votes.set(n - i, (votes.get(n - i) ?? 0) + 1);
+  });
+  let off = 1, best = 0;
+  for (const [o, v] of votes) if (v > best || (v === best && o < off)) { off = o; best = v; }
+  return read.map((_, i) => i + off);
+}
+
+// Nome del pilota: via i segni rimasti dai simboli prima del nome
+export function cleanName(t: string): string {
+  return t.replace(/[|"'“”‘’]+/g, " ").replace(/^[^A-Za-z0-9]+/, "").replace(/[^A-Za-z0-9]+$/, "").replace(/\s+/g, " ").trim();
+}
+// Scuderia: via la barretta colorata se è finita nel ritaglio ("I Alpine", "|McLaren")
+export function cleanTeam(t: string): string {
+  return t.replace(/^[\s|!_\-\[\](){}]+/, "").replace(/^[Il1]\s+/, "").replace(/\s+/g, " ").trim();
+}
+export const digits = (t: string) => t.replace(/\D/g, "");
+
+// Colonna TEMPO -> stessa forma usata finora nel database: tempo del vincitore, "+6,348", "+1 Lap", "DNF", "DSQ", "DNP"
+export function cleanTime(t: string, first: boolean): string {
+  const s = t.replace(/\s+/g, " ").trim().toUpperCase();
+  const letters = s.replace(/[^A-Z]/g, "");
+  if (!s) return "";
+  if (/^(RIT|RITIRATO|DNF)$/.test(letters)) return "DNF";
+  if (/^(SQ|SQU|SQUALIFICATO|DSQ|DQ)$/.test(letters)) return "DSQ";
+  if (/^(NP|NONPARTITO|DNS|DNP)$/.test(letters)) return "DNP";
+  if (/GIR|LAP/.test(letters)) { const n = /(\d+)/.exec(s); return `+${n ? n[1] : "1"} Lap`; }
+  let v = s.replace(/[^0-9:.,+]/g, "");
+  if (first) return v.replace(/^\+/, "");
+  if (/^[#4*]\d/.test(v) && !/^\d{1,2}[:.,]\d/.test(v)) v = "+" + v.slice(1);   // "+" letto come "4"
+  if (/^\d/.test(v)) v = "+" + v;
+  return v;
+}
+export const cleanLap = (t: string) => t.replace(/[^0-9:.,]/g, "");
+
+// Forma attesa delle celle: se la lettura non la rispetta si riprova con un ingrandimento diverso
+export const okNum = (v: string) => /^\d{1,2}$/.test(v);
+export const okLap = (v: string) => /^\d{1,2}:\d{2}[.,]\d{3}$/.test(v);
+export function okTime(v: string, first: boolean): boolean {
+  if (/^(DNF|DSQ|DNP)$/.test(v) || /^\+\d+ Lap$/.test(v)) return true;
+  return first ? /^(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{3}$/.test(v) : /^\+(\d{1,2}:)?(\d{1,2}:)?\d{1,2}[.,]\d{3}$/.test(v);
+}
+
+// Righe in fondo senza giro migliore né tempo validi (sfondo sotto la tabella, riga tagliata): si tolgono
+export function trimInvalidTail<T extends { best?: string; gap: string; pos?: number }>(rows: T[]): T[] {
+  let n = rows.length;
+  while (n > 0 && !okLap(rows[n - 1].best ?? "") && !okTime(rows[n - 1].gap, rows[n - 1].pos === 1)) n--;
+  return rows.slice(0, n);
+}
+
+// Il giro più veloce è scritto in viola
+export const isPurple = (r: number, g: number, b: number) => b - g > 55 && r - g > 40 && b > 100;
