@@ -1,0 +1,82 @@
+# DSP eSport Manager – istruzioni per Claude Code
+
+Gestionale dei campionati DSP eSport Community: Tauri 2 + React + TypeScript (Windows e Android),
+database e funzioni su Supabase (progetto "DSP Esport", id `ifavpgrthpnfximuykaf`).
+L'app, i commenti e i messaggi di commit sono in **italiano**; scrivi all'utente in italiano semplice.
+
+## Autorizzazioni del proprietario (30/11/2026)
+
+Il proprietario del progetto ha autorizzato Claude Code a lavorare **in autonomia**, senza chiedere
+conferma ogni volta, per:
+
+1. **Unire in `main`** le pull request, quando tutti i controlli di GitHub sono verdi (commit di merge, non squash).
+2. **Pubblicare l'app** (Windows + Android) **a ogni modifica pronta**: versione, note in `CHANGELOG.md`, rilascio.
+3. **Ripubblicare le Edge Functions** su Supabase quando vengono modificate.
+4. **Eseguire le migrazioni** sul database vero.
+
+Restano **sempre da chiedere prima**:
+- migrazioni che cancellano o modificano dati esistenti (`delete`, `update` di righe, `drop`, `truncate`,
+  cambi di tipo che perdono informazioni);
+- tutto ciò che riguarda segreti, chiavi, utenti/permessi reali e i dati personali dei piloti;
+- cambiare il servizio IA o i suoi costi; disattivare controlli o test.
+
+Mai pubblicare con un test rosso, mai saltare o disattivare un test per far passare una build.
+
+## Comandi
+
+- `npm run typecheck` – controllo dei tipi
+- `npm test` – test della logica (Vitest, file `src/**/*.test.ts`)
+- `bash scripts/test-db.sh` – migrazioni + test SQL su un Postgres **vuoto di prova** (vedi README, "Test automatici")
+- `npx vite build` – build web (la build vera dell'app la fa GitHub)
+
+## Come si lavora
+
+1. Ramo di lavoro (mai direttamente su `main`), commit piccoli e descritti, in fondo a ogni commit
+   la riga `Co-Authored-By: Claude …` (il merge 940bbce segna l'inizio dello sviluppo con Claude Code).
+2. Test: `npm run typecheck && npm test`; se tocchi `supabase/migrations` o `supabase/tests`, anche `scripts/test-db.sh`.
+   Ogni funzione nuova del database: `revoke all … from public, anon;` + `grant execute … to authenticated`
+   (o `to service_role`); il test 0039 controlla che nessuna resti aperta.
+3. Pull request verso `main` con descrizione in italiano; attesa dei controlli "Test" e "Test database".
+4. Merge in `main` quando è tutto verde.
+
+## Pubblicare una nuova versione
+
+1. Aumenta la versione **negli stessi 4 punti**: `package.json`, `src-tauri/tauri.conf.json`,
+   `src-tauri/Cargo.toml`, riga "Versione attuale" del `README.md`.
+   Correzioni: 0.33.0 → 0.33.1; novità: 0.33.x → 0.34.0.
+2. In `CHANGELOG.md` aggiungi in cima la sezione `### X.Y.Z – gg/mm/aaaa`: è il testo che staff e piloti
+   leggono in "Cerca aggiornamenti" e nella Release su GitHub. Scrivilo per loro (cosa cambia nell'uso),
+   non per programmatori.
+3. Versione + note passano da pull request e merge come ogni altra modifica.
+4. Da `main` lancia il workflow **"Rilascio (Windows + Android)"** (`release.yml`, input `pubblica=true`):
+   `gh api -X POST repos/melitofederico-design/DSP-Esport-Manager/actions/workflows/release.yml/dispatches -f ref=main -F 'inputs[pubblica]=true'`
+5. Segui l'esecuzione (`gh api …/actions/runs`) fino alla fine e controlla che Windows e Android siano verdi.
+   Se fallisce: leggi i log, correggi, nuova versione di correzione. Non lasciare una versione a metà.
+
+## Edge Functions (Supabase)
+
+- Si pubblicano con lo strumento Supabase `deploy_edge_function` (file completo).
+- `verify_jwt`: **true** per `race-control-ai`, `discord-post`, `admin-users`; **false** per tutte le altre
+  (`twitch`, `lmu-sync`, `segnalazioni-sync`, `calendario`, `registrazione`, `aggiornamenti`, `auth-bridge`:
+  si autenticano da sole). Non cambiarlo.
+- Prima: `deno check` (in questo ambiente `esm.sh` può essere bloccato: usa una import map che lo
+  rimanda a `npm:@supabase/supabase-js@2`). Dopo: controlla nei log di Supabase le prime chiamate.
+- Segreti già impostati su Supabase: `GEMINI_API_KEY`, `GROQ_API_KEY`, `RELEASE_TOKEN` e gli altri del README.
+  Non leggerli, non copiarli mai nel codice.
+
+## Migrazioni
+
+- File numerati in `supabase/migrations` (la 0004 con i nomi reali non è nel repository: nei test è
+  sostituita da `supabase/ci/seed_0004_fake.sql`). Ogni migrazione deve poter essere rieseguita.
+- Prima `scripts/test-db.sh` verde, poi eseguila sul database vero (strumento Supabase), poi il suo file
+  di test se c'è (termina con un "errore voluto" che annulla i dati di prova).
+
+## Regole sportive già decise con DSP (non cambiarle senza chiedere)
+
+- **Distacchi dai PNG**: nel distacco va sempre il **tempo**, mai la penalità. Il distacco mostrato dal gioco
+  comprende già la penalità (la classifica "Risultati (totali)" è quella finale): non si sommano secondi.
+  La penalità va solo in "Pen. gioco" (`+3 Sec`). Se il distacco non si vede in nessun PNG: avviso, mai inventarlo.
+- **Ruolo nei risultati**: iscritto alla categoria → Pilota ufficiale o Wild card (dalla sua iscrizione);
+  iscritto a un'altra categoria della stagione → Sostituto; non iscritto → Sostituto, segnalato.
+- I controlli sportivi sono avvisi, mai blocchi; gli amministratori possono correggere tutto a mano.
+- L'IA di Race Control propone soltanto: la decisione la registra sempre un giudice.
