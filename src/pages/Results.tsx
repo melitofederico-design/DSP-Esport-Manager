@@ -4,8 +4,9 @@ import type { Row } from "../components/CrudPage";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { parseGap } from "../lib/gap";
-import { bestMatch, type Candidate } from "../lib/match";
 import { readResultImage } from "../lib/ocr";
+import { driverCandidates, emptyLine, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, roleFor, teamCandidates, type Line } from "../lib/resultImport";
+import type { OcrResult } from "../lib/ocr";
 import { defaultMessage, listChannels, publishTable, type Channel } from "../lib/discord";
 import { CATEGORY_LOGOS } from "../lib/logos";
 import { buildTable, type TableKind } from "../lib/tables";
@@ -31,13 +32,7 @@ const ADJ = [
   { value: "disqualification", label: "Squalifica" },
 ];
 
-type Line = {
-  id?: string; version?: number; driver_id: string; team_id: string; role: string;
-  gap_text: string; grid: string; pits: string; game_penalty: string; png_points: string; notes: string;
-  read?: string;      // nome letto nel PNG, se non riconosciuto con sicurezza
-};
-
-const emptyLine = (): Line => ({ driver_id: "", team_id: "", role: "official", gap_text: "", grid: "", pits: "", game_penalty: "", png_points: "", notes: "" });
+type PngRead = { name: string; url: string; read: OcrResult };
 const num = (v: string): number | null => (v.trim() === "" || isNaN(Number(v)) ? null : Number(v));
 
 export default function Results() {
@@ -54,6 +49,10 @@ export default function Results() {
   const teams = useRows("teams", "name", (q) => q.eq("game_id", gid), gid, !!gid);
   const aliases = useRows("driver_aliases", "alias");
   const entries = useRows("entries", "race_number", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
+  // iscrizioni di tutta la stagione (tutte le categorie): servono a riconoscere sostituti e wild card
+  const seasonEntries = useRows("entries", "race_number", (q) => q.eq("season_id", s.seasonId), s.seasonId, !!s.seasonId);
+  const catCode = (id: string) => String(cats.rows.find((c) => c.id === id)?.code ?? "altra categoria");
+  const roleOf = (driverId: string) => roleFor(driverId, cat, seasonEntries.rows, catCode);
 
   const [eventId, setEventId] = useState("");
   const event = events.rows.find((e) => e.id === eventId) ?? null;
@@ -66,8 +65,9 @@ export default function Results() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [adjForm, setAdjForm] = useState<Row>({ result_id: "", kind: "time_penalty", seconds: "", points: "", reason: "" });
-  const [ocr, setOcr] = useState<{ done: number; total: number } | null>(null);
-  const [imageUrl, setImageUrl] = useState("");
+  const [ocr, setOcr] = useState<{ done: number; total: number; file: number; files: number } | null>(null);
+  const [reads, setReads] = useState<PngRead[]>([]);        // PNG letti per questa sessione (uno o due)
+  useEffect(() => { setReads([]); }, [eventId, kind]);
   // Discord: quando il risultato diventa ufficiale si pubblicano risultato e classifiche
   const [channels, setChannels] = useState<Channel[]>([]);
   const [autoDiscord, setAutoDiscord] = useState(true);
@@ -114,21 +114,8 @@ export default function Results() {
   const canEdit = official ? can("results", "approve") : can("results", session ? "update" : "create");
 
   // Avvisi (non bloccanti) sulle righe in modifica
-  const warnings = useMemo(() => {
-    const out: string[] = [];
-    const seen = new Set<string>();
-    lines.forEach((l, i) => {
-      if (!l.driver_id) { out.push(l.read ? `Riga ${i + 1}: "${l.read}" non riconosciuto, sceglilo dall'elenco o crealo.` : `Riga ${i + 1}: manca il pilota.`); return; }
-      if (seen.has(l.driver_id)) out.push(`${driverName(l.driver_id)} compare due volte.`);
-      seen.add(l.driver_id);
-      if (l.gap_text && !parseGap(l.gap_text, i === 0)) out.push(`Riga ${i + 1}: distacco "${l.gap_text}" non riconosciuto.`);
-      const e = entries.rows.find((x) => x.driver_id === l.driver_id);
-      if (l.role !== "substitute" && !e) out.push(`${driverName(l.driver_id)} non è iscritto in questa categoria: è un sostituto o una wild card?`);
-      if (l.role === "official" && e && l.team_id && e.team_id && e.team_id !== l.team_id) out.push(`${driverName(l.driver_id)} corre con un team diverso dal suo: controlla il titolo.`);
-    });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, entries.rows, drivers.rows]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const warnings = useMemo(() => lineWarnings(lines, entries.rows, driverName), [lines, entries.rows, drivers.rows]);
 
   async function createSession(prefill = true): Promise<Row | null> {
     if (!event) return null;
@@ -148,74 +135,79 @@ export default function Results() {
     return data;
   }
 
-  // Lettura automatica del PNG: compila la tabella, poi si controlla e si salva
-  async function importPng(file: File) {
-    if (!event) return;
+  // Lettura automatica dei PNG: compila la tabella, poi si controlla e si salva.
+  // Con 22 piloti la schermata del gioco ne mostra una parte: si caricano due PNG (insieme, oppure
+  // il secondo con "Aggiungi un altro PNG"); le righe si uniscono per posizione, senza doppioni.
+  async function importPngs(files: File[], add: boolean) {
+    if (!event || !files.length) return;
     setMsg(null);
     let ss = session;
     if (!ss) { ss = await createSession(false); if (!ss) return; }
-    setImageUrl(URL.createObjectURL(file));
-    setOcr({ done: 0, total: 1 });
-    try {
-      const r = await readResultImage(file, (done, total) => setOcr({ done, total }));
-      const driverCands: Candidate<string>[] = [
-        ...drivers.rows.map((d) => ({ text: d.nickname as string, value: d.id as string })),
-        ...aliases.rows.map((a) => ({ text: a.alias as string, value: a.driver_id as string })),
-      ];
-      const teamCands: Candidate<string>[] = teams.rows.flatMap((t) => [
-        { text: t.name as string, value: t.id as string },
-        ...(t.short_name ? [{ text: t.short_name as string, value: t.id as string }] : []),
-      ]);
-      const out: Line[] = [];
-      const skipped: string[] = [];
-      r.rows.forEach((row, i) => {
-        const name = row.driver.trim();
-        if (!name || /^[-–—_.]+$/.test(name)) return;              // sedile vacante ("-")
-        const d = bestMatch(name, driverCands);
-        const g = parseGap(row.gap, out.length === 0);
-        if (d.score < 0.4 && g?.status === "dnp") { skipped.push(`riga ${i + 1}`); return; }
-        const sure = d.score >= 0.75 && d.score - d.second >= 0.08;
-        const t = bestMatch(row.team, teamCands);
-        const pts = row.points === "" ? null : Number(row.points) + (row.bonus ? Number(row.bonus.replace("+", "")) : 0);
-        out.push({
-          driver_id: sure ? (d.value ?? "") : "",
-          team_id: t.score >= 0.6 ? (t.value ?? "") : "",
-          role: row.wildCard ? "wild_card" : "official",
-          gap_text: row.gap, grid: row.grid, pits: row.pit, game_penalty: row.penalty,
-          png_points: pts === null || isNaN(pts) ? "" : String(pts), notes: "",
-          read: sure ? undefined : name,
-        });
-      });
-      // Pole, giro veloce, pilota del giorno: cercati tra i piloti di questa gara
-      const inRace = new Set(out.map((l) => l.driver_id).filter(Boolean));
-      const footCands = driverCands.filter((c) => inRace.has(c.value));
-      const pick = (n?: string | null) => {
-        if (!n) return "";
-        const m = bestMatch(n, footCands);
-        return m.score >= 0.6 ? (m.value ?? "") : "";
-      };
-      setLines(out);
-      setMeta((m) => ({
-        ...m,
-        pole_driver_id: pick(r.pole?.name), pole_time: r.pole?.time ?? "",
-        fastest_lap_driver_id: kind === "race" ? pick(r.fastestLap?.name) : "", fastest_lap_time: kind === "race" ? r.fastestLap?.time ?? "" : "",
-        driver_of_the_race_id: pick(r.driverOfTheRace),
-        winner_time: out[0]?.gap_text ?? "",
-      }));
-      const unknown = out.filter((l) => !l.driver_id).length;
-      const notes = [
-        `Letto il PNG: ${out.length} piloti.`,
-        unknown ? `${unknown} da scegliere a mano (evidenziati).` : "Tutti i piloti riconosciuti.",
-        r.kind && r.kind !== kind ? `Attenzione: il PNG sembra una ${r.kind === "sprint" ? "Sprint" : "Gara"}, ma hai selezionato ${kind === "sprint" ? "la Sprint" : "la Gara"}.` : "",
-        skipped.length ? `Ignorate righe senza pilota (${skipped.join(", ")}).` : "",
-        "Controlla con l'immagine e poi premi Salva risultato.",
-      ].filter(Boolean).join(" ");
-      setMsg({ ok: !unknown, text: notes });
-    } catch (e) {
-      setMsg({ ok: false, text: `Lettura del PNG non riuscita: ${e instanceof Error ? e.message : String(e)}` });
-    } finally {
-      setOcr(null);
+    const done: PngRead[] = add ? [...reads] : [];
+    const failed: string[] = [];
+    for (let k = 0; k < files.length; k++) {
+      const f = files[k];
+      setOcr({ done: 0, total: 1, file: k + 1, files: files.length });
+      try {
+        const read = await readResultImage(f, (d, t) => setOcr({ done: d, total: t, file: k + 1, files: files.length }));
+        done.push({ name: f.name, url: URL.createObjectURL(f), read });
+      } catch (e) {
+        failed.push(`${f.name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
+    setOcr(null);
+    setReads(done);
+    if (!done.length) { setMsg({ ok: false, text: `Lettura del PNG non riuscita. ${failed.join(" ")}` }); return; }
+    applyReads(done, failed, add);
+  }
+
+  function applyReads(all: PngRead[], failed: string[], added: boolean) {
+    const r = mergeReads(all.map((x) => x.read));
+    const driverCands = driverCandidates(drivers.rows, aliases.rows);
+    const { lines: out, skipped } = ocrRowsToLines(r.rows, driverCands, teamCandidates(teams.rows), (id) => roleOf(id).role);
+    const pick = footerPicker(out, driverCands);
+    setLines(out);
+    setMeta((m) => ({
+      ...m,
+      pole_driver_id: pick(r.pole?.name), pole_time: r.pole?.time ?? "",
+      fastest_lap_driver_id: kind === "race" ? pick(r.fastestLap?.name) : "", fastest_lap_time: kind === "race" ? r.fastestLap?.time ?? "" : "",
+      driver_of_the_race_id: pick(r.driverOfTheRace),
+      // tempo del vincitore solo se c'è la 1ª posizione
+      winner_time: r.rows[0] && (r.rows[0].pos ?? 1) === 1 ? out[0]?.gap_text ?? "" : m.winner_time ?? "",
+    }));
+    const unknown = out.filter((l) => !l.driver_id).length;
+    const catCode = String(cats.rows.find((c) => c.id === cat)?.code ?? "");
+    const notes = [
+      `Letto ${all.length === 1 ? "il PNG" : `${all.length} PNG`}: ${r.rows.filter((x) => !x.missing).length} piloti.`,
+      unknown ? `${unknown} da scegliere a mano (evidenziati).` : "Tutti i piloti riconosciuti.",
+      r.kind && r.kind !== kind ? `Attenzione: il PNG sembra una ${r.kind === "sprint" ? "Sprint" : "Gara"}, ma hai selezionato ${kind === "sprint" ? "la Sprint" : "la Gara"}.` : "",
+      r.series && catCode && r.series !== catCode.toUpperCase() ? `Attenzione: il PNG è di ${r.series.replace("F", "Formula ")}, ma hai selezionato la categoria ${catCode}.` : "",
+      ...rolesSummary(out),
+      ...r.notes,
+      skipped.length ? `Ignorate righe senza pilota (${skipped.join(", ")}).` : "",
+      failed.length ? `Non letti: ${failed.join(" ")}` : "",
+      added ? "Le correzioni fatte a mano prima di aggiungere il PNG vanno ricontrollate." : "",
+      "Controlla con le immagini e poi premi Salva risultato.",
+    ].filter(Boolean).join(" ");
+    setMsg({ ok: !unknown && !r.notes.length && !failed.length, text: notes });
+  }
+
+  // Riepilogo dei ruoli riconosciuti in automatico (sostituti e wild card), da controllare prima di salvare
+  function rolesSummary(ls: Line[]): string[] {
+    const subs: string[] = [], wild: string[] = [], unknown: string[] = [];
+    ls.forEach((l) => {
+      if (!l.driver_id) return;
+      const r = roleOf(l.driver_id);
+      const n = String(driverName(l.driver_id));
+      if (r.role === "wild_card") wild.push(n);
+      else if (r.role === "substitute" && r.unregistered) unknown.push(n);
+      else if (r.role === "substitute") subs.push(`${n} (${r.from})`);
+    });
+    return [
+      subs.length ? `Sostituti da un'altra categoria: ${subs.join(", ")}.` : "",
+      wild.length ? `Wild card: ${wild.join(", ")}.` : "",
+      unknown.length ? `Non iscritti a nessuna categoria, messi come sostituti: ${unknown.join(", ")}. Controlla.` : "",
+    ].filter(Boolean);
   }
 
   async function newDriverFromRead(i: number) {
@@ -225,7 +217,7 @@ export default function Results() {
     const { data, error } = await supabase.from("drivers").insert({ nickname: l.read.trim(), notes: "Creato dalla lettura di un PNG dei risultati: controlla il nickname." }).select("id").single();
     if (error) return setMsg({ ok: false, text: error.message });
     await drivers.reload();
-    setLine(i, { driver_id: data.id, read: undefined });
+    setLine(i, { driver_id: data.id, read: undefined, role: "substitute" });   // pilota nuovo: non iscritto
   }
 
   function move(i: number, d: -1 | 1) {
@@ -348,7 +340,7 @@ export default function Results() {
         <label>Gara
           <select value={`${eventId}|${kind}`} onChange={(e) => {
             const [id, k] = e.target.value.split("|");
-            setEventId(id); setKind(k === "sprint" ? "sprint" : "race"); setImageUrl("");
+            setEventId(id); setKind(k === "sprint" ? "sprint" : "race"); setReads([]);
           }}>
             {events.rows.length === 0 && <option value="|race">— nessuna gara —</option>}
             {events.rows.flatMap((e) => {
@@ -374,23 +366,36 @@ export default function Results() {
             <div>
               <strong>Carica il PNG del risultato</strong>
               <p className="small-note" style={{ margin: "4px 0 0" }}>
-                L'app legge piloti, team, distacchi, pole e giro veloce. Poi controlli e premi Salva: nulla viene salvato prima.
+                La schermata dei risultati del gioco: l'app legge posizioni, piloti, team, griglia, soste, distacchi, punti, pole (chi partiva 1°) e giro veloce (il tempo in viola).
+                Con più piloti di quelli visibili servono due PNG: scegli entrambi insieme, oppure aggiungi il secondo dopo; le righe ripetute si contano una volta sola.
+                Nel distacco va sempre il tempo, mai la penalità: se il gioco mostra la penalità al posto del tempo (x1 (+3 sec.)) il distacco si prende dall'altro PNG
+                (il tempo del gioco comprende già la penalità); se manca, aggiungi uno screenshot della stessa schermata fatto qualche secondo dopo o scrivilo a mano.
+                Poi controlli e premi Salva: nulla viene salvato prima.
               </p>
             </div>
-            <label className="btn primary" style={{ display: "inline-flex", alignItems: "center", margin: 0, color: "var(--on-accent)" }}>
-              {ocr ? `Lettura… ${Math.round((ocr.done / Math.max(1, ocr.total)) * 100)}%` : "Scegli PNG"}
-              <input type="file" accept="image/png,image/jpeg" style={{ display: "none" }} disabled={!!ocr}
-                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importPng(f); }} />
-            </label>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <label className="btn primary" style={{ display: "inline-flex", alignItems: "center", margin: 0, color: "var(--on-accent)" }}>
+                {ocr ? `Lettura${ocr.files > 1 ? ` ${ocr.file}/${ocr.files}` : ""}… ${Math.round((ocr.done / Math.max(1, ocr.total)) * 100)}%` : "Scegli PNG"}
+                <input type="file" accept="image/png,image/jpeg,image/webp" multiple style={{ display: "none" }} disabled={!!ocr}
+                  onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void importPngs(f, false); }} />
+              </label>
+              {reads.length > 0 && !ocr && (
+                <label className="btn" style={{ display: "inline-flex", alignItems: "center", margin: 0 }}>
+                  Aggiungi un altro PNG
+                  <input type="file" accept="image/png,image/jpeg,image/webp" multiple style={{ display: "none" }}
+                    onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void importPngs(f, true); }} />
+                </label>
+              )}
+            </div>
           </div>
           {ocr && ocr.done === 0 && <p className="small-note">La prima lettura prepara il riconoscimento del testo: può richiedere qualche secondo in più.</p>}
         </div>
       )}
 
-      {imageUrl && session && (
+      {reads.length > 0 && session && (
         <details className="card" open>
-          <summary style={{ cursor: "pointer" }}>Immagine caricata (per il controllo)</summary>
-          <img src={imageUrl} alt="PNG del risultato" style={{ width: "100%", marginTop: 10, borderRadius: 8 }} />
+          <summary style={{ cursor: "pointer" }}>{reads.length === 1 ? "Immagine caricata (per il controllo)" : `Immagini caricate (${reads.length}) (per il controllo)`}</summary>
+          {reads.map((x) => <img key={x.url} src={x.url} alt={`PNG del risultato: ${x.name}`} style={{ width: "100%", marginTop: 10, borderRadius: 8 }} />)}
         </details>
       )}
 
@@ -438,7 +443,7 @@ export default function Results() {
                       <td>
                         <select value={l.driver_id} disabled={!canEdit} style={!l.driver_id ? { borderColor: "var(--danger)" } : undefined} onChange={(e) => {
                           const en = entries.rows.find((x) => x.driver_id === e.target.value);
-                          setLine(i, { driver_id: e.target.value, team_id: l.team_id || en?.team_id || "", read: undefined });
+                          setLine(i, { driver_id: e.target.value, team_id: l.team_id || en?.team_id || "", read: undefined, ...(e.target.value ? { role: roleOf(e.target.value).role } : {}) });
                         }}>
                           <option value="">—</option>
                           {drivers.rows.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}

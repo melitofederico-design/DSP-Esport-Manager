@@ -1,0 +1,22 @@
+name: Test
+
+# Controllo automatico a ogni push e pull request: tipi TypeScript e test della logica (Vitest).
+# Non usa il database né i segreti.
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Installa dipendenze
+        run: npm install
+      - name: Controllo dei tipi
+        run: npm run typecheck
+      - name: Test
+        run: npm test

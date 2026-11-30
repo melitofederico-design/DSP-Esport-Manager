@@ -1,0 +1,205 @@
+// Logica della pagina "Risultati di gara" senza interfaccia: dalle righe lette nel PNG alle righe
+// da controllare, e gli avvisi (mai bloccanti) mostrati prima del salvataggio.
+// Separata dalla pagina per poterla verificare con i test automatici (resultImport.test.ts).
+import type { Row } from "../components/CrudPage";
+import { parseGap } from "./gap";
+import { bestMatch, similarity, type Candidate } from "./match";
+import { okLap, okTime } from "./gameTable";
+import type { OcrResult, OcrRow } from "./ocr";
+
+// Uno o più PNG della stessa sessione (con 22 piloti la schermata del gioco ne mostra una parte:
+// servono due PNG, con alcune righe in comune). Le righe si uniscono per posizione: una posizione
+// che compare in entrambi i PNG si tiene una volta sola.
+export type MergedRead = Pick<OcrResult, "kind" | "series" | "pole" | "fastestLap" | "driverOfTheRace"> & { rows: OcrRow[]; notes: string[] };
+
+const lapMs = (t: string) => {
+  const m = /^(\d{1,2}):(\d{2})[.,](\d{3})$/.exec(t);
+  return m ? (+m[1] * 60 + +m[2]) * 1000 + +m[3] : Infinity;
+};
+
+// Stessa posizione letta in due PNG: ogni dato si prende da dove è leggibile. In particolare il distacco:
+// il gioco, nella colonna TEMPO, alterna ogni pochi secondi il distacco e la penalità ("x1 (+3 sec.)").
+// Il distacco mostrato comprende già la penalità (la classifica è quella finale), quindi non si somma nulla:
+// se in un PNG c'è la penalità e nell'altro il distacco, si tiene il distacco.
+function combine(a: OcrRow, b: OcrRow): { merged: OcrRow; filled: boolean } {
+  const first = a.pos === 1;
+  let filled = false;
+  const pick = (x: string, y: string, ok: (v: string) => boolean) => {
+    if (ok(x)) return x;
+    if (ok(y)) { filled = true; return y; }
+    return x || y;
+  };
+  const merged: OcrRow = {
+    ...a,
+    driver: a.driver || b.driver,
+    team: a.team || b.team,
+    grid: pick(a.grid, b.grid, (v) => v !== ""),
+    pit: pick(a.pit, b.pit, (v) => v !== ""),
+    points: pick(a.points, b.points, (v) => v !== ""),
+    best: pick(a.best ?? "", b.best ?? "", okLap),
+    gap: pick(a.gap, b.gap, (v) => okTime(v, first)),
+    penalty: a.penalty || b.penalty,
+    fastest: !!(a.fastest || b.fastest),
+  };
+  return { merged, filled };
+}
+
+export function mergeReads(reads: OcrResult[]): MergedRead {
+  const notes: string[] = [];
+  const kinds = [...new Set(reads.map((r) => r.kind).filter(Boolean))];
+  const series = [...new Set(reads.map((r) => r.series).filter(Boolean))];
+  if (kinds.length > 1) notes.push("Attenzione: i PNG non sono della stessa sessione (uno è una Gara, l'altro una Sprint).");
+  if (series.length > 1) notes.push(`Attenzione: i PNG sono di categorie diverse (${series.join(", ")}).`);
+  const base = { kind: kinds.length === 1 ? kinds[0] : null, series: series.length === 1 ? series[0] : null, driverOfTheRace: reads.find((r) => r.driverOfTheRace)?.driverOfTheRace ?? null };
+
+  // vecchio PNG DSP (senza posizioni): righe nell'ordine in cui sono
+  if (reads.some((r) => r.rows.some((x) => x.pos === undefined))) {
+    return { ...base, rows: reads.flatMap((r) => r.rows), pole: reads.find((r) => r.pole)?.pole ?? null, fastestLap: reads.find((r) => r.fastestLap)?.fastestLap ?? null, notes };
+  }
+
+  const byPos = new Map<number, OcrRow>();
+  reads.forEach((r, k) => {
+    let useful = 0;
+    for (const row of r.rows) {
+      const p = row.pos!;
+      const prev = byPos.get(p);
+      if (!prev) { byPos.set(p, row); useful++; continue; }
+      // stessa posizione in due PNG: deve essere lo stesso pilota
+      if (row.driver && prev.driver && similarity(row.driver, prev.driver) < 0.6) {
+        notes.push(`Posizione ${p}: nei PNG c'è "${prev.driver}" e "${row.driver}". Controlla quale è giusto.`);
+      }
+      const { merged, filled } = combine(prev, row);
+      byPos.set(p, merged);
+      if (filled) useful++;
+      if (okTime(prev.gap, p === 1) && okTime(row.gap, p === 1) && prev.gap !== row.gap) {
+        notes.push(`Posizione ${p}: distacco "${prev.gap}" in un PNG e "${row.gap}" nell'altro. Controlla quale è giusto.`);
+      }
+    }
+    if (k > 0 && useful === 0) notes.push(`Il PNG n. ${k + 1} non aggiunge nulla: forse è lo stesso caricato due volte.`);
+  });
+  // le posizioni che mancano restano come righe vuote: così l'ordine d'arrivo salvato è giusto
+  const last = Math.max(0, ...byPos.keys());
+  const missing = Array.from({ length: last }, (_, i) => i + 1).filter((p) => !byPos.has(p));
+  if (missing.length) notes.push(`Mancano le posizioni ${missing.join(", ")}: carica anche l'altro PNG o completale a mano.`);
+  const empty = (pos: number): OcrRow => ({ pos, missing: true, driver: "", wildCard: false, team: "", grid: "", pit: "", penalty: "", gap: "", points: "", bonus: "" });
+  const rows = Array.from({ length: last }, (_, i) => byPos.get(i + 1) ?? empty(i + 1));
+  // penalità al posto del distacco in tutti i PNG: il distacco non si inventa, va scritto a mano
+  const noGap = rows.filter((x) => !x.missing && x.penalty && !okTime(x.gap, x.pos === 1)).map((x) => x.pos);
+  if (noGap.length) notes.push(`Posizion${noGap.length > 1 ? "i" : "e"} ${noGap.join(", ")}: nel PNG al posto del distacco c'è la penalità. Scrivi il distacco a mano (quello del gioco comprende già la penalità) oppure aggiungi uno screenshot della stessa schermata fatto qualche secondo dopo.`);
+
+  // giro veloce: il tempo in viola (se più PNG ne segnalano uno, il più basso); pole: chi partiva 1° in griglia
+  const fl = rows.filter((r) => r.fastest).sort((a, b) => lapMs(a.best ?? "") - lapMs(b.best ?? ""))[0];
+  const poles = rows.filter((r) => r.grid === "1");
+  if (poles.length > 1) notes.push("Più piloti risultano partiti 1° in griglia: scegli la pole a mano.");
+  return {
+    ...base, rows, notes,
+    fastestLap: fl ? { name: fl.driver, time: fl.best ?? "" } : null,
+    pole: poles.length === 1 ? { name: poles[0].driver, time: "" } : null,
+  };
+}
+
+export type Line = {
+  id?: string; version?: number; driver_id: string; team_id: string; role: string;
+  gap_text: string; grid: string; pits: string; game_penalty: string; png_points: string; notes: string;
+  read?: string;      // nome letto nel PNG, se non riconosciuto con sicurezza
+};
+
+export const emptyLine = (): Line => ({ driver_id: "", team_id: "", role: "official", gap_text: "", grid: "", pits: "", game_penalty: "", png_points: "", notes: "" });
+
+// Soglie dell'abbinamento automatico (0 = nessuna somiglianza, 1 = identico)
+export const DRIVER_SURE = 0.75;     // pilota assegnato da solo solo se così simile...
+export const DRIVER_MARGIN = 0.08;   // ...e staccato almeno così dal secondo più simile
+export const DRIVER_EMPTY = 0.4;     // sotto questa soglia una riga DNP è un sedile vuoto
+export const TEAM_SURE = 0.6;
+export const FOOTER_SURE = 0.6;      // pole, giro veloce, pilota del giorno
+
+// Nickname e alias dei piloti; nome completo e nome breve dei team
+export function driverCandidates(drivers: Row[], aliases: Row[]): Candidate<string>[] {
+  return [
+    ...drivers.map((d) => ({ text: d.nickname as string, value: d.id as string })),
+    ...aliases.map((a) => ({ text: a.alias as string, value: a.driver_id as string })),
+  ];
+}
+export function teamCandidates(teams: Row[]): Candidate<string>[] {
+  return teams.flatMap((t) => [
+    { text: t.name as string, value: t.id as string },
+    ...(t.short_name ? [{ text: t.short_name as string, value: t.id as string }] : []),
+  ]);
+}
+
+// Ruolo del pilota in questa gara, dalle iscrizioni della stagione (regolamento 5.3 e 5.4, migrazioni 0007 e 0008):
+//  - iscritto a questa categoria come "Pilota ufficiale" -> official   (punti pilota e team)
+//  - iscritto a questa categoria come "Wild card"        -> wild_card  (punti team; punti pilota accumulati, 5.4.2)
+//  - iscritto a un'altra categoria della stagione        -> substitute (sostituto: solo punti team)
+//  - non iscritto a nessuna categoria                    -> substitute, da controllare
+// Le iscrizioni ritirate non contano.
+export type RoleInfo = { role: "official" | "wild_card" | "substitute"; from?: string; unregistered?: boolean };
+export function roleFor(driverId: string, categoryId: string, seasonEntries: Row[], categoryCode: (id: string) => string): RoleInfo {
+  const mine = seasonEntries.filter((e) => e.driver_id === driverId && e.status !== "withdrawn");
+  const here = mine.find((e) => e.category_id === categoryId);
+  if (here) return { role: here.role === "wild_card" ? "wild_card" : "official" };
+  const other = mine[0];
+  if (other) return { role: "substitute", from: categoryCode(other.category_id as string) };
+  return { role: "substitute", unregistered: true };
+}
+
+// Righe lette nel PNG -> righe della tabella. Un pilota viene assegnato da solo solo se il
+// riconoscimento è sicuro; altrimenti resta vuoto con il nome letto, da scegliere a mano.
+// roleOf: ruolo del pilota in questa gara dalle iscrizioni (vedi roleFor); la schermata del gioco non lo indica
+export function ocrRowsToLines(rows: OcrRow[], driverCands: Candidate<string>[], teamCands: Candidate<string>[],
+  roleOf?: (driverId: string) => string | undefined): { lines: Line[]; skipped: string[] } {
+  const out: Line[] = [];
+  const skipped: string[] = [];
+  rows.forEach((row, i) => {
+    if (row.missing) { out.push(emptyLine()); return; }          // posizione non letta in nessun PNG
+    const name = row.driver.trim();
+    // vecchio PNG DSP: "-" = sedile vacante. Nella schermata del gioco ogni riga è un pilota:
+    // se il nome non si legge la riga resta, da completare a mano, per non spostare le posizioni
+    if (row.pos === undefined && (!name || /^[-–—_.]+$/.test(name))) return;
+    const d = bestMatch(name, driverCands);
+    const g = parseGap(row.gap, out.length === 0);
+    if (row.pos === undefined && d.score < DRIVER_EMPTY && g?.status === "dnp") { skipped.push(`riga ${row.pos ?? i + 1}`); return; }
+    const sure = d.score >= DRIVER_SURE && d.score - d.second >= DRIVER_MARGIN;
+    const t = bestMatch(row.team, teamCands);
+    const pts = row.points === "" ? null : Number(row.points) + (row.bonus ? Number(row.bonus.replace("+", "")) : 0);
+    const driverId = sure ? (d.value ?? "") : "";
+    out.push({
+      driver_id: driverId,
+      team_id: t.score >= TEAM_SURE ? (t.value ?? "") : "",
+      // ruolo dalle iscrizioni (ufficiale / wild card / sostituto); vecchio PNG DSP: l'asterisco segna la wild card
+      role: row.wildCard ? "wild_card" : (driverId && roleOf?.(driverId)) || "official",
+      gap_text: row.gap, grid: row.grid, pits: row.pit, game_penalty: row.penalty,
+      png_points: pts === null || isNaN(pts) ? "" : String(pts), notes: "",
+      read: sure ? undefined : name,
+    });
+  });
+  return { lines: out, skipped };
+}
+
+// Pole, giro veloce, pilota del giorno: cercati solo tra i piloti di questa gara
+export function footerPicker(lines: Line[], driverCands: Candidate<string>[]): (name?: string | null) => string {
+  const inRace = new Set(lines.map((l) => l.driver_id).filter(Boolean));
+  const footCands = driverCands.filter((c) => inRace.has(c.value));
+  return (n) => {
+    if (!n) return "";
+    const m = bestMatch(n, footCands);
+    return m.score >= FOOTER_SURE ? (m.value ?? "") : "";
+  };
+}
+
+// Avvisi (non bloccanti) sulle righe in modifica
+export function lineWarnings(lines: Line[], entries: Row[], driverName: (id: unknown) => string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  lines.forEach((l, i) => {
+    if (!l.driver_id) { out.push(l.read ? `Riga ${i + 1}: "${l.read}" non riconosciuto, sceglilo dall'elenco o crealo.` : `Riga ${i + 1}: manca il pilota.`); return; }
+    if (seen.has(l.driver_id)) out.push(`${driverName(l.driver_id)} compare due volte.`);
+    seen.add(l.driver_id);
+    if (!l.gap_text.trim()) out.push(`Riga ${i + 1}: manca il distacco (tempo in secondi, oppure DNF / DNP / DSQ).`);
+    else if (!parseGap(l.gap_text, i === 0)) out.push(`Riga ${i + 1}: distacco "${l.gap_text}" non riconosciuto.`);
+    const e = entries.find((x) => x.driver_id === l.driver_id);
+    if (l.role !== "substitute" && !e) out.push(`${driverName(l.driver_id)} non è iscritto in questa categoria: è un sostituto o una wild card?`);
+    if (l.role === "official" && e && l.team_id && e.team_id && e.team_id !== l.team_id) out.push(`${driverName(l.driver_id)} corre con un team diverso dal suo: controlla il titolo.`);
+  });
+  return out;
+}

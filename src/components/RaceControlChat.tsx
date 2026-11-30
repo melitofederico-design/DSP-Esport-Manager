@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
+import { AI_SLOW_TEXT, AI_TIMEOUT_MS, invokeErrorText, useElapsed } from "../lib/aiWait";
 
 // Chat persistente tra giudici su una segnalazione. Un giudice può scrivere un
 // messaggio semplice (visibile agli altri giudici) oppure, se vuole, girarlo
@@ -25,6 +26,8 @@ export default function RaceControlChat({ reportId }: { reportId: string }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<"" | "send" | "ask">("");
   const [err, setErr] = useState("");
+  const [pending, setPending] = useState("");          // domanda all'IA in attesa di risposta (mostrata subito)
+  const elapsed = useElapsed(busy === "ask");
   const bottomRef = useRef<HTMLDivElement>(null);
 
   async function load() {
@@ -34,18 +37,25 @@ export default function RaceControlChat({ reportId }: { reportId: string }) {
   }
 
   useEffect(() => { void load(); }, [reportId]);
-  useEffect(() => { bottomRef.current?.scrollIntoView({ block: "nearest" }); }, [msgs.length]);
+  useEffect(() => { bottomRef.current?.scrollIntoView({ block: "nearest" }); }, [msgs.length, pending]);
 
   async function send(ask: boolean) {
     const message = text.trim();
     if (!message || busy) return;
     setBusy(ask ? "ask" : "send");
     setErr("");
+    if (ask) { setPending(message); setText(""); }
     const { data, error } = await supabase.functions.invoke("race-control-ai", {
       body: { action: ask ? "ask" : "message", report_id: reportId, message },
+      timeout: AI_TIMEOUT_MS,
     });
-    setBusy("");
-    if (error || data?.error) { setErr(data?.error || error?.message || "Invio non riuscito."); return; }
+    setBusy(""); setPending("");
+    if (error || data?.error) {
+      if (ask) setText(message);
+      setErr(await invokeErrorText(error, data, "Invio non riuscito."));
+      await load();   // la domanda può essere già stata salvata
+      return;
+    }
     setText("");
     if (data?.ai_error) setErr(`Messaggio inviato, ma l'IA non ha risposto: ${data.ai_error}`);
     await load();
@@ -57,8 +67,8 @@ export default function RaceControlChat({ reportId }: { reportId: string }) {
     <div className="card chat-panel" style={{ marginTop: 16 }}>
       <h3 style={{ marginTop: 0 }}>Chat tra giudici</h3>
       {loading && <p className="muted">Carico la chat…</p>}
-      {!loading && msgs.length === 0 && <p className="muted">Nessun messaggio ancora. Scrivi il primo.</p>}
-      {msgs.length > 0 && (
+      {!loading && msgs.length === 0 && !pending && <p className="muted">Nessun messaggio ancora. Scrivi il primo.</p>}
+      {(msgs.length > 0 || pending) && (
         <div className="chat-scroll">
           {msgs.map((m) => (
             <div key={m.id} className={`chat-bubble${m.author_kind === "ai" ? " ai" : ""}`}>
@@ -69,6 +79,16 @@ export default function RaceControlChat({ reportId }: { reportId: string }) {
               <p style={{ whiteSpace: "pre-wrap", margin: "4px 0 0" }}>{m.message}</p>
             </div>
           ))}
+          {pending && (
+            <>
+              <div className="chat-bubble"><strong>Tu</strong><p style={{ whiteSpace: "pre-wrap", margin: "4px 0 0" }}>{pending}</p></div>
+              <div className="chat-bubble ai">
+                <strong>IA</strong>
+                <p className="muted" style={{ margin: "4px 0 0" }}>Sta rispondendo… {elapsed} s</p>
+                {elapsed >= 20 && <p className="small-note" style={{ margin: "4px 0 0" }}>{AI_SLOW_TEXT}</p>}
+              </div>
+            </>
+          )}
           <div ref={bottomRef} />
         </div>
       )}
@@ -86,7 +106,7 @@ export default function RaceControlChat({ reportId }: { reportId: string }) {
         </button>
         {canAskAi && (
           <button className="btn small primary" disabled={!text.trim() || !!busy} onClick={() => void send(true)}>
-            {busy === "ask" ? "Chiedo all'IA…" : "Invia e chiedi all'IA"}
+            {busy === "ask" ? `Chiedo all'IA… ${elapsed} s` : "Invia e chiedi all'IA"}
           </button>
         )}
       </div>

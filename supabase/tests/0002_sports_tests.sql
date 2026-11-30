@@ -140,7 +140,7 @@ begin
                || ', iscrizioni ' || (select count(*) from dsp.entries) - 3 || ', eventi ' || (select count(*) from dsp.events) - 1
                || ', team ' || (select count(*) from dsp.teams) - 2);
   else
-    r := r || 'INFO    dati iniziali 0003/0004 non ancora caricati';
+    r := r || 'INFO    dati iniziali 0003/0004 non ancora caricati'::text;
   end if;
 
   raise exception E'\n=== RISULTATO TEST FASE 2 (errore voluto: i dati di prova sono stati annullati) ===\n%\n=== FINE ===',
