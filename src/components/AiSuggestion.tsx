@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Row } from "./CrudPage";
 import { supabase } from "../lib/supabase";
+import { AI_SLOW_TEXT, AI_TIMEOUT_MS, invokeErrorText, useElapsed } from "../lib/aiWait";
 
 // Suggerimento IA per Race Control: propone un'analisi e dei valori di decisione,
 // ma non decide mai da sola. Il giudice può usarla per precompilare il modulo,
@@ -51,12 +52,13 @@ export default function AiSuggestion({ reportId, driverId, driverLabel, onUse }:
   const [suggestionId, setSuggestionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const elapsed = useElapsed(busy);
 
   async function ask() {
     setBusy(true); setErr(""); setResult(null); setSuggestionId(null);
-    const { data, error } = await supabase.functions.invoke("race-control-ai", { body: { report_id: reportId, driver_id: driverId } });
+    const { data, error } = await supabase.functions.invoke("race-control-ai", { body: { report_id: reportId, driver_id: driverId }, timeout: AI_TIMEOUT_MS });
     setBusy(false);
-    if (error || data?.error) return setErr(data?.error || error?.message || "Il suggerimento IA non è riuscito.");
+    if (error || data?.error) return setErr(await invokeErrorText(error, data, "Il suggerimento IA non è riuscito."));
     setResult(data.suggestion as Proposal);
     setSuggestionId((data.suggestion_id as string) ?? null);
   }
@@ -65,9 +67,10 @@ export default function AiSuggestion({ reportId, driverId, driverLabel, onUse }:
     <div className="card" style={{ marginTop: 8, background: "var(--panel)" }}>
       {!result && (
         <button className="btn small" disabled={busy} onClick={() => void ask()}>
-          {busy ? "Chiedo all'IA…" : `Suggerimento IA per ${driverLabel}`}
+          {busy ? `Chiedo all'IA… ${elapsed} s` : `Suggerimento IA per ${driverLabel}`}
         </button>
       )}
+      {busy && elapsed >= 20 && <p className="small-note" style={{ marginTop: 8 }}>{AI_SLOW_TEXT}</p>}
       {err && <p className="alert" style={{ marginTop: 8 }}>{err}</p>}
       {result && (
         <div style={{ marginTop: busy ? 0 : 8 }}>

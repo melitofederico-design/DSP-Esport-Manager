@@ -133,9 +133,12 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 4. Il testo del regolamento che l'IA usa è quello della pagina **Regolamenti**: tenerlo aggiornato all'ultima revisione ufficiale.
 5. Si usa il piano **gratuito** di Google Gemini (nessun costo). Attenzione: con il piano gratuito, Google può usare i testi e le immagini inviate per migliorare i suoi prodotti (scelta presa con DSP il 17/11/2026, al posto di un servizio a pagamento come Claude che non userebbe i dati per l'addestramento). Il piano gratuito ha anche un limite di richieste al minuto/giorno: in caso di uso molto intenso potrebbe essere necessario attendere o passare a un servizio a pagamento.
 
-## Riserva Groq (quando Gemini è sovraccarico) — opzionale
+## Riserva Groq (quando Gemini è sovraccarico) — consigliata
 
-Dal 23/11/2026, se Gemini risponde "sovraccarico" 5 volte di fila, la richiesta viene rigirata automaticamente a **Groq** (un secondo servizio IA gratuito), solo in quel caso. Senza questa chiave l'app funziona esattamente come prima (resta solo l'errore di Gemini quando è sovraccarico); con la chiave, nei momenti di sovraccarico il giudice riceve comunque una risposta, chiaramente etichettata come "riserva".
+**Tempi dell'IA (dal 30/11/2026):** la funzione risponde sempre entro circa 110 secondi (Supabase la interromperebbe a 150 con l'errore 546, che nell'app sembrava un blocco). Chat con ragionamento leggero e risposte concise; nell'app si vedono i secondi di attesa e, dopo 20 secondi, una spiegazione. **Senza la chiave Groq**, quando Gemini è sovraccarico si riceve un messaggio d'errore (dopo al massimo 30-45 secondi) invece della risposta della riserva: per questo la riserva è consigliata.
+
+
+Dal 30/11/2026, se Gemini risponde "sovraccarico" 2 volte di fila (attesa di 1 secondo) oppure **non risponde entro 30 secondi in chat / 45 secondi per il suggerimento**, la richiesta viene rigirata automaticamente a **Groq** (un secondo servizio IA gratuito), solo in quel caso. Senza questa chiave l'app funziona esattamente come prima (resta solo l'errore di Gemini quando è sovraccarico); con la chiave, nei momenti di sovraccarico il giudice riceve comunque una risposta, chiaramente etichettata come "riserva".
 
 1. Su https://console.groq.com → creare un account e generare una **API key** (gratuita).
 2. Su Supabase → **Edge Functions → Secrets**: aggiungere `GROQ_API_KEY` con quella chiave (mai nell'app, mai su GitHub, mai in chat).

@@ -23,8 +23,8 @@
 // inviati (testo, immagini, video) per migliorare i suoi prodotti; è una scelta
 // presa insieme a DSP il 17/11/2026 al posto di un servizio a pagamento.
 //
-// Riserva Groq (23/11/2026, richiesta DSP): quando Gemini è sovraccarico e tutti
-// i tentativi sono esauriti (503 "modello sovraccarico" per 5 volte di fila), e
+// Riserva Groq (23/11/2026, richiesta DSP): quando Gemini è sovraccarico o non risponde
+// (dal 30/11/2026: 2 tentativi con un tempo massimo ciascuno, prima erano 5 senza limite), e
 // SOLO in quel caso, la richiesta viene rigirata a Groq (modello Qwen con visione,
 // piano gratuito) come riserva — non al primo errore qualsiasi, solo quando Gemini
 // è davvero inutilizzabile in quel momento. Chiave in GROQ_API_KEY (opzionale: se
@@ -135,8 +135,18 @@ async function uploadVideo(url: string, apiKey: string): Promise<VideoFile | { t
 
 const nick = (rows: { id: string; nickname: string }[], id: string | null) => rows.find((d) => d.id === id)?.nickname ?? "?";
 
+// Tempi (30/11/2026): Supabase chiude la funzione dopo 150 secondi (errore 546, app "bloccata").
+// Nei log una chiamata a Gemini è rimasta appesa oltre 2 minuti dopo 4 risposte "sovraccarico":
+// ora ogni chiamata ha un tempo massimo e tutta la richiesta resta entro TIME_BUDGET_MS.
+const TIME_BUDGET_MS = 110_000;          // ben sotto i 150 s di Supabase
+const GEMINI_TIMEOUT_MS = { ask: 30_000, suggest: 45_000 };  // una chiamata a Gemini: chat (risposte brevi) / suggerimento
+const GROQ_TIMEOUT_MS = 30_000;          // la riserva
+const GEMINI_ATTEMPTS = 2;               // poi si passa subito alla riserva (prima erano 5, con 20 s di attese)
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const startedAt = Date.now();
+  const remaining = () => TIME_BUDGET_MS - (Date.now() - startedAt);
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -264,36 +274,57 @@ ${videoNote ? `### Nota sul video\n${videoNote}` : ""}`;
     for (const img of images) contextParts.push({ inlineData: { mimeType: img.mediaType, data: img.data } });
     if (video) contextParts.push({ fileData: { mimeType: video.mimeType, fileUri: video.fileUri } });
 
-    // Chiamata a Gemini con ritentativo automatico sui 503 "modello sovraccarico"
-    // (frequente nelle ore di punta sul piano gratuito). Portato da 3 a 5 tentativi
-    // il 23/11/2026 (richiesta DSP), dopo un caso reale in cui 3 tentativi non sono
-    // bastati: Google ha risposto "sovraccarico" 3 volte di fila nel giro di ~7 secondi.
+    // Chiamata a Gemini. "Non disponibile" (si passa alla riserva) = 503 sovraccarico, 429 troppe richieste
+    // (al massimo GEMINI_ATTEMPTS tentativi, con 1 s di attesa), oppure nessuna risposta entro il tempo massimo
+    // (si passa subito alla riserva). Sempre dentro il tempo totale della richiesta, lasciando il tempo alla riserva.
+    // Qualsiasi altro errore (chiave sbagliata, richiesta non valida) NON passa alla riserva: va corretto.
     async function callGemini(requestBody: Record<string, unknown>): Promise<{ ok: true; text: string } | { ok: false; error: string; overloaded?: true }> {
-      let lastErrText = "";
-      for (let attempt = 0; attempt < 5; attempt++) {
-        if (attempt > 0) await new Promise((r) => setTimeout(r, 2000 * attempt));
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-          body: JSON.stringify(requestBody),
-        });
+      let body = requestBody;
+      for (let attempt = 0; attempt < GEMINI_ATTEMPTS; attempt++) {
+        const left = remaining() - (groqApiKey ? GROQ_TIMEOUT_MS : 0);
+        if (left < 8_000) break;
+        if (attempt > 0) await new Promise((r) => setTimeout(r, 1000));
+        let res: Response;
+        try {
+          res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-goog-api-key": apiKey! },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(Math.min(GEMINI_TIMEOUT_MS[action === "ask" ? "ask" : "suggest"], left)),
+          });
+        } catch (e) {
+          // nessuna risposta entro il tempo massimo: Gemini è sovraccarico, riprovarlo farebbe solo perdere tempo
+          console.error(`Gemini senza risposta (tentativo ${attempt + 1}): ${(e as Error).name} ${(e as Error).message}`);
+          break;
+        }
         if (res.ok) {
           // deno-lint-ignore no-explicit-any
           const data: any = await res.json();
-          const text = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "")?.join("\n")?.trim();
+          const text = data?.candidates?.[0]?.content?.parts?.filter((p: { thought?: boolean }) => !p.thought)
+            ?.map((p: { text?: string }) => p.text ?? "")?.join("\n")?.trim();
           if (!text) return { ok: false, error: "Il servizio IA non ha restituito una risposta utilizzabile." };
+          console.log(`Gemini ok in ${Date.now() - startedAt} ms (tentativo ${attempt + 1})`);
           return { ok: true, text };
         }
-        lastErrText = await res.text();
-        console.error("Gemini HTTP error (tentativo " + (attempt + 1) + ")", res.status, lastErrText.slice(0, 2000));
-        if (res.status !== 503) {
-          return { ok: false, error: `Il servizio IA non ha risposto correttamente (${res.status}): ${lastErrText.slice(0, 300)}` };
+        const errText = await res.text();
+        console.error("Gemini HTTP error (tentativo " + (attempt + 1) + ")", res.status, errText.slice(0, 2000));
+        // il modello non accetta l'impostazione del ragionamento: si riprova subito senza
+        // deno-lint-ignore no-explicit-any
+        const gc = (body as any).generationConfig;
+        if (res.status === 400 && gc?.thinkingConfig && /thinking/i.test(errText)) {
+          const { thinkingConfig: _t, ...rest } = gc;
+          body = { ...body, generationConfig: rest };
+          attempt--;
+          continue;
+        }
+        if (res.status !== 503 && res.status !== 429) {
+          return { ok: false, error: `Il servizio IA non ha risposto correttamente (${res.status}): ${errText.slice(0, 300)}` };
         }
       }
-      return { ok: false, error: "Il servizio IA (Google Gemini) è momentaneamente sovraccarico. Riprova tra qualche minuto.", overloaded: true };
+      return { ok: false, error: "Il servizio IA (Google Gemini) è sovraccarico o non risponde in questo momento. Riprova tra qualche minuto.", overloaded: true };
     }
 
-    // Riserva: usata SOLO quando callGemini torna "overloaded" (5/5 tentativi esauriti per 503)
+    // Riserva: usata SOLO quando callGemini torna "overloaded" (Gemini sovraccarico o senza risposta)
     // e GROQ_API_KEY è impostata. Formato Groq = compatibile OpenAI (messages/content), diverso
     // da quello di Gemini (contents/parts): questa funzione traduce da un array di "contents"
     // in stile Gemini, così le due chiamate sopra (ask/suggest) non devono duplicare la logica.
@@ -324,6 +355,7 @@ ${videoNote ? `### Nota sul video\n${videoNote}` : ""}`;
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${groqApiKey}` },
           body: JSON.stringify({ model: GROQ_MODEL, messages, ...(opts?.json ? { response_format: { type: "json_object" } } : {}) }),
+          signal: AbortSignal.timeout(Math.max(5_000, Math.min(GROQ_TIMEOUT_MS, remaining() - 2_000))),
         });
         if (!res.ok) {
           const t = await res.text();
@@ -336,8 +368,8 @@ ${videoNote ? `### Nota sul video\n${videoNote}` : ""}`;
         if (!text) return { ok: false, error: "la riserva Groq non ha restituito una risposta utilizzabile" };
         return { ok: true, text };
       } catch (e) {
-        console.error("Groq errore di rete", e);
-        return { ok: false, error: "la riserva Groq non è raggiungibile al momento" };
+        console.error("Groq errore di rete o tempo scaduto", e);
+        return { ok: false, error: "la riserva Groq non è raggiungibile o non ha risposto in tempo" };
       }
     }
 
@@ -391,9 +423,15 @@ ${videoNote ? `### Nota sul video\n${videoNote}` : ""}`;
       const groqChatTurns = video
         ? [{ ...chatTurnsForModel[0], parts: [...chatTurnsForModel[0].parts, { text: VIDEO_NOTA_RISERVA }] }, ...chatTurnsForModel.slice(1)]
         : chatTurnsForModel;
+      // Chat: domande puntuali dei giudici -> ragionamento leggero e risposte brevi (molto più rapide da generare)
+      const CHAT_STYLE = "Rispondi in italiano, in modo conciso e diretto (di norma non più di 150-200 parole), citando gli articoli del regolamento pertinenti. Scrivi di più solo se il giudice chiede espressamente un'analisi completa.";
       const result = await callAI(
-        { contents: chatTurnsForModel },
-        groqChatTurns,
+        {
+          systemInstruction: { parts: [{ text: CHAT_STYLE }] },
+          contents: chatTurnsForModel,
+          generationConfig: { thinkingConfig: { thinkingLevel: "low" } },
+        },
+        [{ role: "system", parts: [{ text: CHAT_STYLE }] }, ...groqChatTurns],
       );
       if (!result.ok) return json(200, { chat_message: askedRow, ai_error: result.error });
 
