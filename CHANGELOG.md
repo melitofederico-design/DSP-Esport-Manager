@@ -4,6 +4,15 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.35.0 – 30/11/2026
+Account dei giudici senza email, avatar con iniziali colorate e comunicati più protetti.
+- **Account senza email**: nella pagina Utenti un amministratore può creare un account con un **nome utente** (es. "giudice.rossi") al posto dell'email. Si entra scrivendo il nome utente e la password; se la password si dimentica, la reimposta un amministratore.
+- **Permessi Comunicati e Le Mans Ultimate**: ora si possono davvero dare ai collaboratori dalla pagina Utenti (prima venivano persi senza avviso).
+- **Comunicati**: chi ha solo il permesso "Esportazioni" (per esempio i giudici) può pubblicarli su Discord ma non modificarne titolo e testo.
+- **Profilo**: le iniziali come avatar si possono mettere su qualsiasi colore.
+- **Tempo della pole**: lo screenshot di fine qualifiche del gioco ("Qualifiche brevi") viene letto correttamente.
+- **IA di Race Control**: la riserva, quando Groq è sovraccarico, è Google Gemini (non OpenRouter, come indicato per errore nella 0.34.0).
+
 ### 0.34.0 – 30/11/2026
 Tempo della pole dalle qualifiche, IA di Race Control più affidabile e giudici per categoria più sicuri.
 - **Tempo della pole**: carica anche lo screenshot di **fine qualifiche** (con la 1ª posizione in cima) insieme ai PNG della gara, oppure dopo con "Aggiungi un altro PNG": pole e tempo si prendono da lì. Se in griglia partiva 1° un altro pilota (penalità), l'app lo segnala.
