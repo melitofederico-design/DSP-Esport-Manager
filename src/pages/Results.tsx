@@ -346,6 +346,8 @@ export default function Results() {
               <p className="small-note" style={{ margin: "4px 0 0" }}>
                 La schermata dei risultati del gioco: l'app legge posizioni, piloti, team, griglia, soste, distacchi, punti, pole (chi partiva 1°) e giro veloce (il tempo in viola).
                 Con più piloti di quelli visibili servono due PNG: scegli entrambi insieme, oppure aggiungi il secondo dopo; le righe ripetute si contano una volta sola.
+                Nel distacco va sempre il tempo, mai la penalità: se il gioco mostra la penalità al posto del tempo (x1 (+3 sec.)) il distacco si prende dall'altro PNG
+                (il tempo del gioco comprende già la penalità); se manca, aggiungi uno screenshot della stessa schermata fatto qualche secondo dopo o scrivilo a mano.
                 Poi controlli e premi Salva: nulla viene salvato prima.
               </p>
             </div>

@@ -73,20 +73,38 @@ export function findRows(words: Word[], hd: Header, imgH: number): { ys: number[
   return { ys: out, pitch };
 }
 
+// Dove inizia il nome: il primo spazio scuro dopo il simbolo della piattaforma.
+// Si parte da 2,3 righe dall'inizio della colonna PILOTA (dentro il simbolo, che va da circa 1,9 a 2,6)
+// e si cerca la prima colonna di pixel scura. colMax(x) = luminosità massima della colonna x nella riga.
+// La soglia è relativa alla riga: nelle catture del video simboli e testo sono più scuri.
+export const NAME_OFFSET = 2.6;
+export function nameStart(hd: Header, pitch: number, colMax: (x: number) => number): number {
+  const lo = Math.round(hd.drv.x0 + pitch * 1.8), hi = Math.round(hd.drv.x0 + pitch * 2.9);
+  let min = 255, max = 0;
+  for (let x = lo; x <= hi; x++) { const v = colMax(x); if (v < min) min = v; if (v > max) max = v; }
+  if (max - min < 40) return hd.drv.x0 + pitch * NAME_OFFSET;   // niente contrasto: misura standard
+  const thr = min + (max - min) * 0.45;
+  for (let x = Math.round(hd.drv.x0 + pitch * 2.3); x <= Math.round(hd.drv.x0 + pitch * 2.85); x++) {
+    if (colMax(x) < thr) return x;
+  }
+  return hd.drv.x0 + pitch * NAME_OFFSET;
+}
+
 // Riquadri delle celle di una riga (in pixel dell'immagine)
 export function cellBoxes(hd: Header, y: number, pitch: number): Record<Col, Box> {
-  const p = pitch, top = y - p * 0.42, bot = y + p * 0.42;
+  const p = pitch, top = y - p * 0.37, bot = y + p * 0.37;   // non fino al bordo: la riga evidenziata ha un riquadro bianco
   const b = (x0: number, x1: number): Box => [x0, top, x1, bot];
   return {
     pos: b(hd.pos.x0 - p * 0.15, hd.pos.x0 + p * 0.75),
     // bandiera, logo del team e simbolo della piattaforma occupano circa 2,6 righe di larghezza prima del nome
-    drv: b(hd.drv.x0 + p * 2.58, hd.team.x0 - p * 0.15),
+    // (il punto esatto lo trova nameStart guardando i pixel)
+    drv: b(hd.drv.x0 + p * NAME_OFFSET, hd.team.x0 - p * 0.15),
     team: b(hd.team.x0 + p * 0.25, hd.grid.x0 - p * 0.2),       // salta la barretta colorata del team
     grid: b(hd.grid.x0 - p * 0.15, hd.pit.x0 - p * 0.15),
     pit: b(hd.pit.x0 - p * 0.15, hd.best.x0 - p * 0.15),
     best: b(hd.best.x0 - p * 0.15, hd.time.x0 - p * 0.15),
     time: b(hd.time.x0 - p * 0.15, hd.pts.x0 - p * 0.3),
-    pts: b(hd.pts.x0 - p * 0.3, hd.pts.x1 + p * 0.3),
+    pts: b(hd.pts.x0 - p * 0.3, hd.pts.x1 + p * 0.12),     // non oltre: c'è il bordo della riga evidenziata
   };
 }
 
@@ -138,6 +156,14 @@ export function cleanTime(t: string, first: boolean): string {
 }
 export const cleanLap = (t: string) => t.replace(/[^0-9:.,]/g, "");
 
+// Penalità mostrata dal gioco nella colonna TEMPO al posto del distacco: "x1 (+3 sec.)", "x2 (+13 Sec.)".
+// Restituisce i secondi nella forma usata nel database ("+3 Sec"), oppure "" se non è una penalità.
+export function parsePenalty(t: string): string {
+  if (!/sec|\(/i.test(t)) return "";
+  const m = /\(\s*\+?\s*(\d{1,3})\s*s/i.exec(t) ?? /\+\s*(\d{1,3})\s*sec/i.exec(t);
+  return m ? `+${m[1]} Sec` : "+? Sec";
+}
+
 // Forma attesa delle celle: se la lettura non la rispetta si riprova con un ingrandimento diverso
 export const okNum = (v: string) => /^\d{1,2}$/.test(v);
 export const okLap = (v: string) => /^\d{1,2}:\d{2}[.,]\d{3}$/.test(v);
@@ -147,9 +173,9 @@ export function okTime(v: string, first: boolean): boolean {
 }
 
 // Righe in fondo senza giro migliore né tempo validi (sfondo sotto la tabella, riga tagliata): si tolgono
-export function trimInvalidTail<T extends { best?: string; gap: string; pos?: number }>(rows: T[]): T[] {
+export function trimInvalidTail<T extends { best?: string; gap: string; pos?: number; penalty?: string }>(rows: T[]): T[] {
   let n = rows.length;
-  while (n > 0 && !okLap(rows[n - 1].best ?? "") && !okTime(rows[n - 1].gap, rows[n - 1].pos === 1)) n--;
+  while (n > 0 && !okLap(rows[n - 1].best ?? "") && !okTime(rows[n - 1].gap, rows[n - 1].pos === 1) && !rows[n - 1].penalty) n--;
   return rows.slice(0, n);
 }
 

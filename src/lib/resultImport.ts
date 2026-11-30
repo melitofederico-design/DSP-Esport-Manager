@@ -4,6 +4,7 @@
 import type { Row } from "../components/CrudPage";
 import { parseGap } from "./gap";
 import { bestMatch, similarity, type Candidate } from "./match";
+import { okLap, okTime } from "./gameTable";
 import type { OcrResult, OcrRow } from "./ocr";
 
 // Uno o più PNG della stessa sessione (con 22 piloti la schermata del gioco ne mostra una parte:
@@ -15,6 +16,33 @@ const lapMs = (t: string) => {
   const m = /^(\d{1,2}):(\d{2})[.,](\d{3})$/.exec(t);
   return m ? (+m[1] * 60 + +m[2]) * 1000 + +m[3] : Infinity;
 };
+
+// Stessa posizione letta in due PNG: ogni dato si prende da dove è leggibile. In particolare il distacco:
+// il gioco, nella colonna TEMPO, alterna ogni pochi secondi il distacco e la penalità ("x1 (+3 sec.)").
+// Il distacco mostrato comprende già la penalità (la classifica è quella finale), quindi non si somma nulla:
+// se in un PNG c'è la penalità e nell'altro il distacco, si tiene il distacco.
+function combine(a: OcrRow, b: OcrRow): { merged: OcrRow; filled: boolean } {
+  const first = a.pos === 1;
+  let filled = false;
+  const pick = (x: string, y: string, ok: (v: string) => boolean) => {
+    if (ok(x)) return x;
+    if (ok(y)) { filled = true; return y; }
+    return x || y;
+  };
+  const merged: OcrRow = {
+    ...a,
+    driver: a.driver || b.driver,
+    team: a.team || b.team,
+    grid: pick(a.grid, b.grid, (v) => v !== ""),
+    pit: pick(a.pit, b.pit, (v) => v !== ""),
+    points: pick(a.points, b.points, (v) => v !== ""),
+    best: pick(a.best ?? "", b.best ?? "", okLap),
+    gap: pick(a.gap, b.gap, (v) => okTime(v, first)),
+    penalty: a.penalty || b.penalty,
+    fastest: !!(a.fastest || b.fastest),
+  };
+  return { merged, filled };
+}
 
 export function mergeReads(reads: OcrResult[]): MergedRead {
   const notes: string[] = [];
@@ -31,18 +59,23 @@ export function mergeReads(reads: OcrResult[]): MergedRead {
 
   const byPos = new Map<number, OcrRow>();
   reads.forEach((r, k) => {
-    let added = 0;
+    let useful = 0;
     for (const row of r.rows) {
       const p = row.pos!;
       const prev = byPos.get(p);
-      if (!prev) { byPos.set(p, row); added++; continue; }
+      if (!prev) { byPos.set(p, row); useful++; continue; }
       // stessa posizione in due PNG: deve essere lo stesso pilota
       if (row.driver && prev.driver && similarity(row.driver, prev.driver) < 0.6) {
         notes.push(`Posizione ${p}: nei PNG c'è "${prev.driver}" e "${row.driver}". Controlla quale è giusto.`);
       }
-      if (!prev.driver && row.driver) byPos.set(p, row);
+      const { merged, filled } = combine(prev, row);
+      byPos.set(p, merged);
+      if (filled) useful++;
+      if (okTime(prev.gap, p === 1) && okTime(row.gap, p === 1) && prev.gap !== row.gap) {
+        notes.push(`Posizione ${p}: distacco "${prev.gap}" in un PNG e "${row.gap}" nell'altro. Controlla quale è giusto.`);
+      }
     }
-    if (k > 0 && added === 0) notes.push(`Il PNG n. ${k + 1} non aggiunge piloti: forse è lo stesso caricato due volte.`);
+    if (k > 0 && useful === 0) notes.push(`Il PNG n. ${k + 1} non aggiunge nulla: forse è lo stesso caricato due volte.`);
   });
   // le posizioni che mancano restano come righe vuote: così l'ordine d'arrivo salvato è giusto
   const last = Math.max(0, ...byPos.keys());
@@ -50,6 +83,9 @@ export function mergeReads(reads: OcrResult[]): MergedRead {
   if (missing.length) notes.push(`Mancano le posizioni ${missing.join(", ")}: carica anche l'altro PNG o completale a mano.`);
   const empty = (pos: number): OcrRow => ({ pos, missing: true, driver: "", wildCard: false, team: "", grid: "", pit: "", penalty: "", gap: "", points: "", bonus: "" });
   const rows = Array.from({ length: last }, (_, i) => byPos.get(i + 1) ?? empty(i + 1));
+  // penalità al posto del distacco in tutti i PNG: il distacco non si inventa, va scritto a mano
+  const noGap = rows.filter((x) => !x.missing && x.penalty && !okTime(x.gap, x.pos === 1)).map((x) => x.pos);
+  if (noGap.length) notes.push(`Posizion${noGap.length > 1 ? "i" : "e"} ${noGap.join(", ")}: nel PNG al posto del distacco c'è la penalità. Scrivi il distacco a mano (quello del gioco comprende già la penalità) oppure aggiungi uno screenshot della stessa schermata fatto qualche secondo dopo.`);
 
   // giro veloce: il tempo in viola (se più PNG ne segnalano uno, il più basso); pole: chi partiva 1° in griglia
   const fl = rows.filter((r) => r.fastest).sort((a, b) => lapMs(a.best ?? "") - lapMs(b.best ?? ""))[0];
@@ -142,7 +178,8 @@ export function lineWarnings(lines: Line[], entries: Row[], driverName: (id: unk
     if (!l.driver_id) { out.push(l.read ? `Riga ${i + 1}: "${l.read}" non riconosciuto, sceglilo dall'elenco o crealo.` : `Riga ${i + 1}: manca il pilota.`); return; }
     if (seen.has(l.driver_id)) out.push(`${driverName(l.driver_id)} compare due volte.`);
     seen.add(l.driver_id);
-    if (l.gap_text && !parseGap(l.gap_text, i === 0)) out.push(`Riga ${i + 1}: distacco "${l.gap_text}" non riconosciuto.`);
+    if (!l.gap_text.trim()) out.push(`Riga ${i + 1}: manca il distacco (tempo in secondi, oppure DNF / DNP / DSQ).`);
+    else if (!parseGap(l.gap_text, i === 0)) out.push(`Riga ${i + 1}: distacco "${l.gap_text}" non riconosciuto.`);
     const e = entries.find((x) => x.driver_id === l.driver_id);
     if (l.role !== "substitute" && !e) out.push(`${driverName(l.driver_id)} non è iscritto in questa categoria: è un sostituto o una wild card?`);
     if (l.role === "official" && e && l.team_id && e.team_id && e.team_id !== l.team_id) out.push(`${driverName(l.driver_id)} corre con un team diverso dal suo: controlla il titolo.`);

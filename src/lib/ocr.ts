@@ -1,7 +1,7 @@
 // Lettura dei PNG dei risultati DSP ("RACE RESULTS" / "SPRINT RESULTS") direttamente sul computer:
 // il riconoscimento del testo (Tesseract) gira dentro l'app, nessuna immagine viene inviata fuori.
 import { createWorker, type Worker } from "tesseract.js";
-import { assignPositions, cellBoxes, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findRows, isPurple, okLap, okNum, okTime, parseTitle, trimInvalidTail, type Word } from "./gameTable";
+import { assignPositions, cellBoxes, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findRows, isPurple, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, trimInvalidTail, type Word } from "./gameTable";
 
 type Box = [number, number, number, number]; // x0, y0, x1, y1 in pixel del modello
 type Layout = {
@@ -156,6 +156,24 @@ function whole(img: HTMLImageElement): HTMLCanvasElement {
   return c;
 }
 
+// Luminosità massima di una colonna di pixel tra y0 e y1 (per trovare dove inizia il nome)
+const colCache = new WeakMap<HTMLImageElement, { data: Uint8ClampedArray; w: number }>();
+function columnMax(img: HTMLImageElement, x: number, y0: number, y1: number): number {
+  let c = colCache.get(img);
+  if (!c) {
+    const cv = whole(img);
+    c = { data: cv.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, cv.width, cv.height).data, w: cv.width };
+    colCache.set(img, c);
+  }
+  let m = 0;
+  for (let y = Math.max(0, Math.round(y0)); y < Math.round(y1); y++) {
+    const i = (y * c.w + Math.round(x)) * 4;
+    const v = 0.299 * c.data[i] + 0.587 * c.data[i + 1] + 0.114 * c.data[i + 2];
+    if (v > m) m = v;
+  }
+  return m;
+}
+
 // Quanti pixel viola ci sono nel riquadro (giro più veloce)
 function purpleCount(img: HTMLImageElement, b: Box): number {
   const [x0, y0, x1, y1] = b.map(Math.round) as Box;
@@ -173,7 +191,11 @@ async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd
   onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
   const { ys, pitch } = findRows(words, hd, img.naturalHeight);
   if (!ys.length) throw new Error("Tabella trovata, ma nessuna riga leggibile.");
-  const boxes = ys.map((y) => cellBoxes(hd, y, pitch));
+  const boxes = ys.map((y) => {
+    const b = cellBoxes(hd, y, pitch);
+    b.drv[0] = nameStart(hd, pitch, (x) => columnMax(img, x, y - pitch * 0.3, y + pitch * 0.3));
+    return b;
+  });
   const total = ys.length * 8;
   let done = 0;
   const tick = () => onProgress?.(++done, total);
@@ -209,7 +231,24 @@ async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd
   const pit = await strict("pit", "0123456789", digits, okNum);
   const pts = await strict("pts", "0123456789", digits, okNum);
   const best = await strict("best", "0123456789:.,", cleanLap, okLap);
-  const time = await strict("time", "0123456789:.,+ giroGIRORITSQNPDFLAPlap", (t, i) => cleanTime(t, position[i] === 1), (v, i) => okTime(v, position[i] === 1));
+  // tempo, oppure la penalità che il gioco mostra al suo posto ("x1 (+3 sec.)"): la penalità si legge meglio a scala 2
+  const TIME_WL = "0123456789:.,+ giroGIRORITSQNPDFLAPlapx()sec";
+  const time: string[] = [], penalty: string[] = [];
+  await w.setParameters({ tessedit_pageseg_mode: PSM_BLOCK, tessedit_char_whitelist: TIME_WL });
+  for (let i = 0; i < boxes.length; i++) {
+    const first = position[i] === 1;
+    let gap = "", pen = "";
+    for (const scale of [3, 2, 4]) {
+      const raw = await read(w, bwCell(img, boxes[i].time, scale));
+      if (parsePenalty(raw)) { pen = parsePenalty(scale === 2 ? raw : await read(w, bwCell(img, boxes[i].time, 2))); gap = ""; break; }
+      const v = cleanTime(raw, first);
+      if (scale === 3) gap = v;
+      if (okTime(v, first)) { gap = v; break; }
+    }
+    // mai la penalità al posto del distacco: una lettura con due "+" ("+1+5.") è una penalità letta male
+    if (!pen && !okTime(gap, first) && /\+.*\+/.test(gap)) { pen = "+? Sec"; gap = ""; }
+    time.push(gap); penalty.push(pen); tick();
+  }
   await w.setParameters({ tessedit_pageseg_mode: PSM_LINE, tessedit_char_whitelist: "" });
 
   const purple = boxes.map((b) => purpleCount(img, b.best));
@@ -222,7 +261,7 @@ async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd
     team: cleanTeam(team[i]),
     grid: grid[i],
     pit: pit[i],
-    penalty: "",
+    penalty: penalty[i],
     gap: time[i],
     points: pts[i],
     bonus: "",

@@ -93,6 +93,10 @@ describe("lineWarnings", () => {
   const name = (id: unknown) => drivers.find((d) => d.id === id)?.nickname ?? "?";
   const L = (o: Partial<Line>): Line => ({ ...emptyLine(), ...o });
 
+  it("segnala il distacco mancante (mai la penalità al suo posto)", () => {
+    expect(lineWarnings([L({ driver_id: "d1", team_id: "t1", gap_text: "45:33,511" }), L({ driver_id: "d2", team_id: "t2", game_penalty: "+3 Sec" })], entries, name))
+      .toEqual(["Riga 2: manca il distacco (tempo in secondi, oppure DNF / DNP / DSQ)."]);
+  });
   it("nessun avviso per righe corrette", () => {
     expect(lineWarnings([L({ driver_id: "d1", team_id: "t1", gap_text: "45:33,511" }), L({ driver_id: "d2", team_id: "t2", gap_text: "+1,000" })], entries, name)).toEqual([]);
   });
@@ -106,8 +110,8 @@ describe("lineWarnings", () => {
     const w = lineWarnings([
       L({ driver_id: "d1", team_id: "t2", gap_text: "45:33,511" }),
       L({ driver_id: "d1", gap_text: "???" }),
-      L({ driver_id: "d3" }),
-      L({ driver_id: "d4", role: "substitute" }),
+      L({ driver_id: "d3", gap_text: "DNF" }),
+      L({ driver_id: "d4", role: "substitute", gap_text: "DNP" }),
     ], entries, name);
     expect(w).toEqual([
       "CarloOriglia corre con un team diverso dal suo: controlla il titolo.",
@@ -142,7 +146,30 @@ describe("mergeReads (uno o due PNG della schermata del gioco)", () => {
   it("stesso PNG caricato due volte: avviso", () => {
     const m = mergeReads([first, first]);
     expect(m.rows).toHaveLength(6);
-    expect(m.notes[0]).toMatch(/non aggiunge piloti/);
+    expect(m.notes[0]).toMatch(/non aggiunge nulla/);
+  });
+  it("penalità al posto del distacco: il distacco si prende dall'altro PNG e non si somma la penalità", () => {
+    const a = read([g(1, "P1"), g(2, "P2", { gap: "", penalty: "+13 Sec" }), g(3, "P3", { gap: "", penalty: "+3 Sec" })]);
+    const b = read([g(2, "P2", { gap: "+17,091" }), g(3, "P3", { gap: "", penalty: "+3 Sec" })]);
+    const m = mergeReads([a, b]);
+    expect(m.rows[1]).toMatchObject({ gap: "+17,091", penalty: "+13 Sec" });
+    expect(m.rows[2]).toMatchObject({ gap: "", penalty: "+3 Sec" });
+    expect(m.notes).toEqual([expect.stringMatching(/^Posizione 3: nel PNG al posto del distacco c'è la penalità/)]);
+  });
+  it("uno screenshot della stessa schermata qualche secondo dopo completa i distacchi (nessun avviso di doppione)", () => {
+    const a = read([g(1, "P1"), g(2, "P2", { gap: "", penalty: "+3 Sec" })]);
+    const later = read([g(1, "P1"), g(2, "P2", { gap: "+6,000" })]);
+    const m = mergeReads([a, later]);
+    expect(m.rows[1]).toMatchObject({ gap: "+6,000", penalty: "+3 Sec" });
+    expect(m.notes).toEqual([]);
+  });
+  it("lo stesso dato letto in modo diverso nei due PNG: avviso", () => {
+    const m = mergeReads([read([g(1, "P1"), g(2, "P2", { gap: "+6,000" })]), read([g(2, "P2", { gap: "+8,000" })])]);
+    expect(m.notes[0]).toMatch(/Posizione 2: distacco "\+6,000" in un PNG e "\+8,000"/);
+  });
+  it("si tiene il giro migliore e la griglia leggibili, da qualunque PNG", () => {
+    const m = mergeReads([read([g(1, "P1", { best: "1:4", grid: "" })]), read([g(1, "P1", { best: "1:41,179", grid: "1" })])]);
+    expect(m.rows[0]).toMatchObject({ best: "1:41,179", grid: "1" });
   });
   it("posizioni mancanti: righe vuote al loro posto e avviso", () => {
     const m = mergeReads([second]);

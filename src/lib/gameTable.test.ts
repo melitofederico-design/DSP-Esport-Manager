@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignPositions, cellBoxes, cleanName, cleanTeam, cleanTime, findHeader, findRows, isPurple, okLap, okTime, parseTitle, trimInvalidTail, type Word } from "./gameTable";
+import { assignPositions, cellBoxes, cleanName, cleanTeam, cleanTime, findHeader, findRows, isPurple, nameStart, okLap, okTime, parsePenalty, parseTitle, trimInvalidTail, type Word } from "./gameTable";
 
 // Posizioni delle parole lette davvero dalla schermata "RISULTATI (TOTALI)" del gioco (1816×876, 14 piloti)
 const W = (t: string, x0: number, y0: number, x1: number, y1: number): Word => ({ t, x0, y0, x1, y1 });
@@ -70,6 +70,23 @@ describe("cellBoxes", () => {
   });
 });
 
+describe("nameStart", () => {
+  const h = findHeader(words)!;
+  // profilo di una riga: simbolo della piattaforma da 655 a 680 (chiaro), spazio, nome da 683 (chiaro)
+  const profile = (iconEnd: number, nameAt: number, bright = 240, dark = 40) => (x: number) =>
+    (x >= 655 && x <= iconEnd) || x >= nameAt ? bright : dark;
+  it("trova lo spazio tra il simbolo e il nome", () => {
+    expect(nameStart(h, 40, profile(680, 683))).toBe(681);
+    expect(nameStart(h, 40, profile(684, 688))).toBe(685);
+  });
+  it("funziona anche con colori spenti (cattura del video)", () => {
+    expect(nameStart(h, 40, profile(680, 683, 140, 60))).toBe(681);
+  });
+  it("senza contrasto usa la misura standard", () => {
+    expect(nameStart(h, 40, () => 50)).toBeCloseTo(578 + 40 * 2.6);
+  });
+});
+
 describe("parseTitle", () => {
   const h = findHeader(words)!;
   it("Gara e Formula 1; il pulsante 'Direttore di gara' non conta", () => {
@@ -127,6 +144,17 @@ describe("pulizia dei testi", () => {
   it("trimInvalidTail toglie solo le righe finali senza tempi validi", () => {
     const r = [{ best: "1:43,063", gap: "48:49,319", pos: 1 }, { best: "", gap: "DNF", pos: 2 }, { best: ",", gap: "", pos: 3 }];
     expect(trimInvalidTail(r)).toHaveLength(2);
+  });
+  it("parsePenalty: penalità del gioco al posto del distacco, nella forma del database", () => {
+    expect(parsePenalty("x1 (+3 sec.)")).toBe("+3 Sec");
+    expect(parsePenalty("4 x2 (+13 Sec.)")).toBe("+13 Sec");
+    expect(parsePenalty("«ff X1 (+10 sec.)")).toBe("+10 Sec");
+    expect(parsePenalty("+17,091")).toBe("");
+    expect(parsePenalty("+1 giro")).toBe("");
+    expect(parsePenalty("RIT")).toBe("");
+  });
+  it("trimInvalidTail tiene una riga finale con la penalità al posto del distacco", () => {
+    expect(trimInvalidTail([{ best: "", gap: "", pos: 14, penalty: "+10 Sec" }])).toHaveLength(1);
   });
   it("isPurple: viola del giro veloce sì, bianco e fondo no", () => {
     expect(isPurple(128, 40, 150)).toBe(true);
