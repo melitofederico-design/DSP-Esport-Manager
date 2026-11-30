@@ -1,7 +1,7 @@
 // Lettura dei PNG dei risultati DSP ("RACE RESULTS" / "SPRINT RESULTS") direttamente sul computer:
 // il riconoscimento del testo (Tesseract) gira dentro l'app, nessuna immagine viene inviata fuori.
 import { createWorker, type Worker } from "tesseract.js";
-import { assignPositions, cellBoxes, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
+import { assignPositions, cellBoxes, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, QUALI_NAME_FROM, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
 
 type Box = [number, number, number, number]; // x0, y0, x1, y1 in pixel del modello
 type Layout = {
@@ -161,7 +161,7 @@ async function readQualifying(img: HTMLImageElement, w: Worker, words: Word[], q
   const base: OcrResult = { format: "game", kind: "qualifying", series: series ? `F${series}` : null, rows: [], pole: null, fastestLap: null, driverOfTheRace: null };
   if (!ys.length) return base;
   const b = qualiCellBoxes(qh, ys[0], pitch);
-  b.drv[0] = nameStart(qh, pitch, (x) => columnMax(img, x, ys[0] - pitch * 0.3, ys[0] + pitch * 0.3));
+  b.drv[0] = nameStart(qh, pitch, (x) => columnMax(img, x, ys[0] - pitch * 0.3, ys[0] + pitch * 0.3), QUALI_NAME_FROM);
   onProgress?.(1, 3);
   await w.setParameters({ tessedit_pageseg_mode: PSM_BLOCK, tessedit_char_whitelist: "0123456789" });
   const pos = digits(await read(w, bwCell(img, b.pos, 3)));

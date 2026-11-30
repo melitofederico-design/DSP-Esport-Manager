@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.34.0** (30/11/2026)
+**Versione attuale: 0.35.0** (30/11/2026)
 
 ---
 
@@ -11,7 +11,7 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Area | Funzioni |
 |---|---|
 | Comunicati | Comunicati ufficiali della direzione gara con numero progressivo, tipo (informativo, regolamento, penalità, urgente), gara e categoria collegate, testo con elenchi e grassetto, firma personalizzabile; si pubblicano su Discord da Esportazioni come immagine DSP |
-| Accesso e utenti | Login con "ricorda accesso", massimo 5 amministratori, collaboratori con permessi per modulo (vedi / crea / modifica / elimina / approva), **Registro operazioni** non modificabile (chi ha fatto cosa e quando, con filtri e dettaglio prima/dopo) |
+| Accesso e utenti | Login con email **o nome utente** (account senza email, per esempio dei giudici), "ricorda accesso", massimo 5 amministratori, collaboratori con permessi per modulo (vedi / crea / modifica / elimina / approva), **Registro operazioni** non modificabile (chi ha fatto cosa e quando, con filtri e dettaglio prima/dopo) |
 | Anagrafica iscritti | Sezione **Generale**: tutti gli iscritti DSP (una scheda per persona), con i giochi a cui partecipano (F1, Le Mans Ultimate o entrambi) e i contatti riservati agli amministratori. In ogni gioco, la voce **Piloti** mostra solo chi gioca a quel gioco |
 | Gestionale sportivo | Giochi (F1, Le Mans Ultimate), campionati, stagioni, categorie con logo, team con colori, anagrafica piloti, iscrizioni (Pilota ufficiale / Wild card), calendario con circuiti |
 | Contatti piloti | Email e telefono visibili **solo agli amministratori** |
@@ -98,6 +98,8 @@ Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 | 0040 | `migrations/0040_category_policies.sql` | Limite di categoria dei giudici corretto: prima un giudice limitato senza il permesso "Calendario" vedeva tutte le categorie, e in chat chiunque limitato vedeva le chat delle altre categorie | `tests/0040_judge_categories_tests.sql` (14) |
 | – | – | Test delle migrazioni 0024–0038 senza test proprio: comunicati, stint e albo d'oro LMU, piani stint, classifiche di partenza, funzioni di statistica | `tests/0038_staff_features_tests.sql` (18) |
 | – | – | Test account: accesso con Discord/Google, richiesta di accesso dei piloti, profilo e avatar | `tests/0038_accounts_tests.sql` (17) |
+| 0041 | `migrations/0041_profile_initials_color.sql` | Avatar con le iniziali su un colore a scelta | `tests/0041_profile_initials_tests.sql` (4) |
+| 0042 | `migrations/0042_announcements_publish_only.sql` | Comunicati: chi ha solo "Esportazioni" li segna come pubblicati su Discord ma non li modifica | `tests/0042_announcements_publish_tests.sql` (7) |
 
 I dati personali (email, telefoni) non stanno nel repository: sono stati caricati una volta con un file a parte.
 
@@ -188,4 +190,4 @@ Le novità di ogni versione sono in [CHANGELOG.md](CHANGELOG.md).
 
 ## In programma
 - Area piloti su iOS (Windows e Android ci sono già)
-- Comunicati: oggi chi ha "Esportazioni → Crea" può modificare anche titolo e testo di un comunicato (serve a segnarlo come pubblicato su Discord): da decidere se limitarlo al solo segno di pubblicazione
+- Account senza email: verificare con il primo account giudice creato che Supabase accetti il dominio interno riservato (`.invalid`)

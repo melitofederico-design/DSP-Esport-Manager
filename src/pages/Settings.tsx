@@ -6,6 +6,7 @@ import { getLang, setLang, type Lang } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import { useTheme } from "../lib/theme";
+import { accountLabel, isUsernameEmail } from "../lib/username";
 
 type Tab = "profile" | "appearance" | "updates";
 const TABS: { key: Tab; label: string; icon: string; hint: string }[] = [
@@ -67,9 +68,10 @@ function ProfileTab({ roleLabel }: { roleLabel: string }) {
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const preset = avatar?.match(/^preset:([a-z_]+):(#[0-9a-fA-F]{6})$/);
+  const initials = avatar?.match(/^initials:(#[0-9a-fA-F]{6})$/);
   const [icon, setIcon] = useState(preset?.[1] ?? "helmet");
-  const [color, setColor] = useState(preset?.[2] ?? AVATAR_COLORS[0]);
-  const fullName = `${first} ${last}`.trim() || profile?.display_name || profile?.email || "";
+  const [color, setColor] = useState(preset?.[2] ?? initials?.[1] ?? AVATAR_COLORS[0]);
+  const fullName = `${first} ${last}`.trim() || profile?.display_name || accountLabel(profile?.email) || "";
   const dirty = first !== (profile?.first_name ?? "") || last !== (profile?.last_name ?? "") || avatar !== (profile?.avatar ?? null);
 
   async function pickFile(f?: File) {
@@ -77,6 +79,10 @@ function ProfileTab({ roleLabel }: { roleLabel: string }) {
     try { setAvatar(await resizeImage(f)); setMsg(null); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
   }
   const choosePreset = (i: string, c: string) => { setIcon(i); setColor(c); setAvatar(`preset:${i}:${c}`); };
+  // iniziali sul colore scelto (prima le iniziali restavano sempre sul colore predefinito)
+  const chooseInitials = (c: string) => { setColor(c); setAvatar(`initials:${c}`); };
+  // un colore vale per ciò che è scelto: iniziali se sono le iniziali (o nessun avatar), altrimenti l'icona
+  const chooseColor = (c: string) => (preset ? choosePreset(icon, c) : chooseInitials(c));
 
   async function save(e: FormEvent) {
     e.preventDefault(); setBusy(true); setMsg(null);
@@ -96,13 +102,16 @@ function ProfileTab({ roleLabel }: { roleLabel: string }) {
             <Avatar avatar={avatar} name={fullName} size={96} />
             <div className="row" style={{ flexWrap: "wrap", justifyContent: "center" }}>
               <button type="button" className="btn small" onClick={() => fileRef.current?.click()}>Carica foto</button>
-              {avatar && <button type="button" className="btn small" onClick={() => setAvatar(null)}>Usa iniziali</button>}
+              {!initials && avatar && <button type="button" className="btn small" onClick={() => chooseInitials(color)}>Usa iniziali</button>}
             </div>
             <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ""; }} />
           </div>
           <div className="avatar-choices">
-            <span className="muted small">Oppure scegli un'icona e un colore</span>
+            <span className="muted small">Oppure scegli le iniziali o un'icona, e un colore</span>
             <div className="avatar-icons">
+              <button type="button" className={initials || !avatar ? "on" : ""} aria-label="Iniziali" onClick={() => chooseInitials(color)}>
+                <Avatar avatar={`initials:${color}`} name={fullName} size={40} />
+              </button>
               {Object.keys(AVATAR_ICONS).map((i) => (
                 <button type="button" key={i} className={preset && icon === i ? "on" : ""} aria-label={`Icona ${i}`} onClick={() => choosePreset(i, color)}>
                   <Avatar avatar={`preset:${i}:${color}`} name="" size={40} />
@@ -111,7 +120,7 @@ function ProfileTab({ roleLabel }: { roleLabel: string }) {
             </div>
             <div className="avatar-colors">
               {AVATAR_COLORS.map((c) => (
-                <button type="button" key={c} className={preset && color === c ? "on" : ""} style={{ background: c }} aria-label={`Colore ${c}`} onClick={() => choosePreset(icon, c)} />
+                <button type="button" key={c} className={(preset || initials) && color === c ? "on" : ""} style={{ background: c }} aria-label={`Colore ${c}`} onClick={() => chooseColor(c)} />
               ))}
             </div>
           </div>
@@ -119,7 +128,7 @@ function ProfileTab({ roleLabel }: { roleLabel: string }) {
         <div className="set-fields">
           <label>Nome<input value={first} maxLength={60} autoComplete="given-name" onChange={(e) => setFirst(e.target.value)} /></label>
           <label>Cognome<input value={last} maxLength={60} autoComplete="family-name" onChange={(e) => setLast(e.target.value)} /></label>
-          <label>Email<input value={profile?.email ?? ""} disabled /></label>
+          <label>{isUsernameEmail(profile?.email) ? "Nome utente" : "Email"}<input value={accountLabel(profile?.email)} disabled /></label>
           <label>Ruolo<input value={roleLabel} disabled /></label>
         </div>
         <div className="set-actions">

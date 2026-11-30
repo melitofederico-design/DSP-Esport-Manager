@@ -9,8 +9,16 @@ const cors = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
+// Stesso elenco del vincolo permissions_module_check (migrazione 0032). Prima del 30/11/2026 mancavano
+// "endurance" (Le Mans Ultimate) e "announcements" (Comunicati): quei permessi venivano scartati in silenzio.
 const MODULES = ["championships","categories","drivers","teams","calendar","results","standings",
-  "race_control","penalties","appeals","licenses","regulations","exports","audit"];
+  "race_control","penalties","appeals","licenses","regulations","exports","audit","endurance","announcements"];
+
+// Account senza email (richiesta DSP 30/11/2026, per i giudici): nome utente + indirizzo che non può esistere
+// (dominio ".invalid", riservato). Stessa regola di src/lib/username.ts nell'app: tenerle uguali.
+const USERNAME_DOMAIN = "utenti.dsp-esport.invalid";
+const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const ACTIONS = ["view","create","update","delete","approve"];
 
 function cleanPerms(input: unknown): { module: string; action: string }[] {
@@ -52,15 +60,24 @@ Deno.serve(async (req) => {
 
     switch (body.action) {
       case "create_user": {
-        const email = String(body.email ?? "").trim().toLowerCase();
+        let email = String(body.email ?? "").trim().toLowerCase();
+        if (email && !email.includes("@")) email = `${email}@${USERNAME_DOMAIN}`;   // nome utente
         const password = String(body.password ?? "");
         const role = body.role === "admin" ? "admin" : "guest";
-        const name = String(body.display_name ?? "").trim();
-        if (!email || password.length < 10) return json(400, { error: "Email obbligatoria e password di almeno 10 caratteri" });
+        const isUsername = email.endsWith("@" + USERNAME_DOMAIN);
+        const username = isUsername ? email.slice(0, -(USERNAME_DOMAIN.length + 1)) : null;
+        const name = String(body.display_name ?? "").trim() || username || "";
+        if (!email || password.length < 10) return json(400, { error: "Email o nome utente obbligatori e password di almeno 10 caratteri" });
+        if (isUsername ? !USERNAME_RE.test(username!) : !EMAIL_RE.test(email)) {
+          return json(400, { error: isUsername ? "Nome utente non valido: da 3 a 30 caratteri tra lettere minuscole, numeri, punto, trattino e trattino basso." : "Email non valida" });
+        }
 
         const { data: created, error: cErr } = await admin.auth.admin.createUser({
-          email, password, email_confirm: true, user_metadata: { display_name: name },
+          email, password, email_confirm: true, user_metadata: { display_name: name, ...(username ? { username } : {}) },
         });
+        if (cErr && /already|registered|exists/i.test(cErr.message)) {
+          return json(400, { error: isUsername ? `Il nome utente "${username}" è già usato` : "Esiste già un account con questa email" });
+        }
         if (cErr || !created.user) return json(400, { error: cErr?.message ?? "Creazione utente non riuscita" });
         const id = created.user.id;
 

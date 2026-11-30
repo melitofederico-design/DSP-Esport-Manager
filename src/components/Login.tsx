@@ -3,6 +3,7 @@ import DriverRegister from "./DriverRegister";
 import { FormEvent, useEffect, useState } from "react";
 import { supabase, configMissing, secureStorage, hasKeyring } from "../lib/supabase";
 import { signInWithProvider, type OAuthProvider } from "../lib/oauth";
+import { loginEmail } from "../lib/username";
 import logo from "../assets/dsp-logo-mascotte.jpg";
 
 type Mode = "login" | "forgot" | "verify";
@@ -12,7 +13,7 @@ const KEY_EMAIL = "dsp.login.email";
 const KEY_PW = "dsp.login.password";
 
 function friendly(msg: string): string {
-  if (/invalid login/i.test(msg)) return "Email o password non corretti.";
+  if (/invalid login/i.test(msg)) return "Email (o nome utente) o password non corretti.";
   if (/banned|disabled/i.test(msg)) return "Account disattivato. Contatta un amministratore.";
   if (/token|otp|expired/i.test(msg)) return "Codice non valido o scaduto.";
   return msg;
@@ -84,10 +85,12 @@ export default function Login() {
     setMsg(null);
     try {
       if (mode === "login") {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        // si può entrare con l'email oppure con il nome utente (account senza email, per esempio dei giudici)
+        const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(email), password });
         if (error) throw error;
         await persistChoices();
       } else if (mode === "forgot") {
+        if (!email.includes("@")) throw new Error("Gli account con nome utente non hanno un'email: la nuova password te la dà un amministratore (pagina Utenti, Reimposta password).");
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
         if (error) throw error;
         setPassword("");
@@ -125,8 +128,8 @@ export default function Login() {
         {configMissing && (
           <p className="alert">Configurazione mancante: URL e chiave pubblica di Supabase non impostati nell'app.</p>
         )}
-        <label>Email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+        <label>{mode === "login" ? "Email o nome utente" : "Email"}
+          <input type="text" inputMode="email" autoCapitalize="none" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
         </label>
         {mode === "login" && (
           <label>Password
@@ -193,7 +196,7 @@ export default function Login() {
                 </button>
               </div>
             )}
-            <p className="small-note" style={{ textAlign: "center" }}>Lo staff entra con email e password. Il primo accesso con Discord o Google va approvato dallo staff DSP.</p>
+            <p className="small-note" style={{ textAlign: "center" }}>Lo staff entra con email (o nome utente) e password. Il primo accesso con Discord o Google va approvato dallo staff DSP.</p>
           </div>
         )}
         {mode === "login" && (

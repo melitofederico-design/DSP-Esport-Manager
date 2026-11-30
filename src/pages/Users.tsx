@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import { Profile, useAuth } from "../lib/auth";
 import { ACTIONS, MODULES } from "../lib/permissions";
 import { callAdmin, randomPassword } from "../lib/admin";
+import { accountLabel, checkAccountInput } from "../lib/username";
 
 type PermSet = Set<string>; // "modulo:azione"
 
@@ -136,13 +137,16 @@ export default function Users() {
 
   const admins = users.filter((u) => u.role === "admin").length;
 
+  const account = checkAccountInput(form.email);
   async function createUser() {
+    if (!account.ok) return;
     await run(async () => {
-      await callAdmin({ action: "create_user", email: form.email, display_name: form.name, role: form.role,
+      // email vera oppure nome utente (account senza email: si entra con nome utente e password)
+      await callAdmin({ action: "create_user", email: account.email, display_name: form.name || (account.username ? form.email.trim().toLowerCase() : ""), role: form.role,
         password: form.password, permissions: form.role === "guest" ? toList(newPerms) : [],
         judge_categories: form.role === "guest" ? [...newCats] : [] });
       setCreating(false);
-    }, `Utente creato. Password temporanea da comunicare: ${form.password}`);
+    }, `Utente creato. ${account.username ? `Accesso con il nome utente "${form.email.trim().toLowerCase()}"` : "Accesso con l'email"} e la password temporanea: ${form.password}`);
     setForm({ email: "", name: "", role: "guest", password: randomPassword() });
     setNewPerms(new Set());
     setNewCats(new Set());
@@ -161,12 +165,12 @@ export default function Users() {
       <div className="row between"><h3>Utenti <span className="muted count">{users.length}</span></h3></div>
       <div className="card table-wrap">
         <table>
-          <thead><tr><th>Nome</th><th>Email</th><th>Ruolo</th><th>Stato</th><th>Permessi</th><th>Categorie Race Control</th><th></th></tr></thead>
+          <thead><tr><th>Nome</th><th>Email / nome utente</th><th>Ruolo</th><th>Stato</th><th>Permessi</th><th>Categorie Race Control</th><th></th></tr></thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.id}>
                 <td>{u.display_name || "—"}</td>
-                <td>{u.email}</td>
+                <td>{accountLabel(u.email)}</td>
                 <td><span className={`badge ${u.role}`}>{u.role === "admin" ? "Admin" : "Guest"}</span></td>
                 <td><span className={`badge ${u.active ? "on" : "off"}`}>{u.active ? "Attivo" : "Disattivato"}</span></td>
                 <td>{u.role === "admin" ? "Tutti" : `${perms[u.id]?.size ?? 0} assegnati`}</td>
@@ -186,11 +190,11 @@ export default function Users() {
                         {u.role === "admin" ? "Rendi guest" : "Rendi admin"}
                       </button>
                       <button className="btn small" disabled={busy}
-                        onClick={() => setAsk({ title: `Reimpostare la password di ${u.email}?`, text: "Verrà creata una nuova password temporanea da comunicare all'utente.", label: "Reimposta", danger: false, go: () => { const pw = randomPassword(); run(() => callAdmin({ action: "reset_password", user_id: u.id, password: pw }), `Nuova password temporanea: ${pw}`); } })}>
+                        onClick={() => setAsk({ title: `Reimpostare la password di ${accountLabel(u.email)}?`, text: "Verrà creata una nuova password temporanea da comunicare all'utente.", label: "Reimposta", danger: false, go: () => { const pw = randomPassword(); run(() => callAdmin({ action: "reset_password", user_id: u.id, password: pw }), `Nuova password temporanea: ${pw}`); } })}>
                         Reset password
                       </button>
                       <button className="btn small danger" disabled={busy}
-                        onClick={() => setAsk({ title: `Eliminare definitivamente ${u.email}?`, text: "L'operazione non è reversibile.", label: "Elimina", danger: true, go: () => run(() => callAdmin({ action: "delete_user", user_id: u.id }), "Utente eliminato") })}>
+                        onClick={() => setAsk({ title: `Eliminare definitivamente ${accountLabel(u.email)}?`, text: "L'operazione non è reversibile.", label: "Elimina", danger: true, go: () => run(() => callAdmin({ action: "delete_user", user_id: u.id }), "Utente eliminato") })}>
                         Elimina
                       </button>
                     </>
@@ -206,7 +210,7 @@ export default function Users() {
       {ask && <ConfirmModal title={ask.title} text={ask.text} confirmLabel={ask.label} danger={ask.danger} onConfirm={() => { const a = ask; setAsk(null); a.go(); }} onClose={() => setAsk(null)} />}
 
       {editing && (
-        <Modal kicker="Permessi" title={editing.display_name || editing.email} size="wide" busy={busy} onClose={() => setEditing(null)}
+        <Modal kicker="Permessi" title={editing.display_name || accountLabel(editing.email)} size="wide" busy={busy} onClose={() => setEditing(null)}
           footer={<>
               <button className="btn" onClick={() => setEditing(null)}>Annulla</button>
               <button className="btn primary" disabled={busy}
@@ -228,10 +232,13 @@ export default function Users() {
         <Modal kicker="Nuovo" title="Utente" size="wide" busy={busy} onClose={() => setCreating(false)}
           footer={<>
               <button className="btn" onClick={() => setCreating(false)}>Annulla</button>
-              <button className="btn primary" disabled={busy || !form.email || form.password.length < 10} onClick={createUser}>Crea utente</button>
+              <button className="btn primary" disabled={busy || !account.ok || form.password.length < 10} onClick={createUser}>Crea utente</button>
           </>}>
           <div className="form-grid">
-            <label>Email<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+            <label>Email o nome utente
+              <input value={form.email} autoCapitalize="none" placeholder="es. giudice.rossi" onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              <span className="small-note">{form.email && !account.ok ? account.error : "Senza email (es. per i giudici) basta un nome utente: si entra con nome utente e password, e la password la reimposta un amministratore."}</span>
+            </label>
             <label>Nome<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
             <label>Ruolo
               <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>

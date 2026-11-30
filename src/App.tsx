@@ -36,6 +36,7 @@ import AuditLog from "./pages/AuditLog";
 import Stint from "./pages/Stint";
 import { useGame } from "./lib/game";
 import wordmark from "./assets/dsp-logo-testo.jpg";
+import { accountLabel } from "./lib/username";
 
 // Pagine già sviluppate; le altre mostrano "modulo non ancora sviluppato"
 const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "appeals", "licenses", "regulations", "announcements", "exports", "twitch", "endurance", "registry", "audit", "settings"];
@@ -120,7 +121,7 @@ export default function App() {
         <NavGroups top={[{ key: "dashboard", label: "Dashboard" }]} groups={groups} page={page} setPage={go} />
       </aside>
       <div className="main-col">
-      <Toolbar title={title || "DSP eSport Manager"} name={profile.display_name || profile.email} email={profile.email} roleLabel={roleLabel} avatar={avatar}
+      <Toolbar title={title || "DSP eSport Manager"} name={profile.display_name || accountLabel(profile.email)} email={accountLabel(profile.email)} roleLabel={roleLabel} avatar={avatar}
         onMenu={() => setMenuOpen(true)} onSettings={() => go("settings")} onSignOut={signOut} />
       <main className="content">
         <UpdateBanner />

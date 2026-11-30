@@ -1,4 +1,5 @@
-// Avatar del profilo: foto caricata, icona predefinita su colore, oppure iniziali.
+// Avatar del profilo: foto caricata ("data:image/..."), icona su colore ("preset:icona:#colore"),
+// iniziali su colore ("initials:#colore"), oppure nessuno (iniziali sul colore predefinito).
 export const AVATAR_ICONS: Record<string, string> = {
   helmet: "M4 16a8 8 0 0116 0v2H4zM12 8v4M4 16h9M15 13h5",
   flag: "M5 21V4M5 4h3v3H5M11 4h3v3h-3M8 7h3v3H8M14 7h3v3h-3M5 10h3v3H5M11 10h3v3h-3M5 4h12v9H5",
@@ -26,5 +27,7 @@ export default function Avatar({ avatar, name, size = 38 }: { avatar?: string | 
       </span>
     );
   }
+  const ini = avatar?.match(/^initials:(#[0-9a-fA-F]{6})$/);
+  if (ini) return <span className="avatar" aria-hidden="true" style={{ ...style, background: ini[1], color: "#fff" }}>{initialsOf(name)}</span>;
   return <span className="avatar" aria-hidden="true" style={style}>{initialsOf(name)}</span>;
 }
