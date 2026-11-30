@@ -347,10 +347,13 @@ ${videoNote ? `### Nota sul video\n${videoNote}` : ""}`;
     ): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
       if (!groqApiKey) return { ok: false, error: "riserva Groq non configurata (manca GROQ_API_KEY)" };
       try {
-        const messages = contents.map((c) => ({
-          role: c.role === "model" ? "assistant" : c.role === "system" ? "system" : "user",
-          content: toGroqContent(c.parts),
-        }));
+        // testo + immagini solo nei messaggi dell'utente; sistema e assistente come testo semplice
+        // (il formato sicuro per l'API compatibile OpenAI)
+        const messages = contents.map((c) => {
+          const role = c.role === "model" ? "assistant" : c.role === "system" ? "system" : "user";
+          const content = toGroqContent(c.parts);
+          return role === "user" ? { role, content } : { role, content: content.filter((p) => p.type === "text").map((p) => p.text).join("\n") };
+        });
         const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${groqApiKey}` },
