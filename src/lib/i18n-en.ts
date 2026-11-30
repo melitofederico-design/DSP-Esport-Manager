@@ -284,6 +284,7 @@ export const EN: Record<string, string> = {
   "Link confermato: scegli la nuova password.": "Link confirmed: choose your new password.",
   "Link non valido o scaduto: richiedine uno nuovo.": "Invalid or expired link: request a new one.",
   "Troppe richieste: aspetta qualche minuto e riprova.": "Too many requests: wait a few minutes and try again.",
+  "Non è stato possibile inviarti l'email. Per reimpostare la password contatta lo staff DSP: te ne darà una nuova.": "We could not send you the email. To reset your password contact the DSP staff: they will give you a new one.",
   "Operazione annullata.": "Cancelled.",
   "Tempo scaduto: riprova.": "Time is up: try again.",
   "Inviato": "Sent",

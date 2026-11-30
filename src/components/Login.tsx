@@ -17,6 +17,8 @@ function friendly(msg: string): string {
   if (/banned|disabled/i.test(msg)) return "Account disattivato. Contatta un amministratore.";
   if (/token|otp|expired|invalid.*(link|code)|code verifier|flow state/i.test(msg)) return "Link non valido o scaduto: richiedine uno nuovo.";
   if (/rate limit|too many|security purposes/i.test(msg)) return "Troppe richieste: aspetta qualche minuto e riprova.";
+  // il servizio email gratuito di Supabase manda le email solo allo staff del progetto
+  if (/not authorized|error sending|sending recovery email|smtp/i.test(msg)) return "Non è stato possibile inviarti l'email. Per reimpostare la password contatta lo staff DSP: te ne darà una nuova.";
   return msg;
 }
 

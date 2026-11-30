@@ -4,6 +4,13 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.35.2 – 30/11/2026
+Manutenzione: database più veloce e più ordinato.
+- **Password dimenticata?**: se l'email di recupero non può partire, l'app ora dice di chiedere una nuova password allo staff DSP (prima mostrava un errore in inglese).
+- **Velocità**: classifiche, statistiche e pagine con molti dati restano veloci anche quando le stagioni si accumulano.
+- **Pulizia**: tolte dal database le tabelle vuote della prima versione dell'app e, a ogni aggiornamento, i file delle versioni vecchie (si tengono le ultime 3; gli installer restano nelle Release di GitHub).
+- **Sicurezza**: chiusi alcuni accessi interni del database segnalati dai controlli di Supabase. Nulla cambia nell'uso.
+
 ### 0.35.1 – 30/11/2026
 Recupero della password di nuovo funzionante.
 - **Password dimenticata?**: scrivi la tua email e premi "Invia email". Ti arriva un'email da Supabase: aprila (anche dal telefono) e premi il link "Reset password", tenendo aperta l'app. L'app se ne accorge da sola e ti chiede la nuova password. Prima il link apriva una pagina di errore.
