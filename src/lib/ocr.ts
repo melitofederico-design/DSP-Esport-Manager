@@ -1,7 +1,7 @@
 // Lettura dei PNG dei risultati DSP ("RACE RESULTS" / "SPRINT RESULTS") direttamente sul computer:
 // il riconoscimento del testo (Tesseract) gira dentro l'app, nessuna immagine viene inviata fuori.
 import { createWorker, type Worker } from "tesseract.js";
-import { assignPositions, cellBoxes, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findRows, isPurple, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, trimInvalidTail, type Word } from "./gameTable";
+import { assignPositions, cellBoxes, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
 
 type Box = [number, number, number, number]; // x0, y0, x1, y1 in pixel del modello
 type Layout = {
@@ -36,7 +36,7 @@ export type OcrRow = {
 };
 export type OcrResult = {
   format: "game" | "dsp"; // schermata del gioco o vecchio PNG DSP
-  kind: "race" | "sprint" | null;
+  kind: "race" | "sprint" | "qualifying" | null;   // "qualifying": schermata di fine qualifiche (serve solo per la pole)
   series: string | null;   // "F1", "F2"... se scritto nel titolo
   rows: OcrRow[];
   pole: { name: string; time: string } | null;
@@ -144,9 +144,36 @@ export async function readResultImage(file: File, onProgress?: (done: number, to
   await w.setParameters({ tessedit_pageseg_mode: PSM_SPARSE, tessedit_char_whitelist: "" });
   const page = await w.recognize(whole(img));
   const words: Word[] = page.data.words.map((x) => ({ t: x.text, x0: x.bbox.x0, y0: x.bbox.y0, x1: x.bbox.x1, y1: x.bbox.y1 }));
+  // schermata di fine qualifiche: solo se il titolo lo dice (per non confonderla con altre tabelle)
+  const qh = findQualiHeader(words);
+  if (qh && isQualifyingTitle(words, qh.pos.y0)) return readQualifying(img, w, words, qh, onProgress);
   const hd = findHeader(words);
   if (hd) return readGameTable(img, w, words, hd, onProgress);
   return readDspLayout(img, w, onProgress);
+}
+
+// Fine qualifiche: pilota e tempo della prima riga (la pole). Se la prima riga visibile non è la 1ª
+// posizione (schermata scorsa), la pole non c'è.
+async function readQualifying(img: HTMLImageElement, w: Worker, words: Word[], qh: QualiHeader,
+  onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
+  const { ys, pitch } = findRows(words, qh, img.naturalHeight);
+  const series = (/FORMULA\s*([123])\b/i.exec(words.filter((x) => x.y1 < qh.pos.y0).map((x) => x.t).join(" ")) ?? [])[1];
+  const base: OcrResult = { format: "game", kind: "qualifying", series: series ? `F${series}` : null, rows: [], pole: null, fastestLap: null, driverOfTheRace: null };
+  if (!ys.length) return base;
+  const b = qualiCellBoxes(qh, ys[0], pitch);
+  b.drv[0] = nameStart(qh, pitch, (x) => columnMax(img, x, ys[0] - pitch * 0.3, ys[0] + pitch * 0.3));
+  onProgress?.(1, 3);
+  await w.setParameters({ tessedit_pageseg_mode: PSM_BLOCK, tessedit_char_whitelist: "0123456789" });
+  const pos = digits(await read(w, bwCell(img, b.pos, 3)));
+  onProgress?.(2, 3);
+  let time = "";
+  await w.setParameters({ tessedit_pageseg_mode: PSM_BLOCK, tessedit_char_whitelist: "0123456789:.," });
+  for (const scale of [3, 2, 4]) { const v = cleanLap(await read(w, bwCell(img, b.best, scale))); if (!time) time = v; if (okLap(v)) { time = v; break; } }
+  await w.setParameters({ tessedit_pageseg_mode: PSM_LINE, tessedit_char_whitelist: "" });
+  const name = cleanName(await read(w, cell(img, b.drv)));
+  onProgress?.(3, 3);
+  if (pos !== "" && pos !== "1") return base;   // la prima riga visibile non è la pole
+  return { ...base, pole: name ? { name, time: okLap(time) ? time : "" } : null };
 }
 
 function whole(img: HTMLImageElement): HTMLCanvasElement {

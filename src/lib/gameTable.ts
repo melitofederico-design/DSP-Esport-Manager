@@ -44,7 +44,7 @@ export function findHeader(words: Word[]): Header | null {
 
 // Centri verticali delle righe della tabella e distanza tra una riga e l'altra.
 // Una riga a metà (tagliata dal bordo dell'immagine) non viene presa.
-export function findRows(words: Word[], hd: Header, imgH: number): { ys: number[]; pitch: number } {
+export function findRows(words: Word[], hd: Pick<Header, "pos" | "pts">, imgH: number): { ys: number[]; pitch: number } {
   const hh = hd.pos.y1 - hd.pos.y0;
   const left = hd.pos.x0 - hh * 2, right = hd.pts.x1 + hh * 2;
   const ys = words
@@ -78,7 +78,7 @@ export function findRows(words: Word[], hd: Header, imgH: number): { ys: number[
 // e si cerca la prima colonna di pixel scura. colMax(x) = luminosità massima della colonna x nella riga.
 // La soglia è relativa alla riga: nelle catture del video simboli e testo sono più scuri.
 export const NAME_OFFSET = 2.6;
-export function nameStart(hd: Header, pitch: number, colMax: (x: number) => number): number {
+export function nameStart(hd: Pick<Header, "drv">, pitch: number, colMax: (x: number) => number): number {
   const lo = Math.round(hd.drv.x0 + pitch * 1.8), hi = Math.round(hd.drv.x0 + pitch * 2.9);
   let min = 255, max = 0;
   for (let x = lo; x <= hi; x++) { const v = colMax(x); if (v < min) min = v; if (v > max) max = v; }
@@ -105,6 +105,41 @@ export function cellBoxes(hd: Header, y: number, pitch: number): Record<Col, Box
     best: b(hd.best.x0 - p * 0.15, hd.time.x0 - p * 0.15),
     time: b(hd.time.x0 - p * 0.15, hd.pts.x0 - p * 0.3),
     pts: b(hd.pts.x0 - p * 0.3, hd.pts.x1 + p * 0.12),     // non oltre: c'è il bordo della riga evidenziata
+  };
+}
+
+// ---------------------------------------------------------------- schermata di fine qualifiche
+// Serve solo per la pole: pilota e tempo della prima riga. Colonne minime: POS., PILOTA, SCUDERIA e una
+// colonna di tempo (MIGLIORE / TEMPO). Si usa solo se il titolo dice "qualifiche", per non confonderla
+// con altre tabelle.
+export type QualiHeader = { pos: Word; drv: Word; team: Word; best: Word; end: number; pts: Word };
+const QUALI_TIME = /^(MIGLIORE|TEMPO|BEST|TIME|GIRO)$/i;
+
+export function isQualifyingTitle(words: Word[], headerY: number): boolean {
+  return /QUALIFIC|QUALIFYING/i.test(words.filter((w) => w.y1 < headerY).map((w) => w.t).join(" "));
+}
+
+export function findQualiHeader(words: Word[]): QualiHeader | null {
+  for (const p of words.filter((w) => HEAD.pos.test(clean(w.t)))) {
+    const h = p.y1 - p.y0;
+    const same = words.filter((w) => Math.abs(yc(w) - yc(p)) < h && w.x0 > p.x0).sort((a, b) => a.x0 - b.x0);
+    const drv = same.find((w) => HEAD.drv.test(clean(w.t)));
+    const team = drv && same.find((w) => HEAD.team.test(clean(w.t)) && w.x0 > drv.x0);
+    const best = team && same.find((w) => QUALI_TIME.test(clean(w.t)) && w.x0 > team.x0);
+    if (!drv || !team || !best) continue;
+    const next = same.find((w) => w.x0 > best.x1 + h * 0.5);
+    const end = next ? next.x0 : best.x1 + (best.x1 - best.x0) * 1.5;
+    return { pos: p, drv, team, best, end, pts: same[same.length - 1] };
+  }
+  return null;
+}
+
+export function qualiCellBoxes(h: QualiHeader, y: number, pitch: number): { pos: Box; drv: Box; best: Box } {
+  const p = pitch, top = y - p * 0.37, bot = y + p * 0.37;
+  return {
+    pos: [h.pos.x0 - p * 0.15, top, h.pos.x0 + p * 0.75, bot],
+    drv: [h.drv.x0 + p * NAME_OFFSET, top, h.team.x0 - p * 0.15, bot],
+    best: [h.best.x0 - p * 0.15, top, h.end - p * 0.15, bot],
   };
 }
 

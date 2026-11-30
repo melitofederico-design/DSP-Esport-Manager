@@ -164,6 +164,19 @@ export default function Results() {
   function applyReads(all: PngRead[], failed: string[], added: boolean) {
     const r = mergeReads(all.map((x) => x.read));
     const driverCands = driverCandidates(drivers.rows, aliases.rows);
+    // solo la schermata delle qualifiche: si aggiorna la pole e si lasciano le righe come sono
+    if (!r.rows.length && all.some((x) => x.read.kind === "qualifying")) {
+      const inRace = lines.filter((l) => l.driver_id);
+      const pickPole = inRace.length ? footerPicker(inRace, driverCands) : footerPicker(driverCands.map((c) => ({ ...emptyLine(), driver_id: c.value })), driverCands);
+      const id = pickPole(r.pole?.name);
+      if (id) setMeta((m) => ({ ...m, pole_driver_id: id, pole_time: r.pole?.time || m.pole_time || "" }));
+      setMsg({
+        ok: !!id && !r.notes.length,
+        text: [id ? `Pole dalle qualifiche: ${driverName(id)}${r.pole?.time ? ` in ${r.pole.time}` : ""}.` : `Pole non riconosciuta${r.pole?.name ? ` ("${r.pole.name}")` : ""}: sceglila a mano.`, ...r.notes,
+          failed.length ? `Non letti: ${failed.join(" ")}` : "", "Controlla e premi Salva risultato."].filter(Boolean).join(" "),
+      });
+      return;
+    }
     const { lines: out, skipped } = ocrRowsToLines(r.rows, driverCands, teamCandidates(teams.rows), (id) => roleOf(id).role);
     const pick = footerPicker(out, driverCands);
     setLines(out);
@@ -370,6 +383,7 @@ export default function Results() {
                 Con più piloti di quelli visibili servono due PNG: scegli entrambi insieme, oppure aggiungi il secondo dopo; le righe ripetute si contano una volta sola.
                 Nel distacco va sempre il tempo, mai la penalità: se il gioco mostra la penalità al posto del tempo (x1 (+3 sec.)) il distacco si prende dall'altro PNG
                 (il tempo del gioco comprende già la penalità); se manca, aggiungi uno screenshot della stessa schermata fatto qualche secondo dopo o scrivilo a mano.
+                Per il tempo della pole aggiungi lo screenshot di fine qualifiche (con la 1ª posizione in cima): pole e tempo si prendono da lì.
                 Poi controlli e premi Salva: nulla viene salvato prima.
               </p>
             </div>
