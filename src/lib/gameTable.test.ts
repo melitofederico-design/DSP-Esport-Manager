@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignPositions, cellBoxes, cleanName, cleanTeam, cleanTime, findHeader, findRows, isPurple, nameStart, okLap, okTime, parsePenalty, parseTitle, trimInvalidTail, type Word } from "./gameTable";
+import { assignPositions, cellBoxes, cleanName, cleanTeam, cleanTime, findHeader, findQualiHeader, findRows, isPurple, isQualifyingTitle, nameStart, okLap, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type Word } from "./gameTable";
 
 // Posizioni delle parole lette davvero dalla schermata "RISULTATI (TOTALI)" del gioco (1816×876, 14 piloti)
 const W = (t: string, x0: number, y0: number, x1: number, y1: number): Word => ({ t, x0, y0, x1, y1 });
@@ -161,5 +161,28 @@ describe("pulizia dei testi", () => {
     expect(isPurple(240, 240, 240)).toBe(false);
     expect(isPurple(32, 32, 48)).toBe(false);
     expect(isPurple(80, 80, 96)).toBe(false);
+  });
+});
+
+describe("schermata di fine qualifiche (pole)", () => {
+  const qTitle = [W("GRAND", 56, 159, 158, 178), W("PRIX", 167, 159, 230, 178), W("D'AZERBAIGIAN", 238, 159, 459, 178), W("-", 468, 168, 475, 172), W("QUALIFICHE", 483, 159, 650, 178)];
+  const qHeader = [W("POS.", 501, 223, 547, 238), W("PILOTA", 578, 223, 653, 238), W("SCUDERIA", 906, 223, 1009, 238), W("MIGLIORE", 1196, 223, 1296, 238), W("DISTACCO", 1355, 223, 1470, 238), W("GIRI", 1600, 223, 1640, 238)];
+  it("trova le colonne e capisce che è una schermata di qualifiche", () => {
+    const q = findQualiHeader([...qTitle, ...qHeader])!;
+    expect(q.best.t).toBe("MIGLIORE");
+    expect(q.end).toBe(1355);                 // il tempo finisce dove inizia DISTACCO
+    expect(isQualifyingTitle([...qTitle, ...qHeader], q.pos.y0)).toBe(true);
+  });
+  it("la schermata della gara non è scambiata per le qualifiche", () => {
+    const q = findQualiHeader(words);           // la gara ha POS., PILOTA, SCUDERIA, MIGLIORE...
+    expect(q).not.toBeNull();
+    expect(isQualifyingTitle(words, q!.pos.y0)).toBe(false);   // ...ma il titolo dice GARA
+  });
+  it("il riquadro del tempo sta tra MIGLIORE e la colonna dopo", () => {
+    const q = findQualiHeader([...qTitle, ...qHeader])!;
+    const b = qualiCellBoxes(q, 275, 40);
+    expect(b.best[0]).toBeLessThan(1196);
+    expect(b.best[2]).toBeLessThan(1355);
+    expect(b.drv[2]).toBeLessThan(906);
   });
 });

@@ -44,7 +44,26 @@ function combine(a: OcrRow, b: OcrRow): { merged: OcrRow; filled: boolean } {
   return { merged, filled };
 }
 
-export function mergeReads(reads: OcrResult[]): MergedRead {
+export function mergeReads(allReads: OcrResult[]): MergedRead {
+  const merged = mergeRaceReads(allReads.filter((r) => r.kind !== "qualifying"));
+  // schermata di fine qualifiche: la pole (pilota e tempo) si prende da lì, non da "chi partiva 1° in griglia"
+  const quali = allReads.filter((r) => r.kind === "qualifying");
+  if (!quali.length) return merged;
+  const qp = quali.find((r) => r.pole)?.pole ?? null;
+  if (!qp) {
+    merged.notes.push("Nella schermata delle qualifiche non si legge la 1ª posizione: carica quella con la pole in cima, oppure scegli la pole a mano.");
+    return merged;
+  }
+  const qs = quali.map((r) => r.series).find(Boolean);
+  if (qs && merged.series && qs !== merged.series) merged.notes.push(`Attenzione: la schermata delle qualifiche è di un'altra categoria (${qs}).`);
+  if (merged.pole?.name && similarity(merged.pole.name, qp.name) < 0.6) {
+    merged.notes.push(`Pole dalle qualifiche: ${qp.name}. In griglia partiva 1° ${merged.pole.name} (penalità in griglia?): controlla.`);
+  }
+  if (!qp.time) merged.notes.push("Tempo della pole non leggibile nella schermata delle qualifiche: scrivilo a mano.");
+  return { ...merged, pole: qp };
+}
+
+function mergeRaceReads(reads: OcrResult[]): MergedRead {
   const notes: string[] = [];
   const kinds = [...new Set(reads.map((r) => r.kind).filter(Boolean))];
   const series = [...new Set(reads.map((r) => r.series).filter(Boolean))];

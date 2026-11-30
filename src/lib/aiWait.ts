@@ -5,9 +5,9 @@ import { useEffect, useState } from "react";
 // l'app aspetta al massimo AI_TIMEOUT_MS e intanto mostra da quanti secondi sta aspettando.
 export const AI_TIMEOUT_MS = 130_000;
 export const AI_SLOW_TEXT =
-  "Google Gemini è lento in questo momento: se non risponde, la richiesta passa da sola alla riserva. Puoi continuare a lavorare, la risposta arriva qui.";
+  "Il servizio IA è lento in questo momento: se non risponde, la richiesta passa da sola alla riserva. Puoi continuare a lavorare, la risposta arriva qui.";
 export const AI_TIMEOUT_TEXT =
-  "L'IA non ha risposto in tempo (Google Gemini sovraccarico). Riprova tra qualche minuto: la decisione puoi comunque registrarla a mano.";
+  "L'IA non ha risposto in tempo (servizi IA sovraccarichi). Riprova tra qualche minuto: la decisione puoi comunque registrarla a mano.";
 
 // Errore di tempo scaduto restituito da supabase.functions.invoke (FunctionsFetchError con dentro un AbortError)
 type InvokeError = { name?: string; message?: string; context?: { name?: string; json?: () => Promise<unknown> } } | null | undefined;
@@ -16,7 +16,7 @@ export const isTimeout = (e: unknown) => {
   return x?.context?.name === "AbortError" || /abort|timeout|timed out/i.test(`${x?.name ?? ""} ${x?.message ?? ""}`);
 };
 
-// Testo dell'errore da mostrare. Se la funzione ha risposto con un errore (es. 502 "Gemini sovraccarico"),
+// Testo dell'errore da mostrare. Se la funzione ha risposto con un errore (es. 502 "servizio IA non disponibile"),
 // supabase-js restituisce solo "non-2xx status code": il messaggio utile è nel corpo della risposta.
 export async function invokeErrorText(error: unknown, data: { error?: string } | null | undefined, fallback: string): Promise<string> {
   if (isTimeout(error)) return AI_TIMEOUT_TEXT;

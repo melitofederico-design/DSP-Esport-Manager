@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.33.1** (30/11/2026)
+**Versione attuale: 0.34.0** (30/11/2026)
 
 ---
 
@@ -15,9 +15,9 @@ Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Win
 | Anagrafica iscritti | Sezione **Generale**: tutti gli iscritti DSP (una scheda per persona), con i giochi a cui partecipano (F1, Le Mans Ultimate o entrambi) e i contatti riservati agli amministratori. In ogni gioco, la voce **Piloti** mostra solo chi gioca a quel gioco |
 | Gestionale sportivo | Giochi (F1, Le Mans Ultimate), campionati, stagioni, categorie con logo, team con colori, anagrafica piloti, iscrizioni (Pilota ufficiale / Wild card), calendario con circuiti |
 | Contatti piloti | Email e telefono visibili **solo agli amministratori** |
-| Risultati di gara | Solo staff (amministratori e collaboratori con il permesso). Lettura automatica, dentro l'app, della **schermata dei risultati del gioco** ("Risultati (totali)", Gara e Sprint): posizioni, piloti, team, griglia, soste, distacchi, punti, pole (chi partiva 1°) e giro veloce (il tempo in viola). Con 22 piloti si caricano **due PNG** (insieme o uno dopo l'altro): le righe ripetute si contano una volta sola e le posizioni mancanti vengono segnalate. Resta letto anche il vecchio PNG DSP. Controllo e conferma; risultati provvisori / ufficiali |
+| Risultati di gara | Solo staff (amministratori e collaboratori con il permesso). Lettura automatica, dentro l'app, della **schermata dei risultati del gioco** ("Risultati (totali)", Gara e Sprint): posizioni, piloti, team, griglia, soste, distacchi, punti, pole (chi partiva 1°) e giro veloce (il tempo in viola). Con 22 piloti si caricano **due PNG** (insieme o uno dopo l'altro): le righe ripetute si contano una volta sola e le posizioni mancanti vengono segnalate. Il **tempo della pole** si legge dallo screenshot di **fine qualifiche** caricato insieme (titolo con "Qualifiche", 1ª posizione in cima). Resta letto anche il vecchio PNG DSP. Controllo e conferma; risultati provvisori / ufficiali |
 | Classifiche | Piloti e costruttori calcolate dal database (regolamento 1.6 e 6.2), wild card e sostituti secondo il 5.4.2. La classifica piloti mostra anche i **punti gara per gara** (una colonna per ogni appuntamento, con piazzamento, ritiri e squalifiche) |
-| Race Control | Segnalazioni create dai piloti (dalla propria area) o **importate in automatico ogni 10 minuti dal modulo Google** già in uso (oltre all'importazione CSV manuale, sempre disponibile, e a un pulsante "Controlla modulo adesso" per non aspettare); lo staff non crea più segnalazioni a mano da qui. Difese (con link a immagini e **video**), scadenze del regolamento 7.3, decisioni dei giudici, **chat tra giudici** per discutere ogni segnalazione (l'IA risponde solo se interpellata). **Suggerimento IA**: per ogni pilota coinvolto, un pulsante chiede a Google Gemini (piano gratuito, fino a 5 tentativi, con **riserva Groq** automatica se Gemini resta sovraccarico) un'analisi e una proposta di decisione (legge segnalazione, difese, immagini e video allegati, precedenti simili, patente del pilota e il regolamento); il giudice la usa per precompilare il modulo, la verifica, la modifica se serve e registra sempre lui la decisione finale. **Giudici per categoria**: un account guest può essere limitato a una o più categorie (nessuna selezione = vede tutto, come sempre) |
+| Race Control | Segnalazioni create dai piloti (dalla propria area) o **importate in automatico ogni 10 minuti dal modulo Google** già in uso (oltre all'importazione CSV manuale, sempre disponibile, e a un pulsante "Controlla modulo adesso" per non aspettare); lo staff non crea più segnalazioni a mano da qui. Difese (con link a immagini e **video**), scadenze del regolamento 7.3, decisioni dei giudici, **chat tra giudici** per discutere ogni segnalazione (l'IA risponde solo se interpellata). **Suggerimento IA**: per ogni pilota coinvolto, un pulsante chiede all'IA (**Groq**, con **riserva OpenRouter** automatica, entrambi gratuiti) un'analisi e una proposta di decisione (legge segnalazione, difese, immagini allegate, precedenti simili, patente del pilota e il regolamento; i video restano link per il giudice); il giudice la usa per precompilare il modulo, la verifica, la modifica se serve e registra sempre lui la decisione finale. **Giudici per categoria**: un account guest può essere limitato a una o più categorie (nessuna selezione = vede tutto, come sempre) |
 | Penalità | Registro di tutte le decisioni della stagione con **totale per pilota** e filtri per gara e pilota; secondi, posizioni, squalifica, punti patente, warning, reprimende, ultima posizione, punti in classifica; annullabili. In Race Control e qui la penalità si può applicare a **qualsiasi gara del calendario**, anche prima che il risultato sia caricato |
 | Reclami e ricorsi | Solo il pilota coinvolto in una decisione dei giudici può reclamarla, dalla propria area, entro **48 ore** dalla decisione. Lo staff accoglie o respinge con una risposta scritta; un reclamo accolto registra solo l'esito, la decisione va comunque corretta o annullata a mano in Penalità o Race Control |
 | Regolamenti | Testo integrale dei due regolamenti DSP (generale e campionati), modificabile da chi ha il permesso; è lo stesso testo che legge il Suggerimento IA di Race Control. Riquadro con quante proposte del Suggerimento IA sono state usate senza modifiche, usate ma modificate o mai usate |
@@ -95,6 +95,9 @@ Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 | N. | File | Contenuto | Test |
 |---|---|---|---|
 | 0039 | `migrations/0039_function_grants.sql` | Chiude `admin_set_judge_categories` all'app: la può usare solo la funzione server admin-users (prima un collaboratore poteva togliersi il limite di categoria da giudice) | `tests/0039_function_grants_tests.sql` (8) |
+| 0040 | `migrations/0040_category_policies.sql` | Limite di categoria dei giudici corretto: prima un giudice limitato senza il permesso "Calendario" vedeva tutte le categorie, e in chat chiunque limitato vedeva le chat delle altre categorie | `tests/0040_judge_categories_tests.sql` (14) |
+| – | – | Test delle migrazioni 0024–0038 senza test proprio: comunicati, stint e albo d'oro LMU, piani stint, classifiche di partenza, funzioni di statistica | `tests/0038_staff_features_tests.sql` (18) |
+| – | – | Test account: accesso con Discord/Google, richiesta di accesso dei piloti, profilo e avatar | `tests/0038_accounts_tests.sql` (17) |
 
 I dati personali (email, telefoni) non stanno nel repository: sono stati caricati una volta con un file a parte.
 
@@ -109,7 +112,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 | `lmu-sync` | Legge ogni giorno la pagina ufficiale degli special events di Le Mans Ultimate (e cerca da sola quella del trimestre successivo) e aggiorna gli eventi |
 | `twitch` | Controllo della diretta (chiamata dal database ogni 2 minuti), avviso su Discord, video nel calendario, titolo della diretta. Richiede i secrets `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` |
 | `registrazione` | Registrazione di un pilota: crea l'account (senza accesso) e la richiesta che lo staff approva in Anagrafica iscritti |
-| `race-control-ai` | Suggerimento IA in Race Control: raccoglie segnalazione, difese, immagini, precedenti e patente, chiama Google Gemini (piano gratuito) e restituisce una proposta di decisione. Richiede il secret `GEMINI_API_KEY` |
+| `race-control-ai` | Suggerimento IA in Race Control: raccoglie segnalazione, difese, immagini, precedenti e patente, chiama Groq (con la riserva OpenRouter, entrambi gratuiti) e restituisce una proposta di decisione. Richiede il secret `GEMINI_API_KEY` |
 | `segnalazioni-sync` | Legge ogni 10 minuti le risposte del modulo Google delle segnalazioni e le trasforma in segnalazioni/difese vere in Race Control. Richiede il secret `GOOGLE_SHEETS_SERVICE_ACCOUNT` |
 
 ## Collegare un canale Discord
@@ -125,26 +128,22 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 3. Nell'app (da amministratore) → **Twitch**: scrivere il canale e salvare. Per il titolo automatico: **Collega account Twitch** con l'account del canale.
 4. Per l'avviso di diretta: in **Esportazioni → Canali Discord** spuntare "Dirette Twitch" sul canale scelto.
 
-## Collegare il Suggerimento IA (Race Control)
+## Collegare l'IA di Race Control (Groq + riserva OpenRouter)
 
-1. Su https://aistudio.google.com/app/apikey (o https://console.cloud.google.com) → creare una **chiave API Gemini** (gratuita).
-2. Su Supabase → **Edge Functions → Secrets**: aggiungere `GEMINI_API_KEY` con quella chiave (mai nell'app, mai su GitHub, mai in chat).
-3. Fatto questo, in **Race Control**, aprendo una segnalazione, compare un pulsante "Suggerimento IA" per ogni pilota coinvolto: propone un'analisi e dei valori, ma non decide mai da sola — il giudice verifica, modifica se serve e registra sempre lui la decisione in **Registra decisione**.
-4. Il testo del regolamento che l'IA usa è quello della pagina **Regolamenti**: tenerlo aggiornato all'ultima revisione ufficiale.
-5. Si usa il piano **gratuito** di Google Gemini (nessun costo). Attenzione: con il piano gratuito, Google può usare i testi e le immagini inviate per migliorare i suoi prodotti (scelta presa con DSP il 17/11/2026, al posto di un servizio a pagamento come Claude che non userebbe i dati per l'addestramento). Il piano gratuito ha anche un limite di richieste al minuto/giorno: in caso di uso molto intenso potrebbe essere necessario attendere o passare a un servizio a pagamento.
+Dal 30/11/2026 (richiesta DSP: Google Gemini gratuito era sempre sovraccarico) l'IA usa due servizi **gratuiti**:
 
-## Riserva Groq (quando Gemini è sovraccarico) — consigliata
+| | Servizio | Chiave (Supabase → Edge Functions → Secrets) |
+|---|---|---|
+| Principale | **Groq**, modello Qwen 3.8 27B (legge anche le immagini) | `GROQ_API_KEY` (già impostata) |
+| Riserva | **OpenRouter**, solo modelli gratuiti con immagini (Gemma 4 31B, Nemotron VL, poi il "Free Models Router" che sceglie un modello gratuito disponibile) | `OPENROUTER_API_KEY` |
 
-**Tempi dell'IA (dal 30/11/2026):** la funzione risponde sempre entro circa 110 secondi (Supabase la interromperebbe a 150 con l'errore 546, che nell'app sembrava un blocco). Chat con ragionamento leggero e risposte concise; nell'app si vedono i secondi di attesa e, dopo 20 secondi, una spiegazione. **Senza la chiave Groq**, quando Gemini è sovraccarico si riceve un messaggio d'errore (dopo al massimo 30-45 secondi) invece della risposta della riserva: per questo la riserva è consigliata.
-
-
-Dal 30/11/2026, se Gemini risponde "sovraccarico" 2 volte di fila (attesa di 1 secondo) oppure **non risponde entro 30 secondi in chat / 45 secondi per il suggerimento**, la richiesta viene rigirata automaticamente a **Groq** (un secondo servizio IA gratuito), solo in quel caso. Senza questa chiave l'app funziona esattamente come prima (resta solo l'errore di Gemini quando è sovraccarico); con la chiave, nei momenti di sovraccarico il giudice riceve comunque una risposta, chiaramente etichettata come "riserva".
-
-1. Su https://console.groq.com → creare un account e generare una **API key** (gratuita).
-2. Su Supabase → **Edge Functions → Secrets**: aggiungere `GROQ_API_KEY` con quella chiave (mai nell'app, mai su GitHub, mai in chat).
-3. Nessun altro passaggio: la riserva si attiva da sola appena la chiave è presente.
-4. Differenza importante rispetto a Gemini gratuito: secondo il contratto di Groq, i contenuti inviati via API **non** vengono usati per allenare i modelli (salvo autorizzazione esplicita), quindi su questo aspetto Groq è più prudente del piano gratuito di Gemini.
-5. Limite noto: la riserva **non vede i video** allegati (solo testo e immagini), perché il caricamento video passa esclusivamente dai File di Gemini. Lo si vede chiaramente nella risposta ("riserva" nel nome del modello, nota sul video non analizzato).
+1. **Riserva**: su https://openrouter.ai creare un account (gratuito, senza carta) → **Keys** → **Create Key**, e aggiungerla su Supabase come `OPENROUTER_API_KEY` (mai nell'app, mai su GitHub, mai in chat). Nelle impostazioni di privacy di OpenRouter vanno permessi i modelli gratuiti. Senza questa chiave l'IA funziona lo stesso, ma quando Groq non risponde arriva un messaggio d'errore invece della risposta della riserva.
+2. In **Race Control**, aprendo una segnalazione, c'è "Suggerimento IA" per ogni pilota coinvolto e la **chat tra giudici** con "Invia e chiedi all'IA": l'IA propone soltanto, il giudice verifica e registra sempre lui la decisione.
+3. Il testo del regolamento che l'IA usa è quello della pagina **Regolamenti**: tenerlo aggiornato.
+4. **Tempi**: la funzione risponde sempre entro circa 110 secondi (Supabase la interromperebbe a 150). Se Groq è sovraccarico si passa subito alla riserva; se non risponde, dopo 30 secondi in chat o 45 per il suggerimento. Le risposte della riserva sono segnate "riserva".
+5. **Dati**: secondo il contratto di Groq i contenuti inviati via API non vengono usati per allenare i modelli. I modelli gratuiti di OpenRouter invece possono registrarli (dipende dal fornitore del modello): la riserva va usata sapendolo.
+6. **Limiti**: i piani gratuiti hanno un numero massimo di richieste al minuto e al giorno (OpenRouter gratuito: circa 50 al giorno senza credito), più che sufficiente per Race Control. I **video** allegati non vengono analizzati dall'IA: restano link che il giudice apre da sé.
+7. Per cambiare modello basta modificare `GROQ_MODEL` o `OPENROUTER_MODELS` in `supabase/functions/race-control-ai/index.ts` e ripubblicare la funzione.
 
 ## Giudici per categoria (Race Control)
 
@@ -186,5 +185,5 @@ Le novità di ogni versione sono in [CHANGELOG.md](CHANGELOG.md).
 ---
 
 ## In programma
-- Lettura automatica dello screenshot dei risultati fatto dal gioco (serve un esempio reale)
-- Area piloti su Android e iOS (per ora solo Windows)
+- Area piloti su iOS (Windows e Android ci sono già)
+- Comunicati: oggi chi ha "Esportazioni → Crea" può modificare anche titolo e testo di un comunicato (serve a segnarlo come pubblicato su Discord): da decidere se limitarlo al solo segno di pubblicazione

@@ -253,3 +253,35 @@ describe("roleFor (ruolo riconosciuto dalle iscrizioni della stagione)", () => {
     expect(as([f1])).toEqual(["official", "substitute"]);
   });
 });
+
+describe("mergeReads con la schermata di fine qualifiche", () => {
+  type R = import("./ocr").OcrResult;
+  const g = (pos: number, driver: string, grid: string): OcrRow => row({ pos, driver, grid, gap: pos === 1 ? "48:49,319" : `+${pos},000`, best: "1:44,000" });
+  const race = (over: Partial<R> = {}): R => ({ format: "game", kind: "race", series: "F1", rows: [g(1, "Alfa", "2"), g(2, "Beta", "1")], pole: null, fastestLap: null, driverOfTheRace: null, ...over });
+  const quali = (pole: R["pole"], over: Partial<R> = {}): R => ({ format: "game", kind: "qualifying", series: "F1", rows: [], pole, fastestLap: null, driverOfTheRace: null, ...over });
+
+  it("la pole e il suo tempo vengono dalle qualifiche; la schermata non aggiunge righe", () => {
+    const m = mergeReads([race(), quali({ name: "Beta", time: "1:41,234" })]);
+    expect(m.pole).toEqual({ name: "Beta", time: "1:41,234" });
+    expect(m.rows).toHaveLength(2);
+    expect(m.kind).toBe("race");
+    expect(m.notes).toEqual([]);
+  });
+  it("se in griglia partiva 1° un altro pilota (penalità), vale la qualifica ma con un avviso", () => {
+    const m = mergeReads([race({ rows: [g(1, "Alfa", "1"), g(2, "Beta", "3")] }), quali({ name: "Beta", time: "1:41,234" })]);
+    expect(m.pole?.name).toBe("Beta");
+    expect(m.notes[0]).toMatch(/In griglia partiva 1° Alfa/);
+  });
+  it("schermata delle qualifiche senza la 1ª posizione: pole dalla griglia e avviso", () => {
+    const m = mergeReads([race(), quali(null)]);
+    expect(m.pole?.name).toBe("Beta");
+    expect(m.notes[0]).toMatch(/non si legge la 1ª posizione/);
+  });
+  it("tempo non leggibile o categoria diversa: avvisi", () => {
+    expect(mergeReads([race(), quali({ name: "Beta", time: "" })]).notes[0]).toMatch(/Tempo della pole non leggibile/);
+    expect(mergeReads([race(), quali({ name: "Beta", time: "1:41,000" }, { series: "F2" })]).notes[0]).toMatch(/altra categoria/);
+  });
+  it("una qualifica insieme a una Sprint non è segnalata come sessione mescolata", () => {
+    expect(mergeReads([race({ kind: "sprint" }), quali({ name: "Beta", time: "1:41,000" })]).notes).toEqual([]);
+  });
+});
