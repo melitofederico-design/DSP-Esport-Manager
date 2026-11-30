@@ -25,6 +25,8 @@ Deno.serve(async (req) => {
     const message = String(b?.message ?? "").trim().slice(0, 500) || null;
 
     if (!EMAIL.test(email) || email.length > 200) return json(400, { error: "Email non valida." });
+    // dominio riservato agli account con nome utente (vedi admin-users): non si usa per registrarsi
+    if (email.endsWith("@utenti.dsp-esport.invalid")) return json(400, { error: "Email non valida." });
     if (password.length < 10) return json(400, { error: "La password deve avere almeno 10 caratteri." });
     if (nickname.length < 2 || nickname.length > 40) return json(400, { error: "Scrivi il tuo nickname (da 2 a 40 caratteri)." });
 
