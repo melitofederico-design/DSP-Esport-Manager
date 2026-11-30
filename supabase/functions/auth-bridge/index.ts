@@ -1,4 +1,4 @@
-// Funzione server "auth-bridge": ritorno dall'accesso con Discord/Google.
+// Funzione server "auth-bridge": ritorno dall'accesso con Discord/Google e dal link "Password dimenticata?" dell'email.
 // 1) Il browser, finito il login, arriva qui (GET /auth-bridge/<nonce>?code=...): il codice (monouso, utilizzabile solo da chi ha
 //    iniziato l'accesso, grazie a PKCE) viene messo da parte.
 // 2) L'app (POST {nonce}) lo ritira una sola volta. Il nonce è casuale e lungo; in tabella c'è solo il suo hash.
@@ -27,13 +27,16 @@ Deno.serve(async (req) => {
       if ((count ?? 0) > 500) return text(429, "Troppe richieste: riprova tra qualche minuto.");
       const code = u.searchParams.get("code");
       const err = u.searchParams.get("error_description") ?? u.searchParams.get("error");
-      if (!code && !err) return text(400, "Accesso non riuscito: risposta incompleta.");
+      const ko = "Link non valido, scaduto o già usato.\n\nSe l'app DSP eSport Manager ti ha già chiesto la nuova password (o ti ha già fatto entrare), ignora questo messaggio. Altrimenti chiudi questa pagina e riprova dall'app.";
+      if (!code && !err) return text(400, ko);
       const hash = await sha256(nonce);
-      const { data: ex } = await db.from("oauth_bridge").select("nonce_hash").eq("nonce_hash", hash).maybeSingle();
+      const { data: ex } = await db.from("oauth_bridge").select("code").eq("nonce_hash", hash).maybeSingle();
+      // stesso link aperto due volte (es. l'antivirus della posta lo controlla prima di te): vale il primo passaggio
       if (!ex) await db.from("oauth_bridge").insert({ nonce_hash: hash, code: code ? code.slice(0, 500) : null, error: err ? err.slice(0, 300) : null });
-      return text(200, code
-        ? "Accesso completato.\n\nPuoi chiudere questa pagina e tornare all'app DSP eSport Manager."
-        : "Accesso non riuscito.\n\nChiudi questa pagina e riprova dall'app DSP eSport Manager.");
+      const ok = code || ex?.code;
+      return text(200, ok
+        ? "Fatto!\n\nTorna all'app DSP eSport Manager: sta già continuando da sola. Puoi chiudere questa pagina."
+        : ko);
     }
 
     if (req.method === "POST") {
