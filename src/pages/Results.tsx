@@ -5,7 +5,7 @@ import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { parseGap } from "../lib/gap";
 import { readResultImage } from "../lib/ocr";
-import { driverCandidates, emptyLine, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, teamCandidates, type Line } from "../lib/resultImport";
+import { driverCandidates, emptyLine, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, roleFor, teamCandidates, type Line } from "../lib/resultImport";
 import type { OcrResult } from "../lib/ocr";
 import { defaultMessage, listChannels, publishTable, type Channel } from "../lib/discord";
 import { CATEGORY_LOGOS } from "../lib/logos";
@@ -49,6 +49,10 @@ export default function Results() {
   const teams = useRows("teams", "name", (q) => q.eq("game_id", gid), gid, !!gid);
   const aliases = useRows("driver_aliases", "alias");
   const entries = useRows("entries", "race_number", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
+  // iscrizioni di tutta la stagione (tutte le categorie): servono a riconoscere sostituti e wild card
+  const seasonEntries = useRows("entries", "race_number", (q) => q.eq("season_id", s.seasonId), s.seasonId, !!s.seasonId);
+  const catCode = (id: string) => String(cats.rows.find((c) => c.id === id)?.code ?? "altra categoria");
+  const roleOf = (driverId: string) => roleFor(driverId, cat, seasonEntries.rows, catCode);
 
   const [eventId, setEventId] = useState("");
   const event = events.rows.find((e) => e.id === eventId) ?? null;
@@ -160,8 +164,7 @@ export default function Results() {
   function applyReads(all: PngRead[], failed: string[], added: boolean) {
     const r = mergeReads(all.map((x) => x.read));
     const driverCands = driverCandidates(drivers.rows, aliases.rows);
-    const roleOf = (id: string) => entries.rows.find((e) => e.driver_id === id)?.role as string | undefined;
-    const { lines: out, skipped } = ocrRowsToLines(r.rows, driverCands, teamCandidates(teams.rows), roleOf);
+    const { lines: out, skipped } = ocrRowsToLines(r.rows, driverCands, teamCandidates(teams.rows), (id) => roleOf(id).role);
     const pick = footerPicker(out, driverCands);
     setLines(out);
     setMeta((m) => ({
@@ -179,6 +182,7 @@ export default function Results() {
       unknown ? `${unknown} da scegliere a mano (evidenziati).` : "Tutti i piloti riconosciuti.",
       r.kind && r.kind !== kind ? `Attenzione: il PNG sembra una ${r.kind === "sprint" ? "Sprint" : "Gara"}, ma hai selezionato ${kind === "sprint" ? "la Sprint" : "la Gara"}.` : "",
       r.series && catCode && r.series !== catCode.toUpperCase() ? `Attenzione: il PNG è di ${r.series.replace("F", "Formula ")}, ma hai selezionato la categoria ${catCode}.` : "",
+      ...rolesSummary(out),
       ...r.notes,
       skipped.length ? `Ignorate righe senza pilota (${skipped.join(", ")}).` : "",
       failed.length ? `Non letti: ${failed.join(" ")}` : "",
@@ -188,6 +192,24 @@ export default function Results() {
     setMsg({ ok: !unknown && !r.notes.length && !failed.length, text: notes });
   }
 
+  // Riepilogo dei ruoli riconosciuti in automatico (sostituti e wild card), da controllare prima di salvare
+  function rolesSummary(ls: Line[]): string[] {
+    const subs: string[] = [], wild: string[] = [], unknown: string[] = [];
+    ls.forEach((l) => {
+      if (!l.driver_id) return;
+      const r = roleOf(l.driver_id);
+      const n = String(driverName(l.driver_id));
+      if (r.role === "wild_card") wild.push(n);
+      else if (r.role === "substitute" && r.unregistered) unknown.push(n);
+      else if (r.role === "substitute") subs.push(`${n} (${r.from})`);
+    });
+    return [
+      subs.length ? `Sostituti da un'altra categoria: ${subs.join(", ")}.` : "",
+      wild.length ? `Wild card: ${wild.join(", ")}.` : "",
+      unknown.length ? `Non iscritti a nessuna categoria, messi come sostituti: ${unknown.join(", ")}. Controlla.` : "",
+    ].filter(Boolean);
+  }
+
   async function newDriverFromRead(i: number) {
     const l = lines[i];
     if (!l.read) return;
@@ -195,7 +217,7 @@ export default function Results() {
     const { data, error } = await supabase.from("drivers").insert({ nickname: l.read.trim(), notes: "Creato dalla lettura di un PNG dei risultati: controlla il nickname." }).select("id").single();
     if (error) return setMsg({ ok: false, text: error.message });
     await drivers.reload();
-    setLine(i, { driver_id: data.id, read: undefined });
+    setLine(i, { driver_id: data.id, read: undefined, role: "substitute" });   // pilota nuovo: non iscritto
   }
 
   function move(i: number, d: -1 | 1) {
@@ -421,7 +443,7 @@ export default function Results() {
                       <td>
                         <select value={l.driver_id} disabled={!canEdit} style={!l.driver_id ? { borderColor: "var(--danger)" } : undefined} onChange={(e) => {
                           const en = entries.rows.find((x) => x.driver_id === e.target.value);
-                          setLine(i, { driver_id: e.target.value, team_id: l.team_id || en?.team_id || "", read: undefined });
+                          setLine(i, { driver_id: e.target.value, team_id: l.team_id || en?.team_id || "", read: undefined, ...(e.target.value ? { role: roleOf(e.target.value).role } : {}) });
                         }}>
                           <option value="">—</option>
                           {drivers.rows.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}

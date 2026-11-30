@@ -127,9 +127,25 @@ export function teamCandidates(teams: Row[]): Candidate<string>[] {
   ]);
 }
 
+// Ruolo del pilota in questa gara, dalle iscrizioni della stagione (regolamento 5.3 e 5.4, migrazioni 0007 e 0008):
+//  - iscritto a questa categoria come "Pilota ufficiale" -> official   (punti pilota e team)
+//  - iscritto a questa categoria come "Wild card"        -> wild_card  (punti team; punti pilota accumulati, 5.4.2)
+//  - iscritto a un'altra categoria della stagione        -> substitute (sostituto: solo punti team)
+//  - non iscritto a nessuna categoria                    -> substitute, da controllare
+// Le iscrizioni ritirate non contano.
+export type RoleInfo = { role: "official" | "wild_card" | "substitute"; from?: string; unregistered?: boolean };
+export function roleFor(driverId: string, categoryId: string, seasonEntries: Row[], categoryCode: (id: string) => string): RoleInfo {
+  const mine = seasonEntries.filter((e) => e.driver_id === driverId && e.status !== "withdrawn");
+  const here = mine.find((e) => e.category_id === categoryId);
+  if (here) return { role: here.role === "wild_card" ? "wild_card" : "official" };
+  const other = mine[0];
+  if (other) return { role: "substitute", from: categoryCode(other.category_id as string) };
+  return { role: "substitute", unregistered: true };
+}
+
 // Righe lette nel PNG -> righe della tabella. Un pilota viene assegnato da solo solo se il
 // riconoscimento è sicuro; altrimenti resta vuoto con il nome letto, da scegliere a mano.
-// roleOf: ruolo del pilota nelle iscrizioni (la schermata del gioco non segna le wild card)
+// roleOf: ruolo del pilota in questa gara dalle iscrizioni (vedi roleFor); la schermata del gioco non lo indica
 export function ocrRowsToLines(rows: OcrRow[], driverCands: Candidate<string>[], teamCands: Candidate<string>[],
   roleOf?: (driverId: string) => string | undefined): { lines: Line[]; skipped: string[] } {
   const out: Line[] = [];
@@ -150,7 +166,8 @@ export function ocrRowsToLines(rows: OcrRow[], driverCands: Candidate<string>[],
     out.push({
       driver_id: driverId,
       team_id: t.score >= TEAM_SURE ? (t.value ?? "") : "",
-      role: row.wildCard || (driverId && roleOf?.(driverId) === "wild_card") ? "wild_card" : "official",
+      // ruolo dalle iscrizioni (ufficiale / wild card / sostituto); vecchio PNG DSP: l'asterisco segna la wild card
+      role: row.wildCard ? "wild_card" : (driverId && roleOf?.(driverId)) || "official",
       gap_text: row.gap, grid: row.grid, pits: row.pit, game_penalty: row.penalty,
       png_points: pts === null || isNaN(pts) ? "" : String(pts), notes: "",
       read: sure ? undefined : name,

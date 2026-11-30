@@ -1,6 +1,7 @@
+import type { Row } from "../components/CrudPage";
 import { describe, expect, it } from "vitest";
 import type { OcrRow } from "./ocr";
-import { driverCandidates, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, teamCandidates, emptyLine, type Line } from "./resultImport";
+import { driverCandidates, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, roleFor, teamCandidates, emptyLine, type Line } from "./resultImport";
 
 const drivers = [
   { id: "d1", nickname: "CarloOriglia" },
@@ -215,5 +216,40 @@ describe("ocrRowsToLines con la schermata del gioco", () => {
   it("wild card dalle iscrizioni", () => {
     const { lines } = ocrRowsToLines([row({ pos: 1, driver: "RickyRDV", gap: "45:00,000" })], dc, tc, (id) => (id === "d2" ? "wild_card" : "official"));
     expect(lines[0].role).toBe("wild_card");
+  });
+});
+
+describe("roleFor (ruolo riconosciuto dalle iscrizioni della stagione)", () => {
+  const season = [
+    { driver_id: "d1", category_id: "F1", role: "official", status: "active" },
+    { driver_id: "d2", category_id: "F1", role: "wild_card", status: "active" },
+    { driver_id: "d3", category_id: "F2", role: "official", status: "active" },
+    { driver_id: "d4", category_id: "F1", role: "official", status: "withdrawn" },
+    { driver_id: "d4", category_id: "F2", role: "official", status: "active" },
+  ];
+  const code = (id: string) => id;
+  it("iscritto a questa categoria: ufficiale o wild card", () => {
+    expect(roleFor("d1", "F1", season, code)).toEqual({ role: "official" });
+    expect(roleFor("d2", "F1", season, code)).toEqual({ role: "wild_card" });
+  });
+  it("iscritto a un'altra categoria: sostituto, con la categoria di provenienza", () => {
+    expect(roleFor("d3", "F1", season, code)).toEqual({ role: "substitute", from: "F2" });
+  });
+  it("un'iscrizione ritirata non conta", () => {
+    expect(roleFor("d4", "F1", season, code)).toEqual({ role: "substitute", from: "F2" });
+  });
+  it("non iscritto a nessuna categoria: sostituto da controllare", () => {
+    expect(roleFor("d9", "F1", season, code)).toEqual({ role: "substitute", unregistered: true });
+  });
+  it("lo stesso pilota in F2 è ufficiale e in F1 sostituto", () => {
+    expect(roleFor("d3", "F2", season, code).role).toBe("official");
+  });
+  it("applicato alle righe lette dal PNG", () => {
+    const rows = [row({ pos: 1, driver: "CarloOriglia", gap: "45:00,000" }), row({ pos: 2, driver: "RickyRDV", gap: "+1,000" })];
+    const as = (e: Row[]) => ocrRowsToLines(rows, dc, tc, (id) => roleFor(id, "F1", e, code).role).lines.map((l) => l.role);
+    const f1 = { driver_id: "d1", category_id: "F1", role: "official", status: "active" };
+    expect(as([f1, { driver_id: "d2", category_id: "F1", role: "wild_card", status: "active" }])).toEqual(["official", "wild_card"]);
+    expect(as([f1, { driver_id: "d2", category_id: "F2", role: "official", status: "active" }])).toEqual(["official", "substitute"]);
+    expect(as([f1])).toEqual(["official", "substitute"]);
   });
 });
