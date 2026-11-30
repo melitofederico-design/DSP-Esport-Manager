@@ -4,6 +4,12 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.34.0 – 30/11/2026
+Tempo della pole dalle qualifiche, IA di Race Control più affidabile e giudici per categoria più sicuri.
+- **Tempo della pole**: carica anche lo screenshot di **fine qualifiche** (con la 1ª posizione in cima) insieme ai PNG della gara, oppure dopo con "Aggiungi un altro PNG": pole e tempo si prendono da lì. Se in griglia partiva 1° un altro pilota (penalità), l'app lo segnala.
+- **IA di Race Control**: ora usa **Groq** come servizio principale, con una riserva gratuita (OpenRouter). Google Gemini, sempre sovraccarico, non è più usato. I video allegati restano link da aprire.
+- **Giudici per categoria**: corretto un difetto per cui un giudice limitato a una categoria poteva vedere segnalazioni, difese e chat delle altre categorie.
+
 ### 0.33.1 – 30/11/2026
 Correzione: le note degli aggiornamenti mostrano di nuovo le lettere accentate (prima "pi?" al posto di "più").
 
