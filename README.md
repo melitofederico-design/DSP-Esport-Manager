@@ -95,6 +95,9 @@ Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 | N. | File | Contenuto | Test |
 |---|---|---|---|
 | 0039 | `migrations/0039_function_grants.sql` | Chiude `admin_set_judge_categories` all'app: la può usare solo la funzione server admin-users (prima un collaboratore poteva togliersi il limite di categoria da giudice) | `tests/0039_function_grants_tests.sql` (8) |
+| 0040 | `migrations/0040_category_policies.sql` | Limite di categoria dei giudici corretto: prima un giudice limitato senza il permesso "Calendario" vedeva tutte le categorie, e in chat chiunque limitato vedeva le chat delle altre categorie | `tests/0040_judge_categories_tests.sql` (14) |
+| – | – | Test delle migrazioni 0024–0038 senza test proprio: comunicati, stint e albo d'oro LMU, piani stint, classifiche di partenza, funzioni di statistica | `tests/0038_staff_features_tests.sql` (18) |
+| – | – | Test account: accesso con Discord/Google, richiesta di accesso dei piloti, profilo e avatar | `tests/0038_accounts_tests.sql` (17) |
 
 I dati personali (email, telefoni) non stanno nel repository: sono stati caricati una volta con un file a parte.
 
@@ -182,5 +185,5 @@ Le novità di ogni versione sono in [CHANGELOG.md](CHANGELOG.md).
 ---
 
 ## In programma
-- Lettura automatica dello screenshot dei risultati fatto dal gioco (serve un esempio reale)
-- Area piloti su Android e iOS (per ora solo Windows)
+- Area piloti su iOS (Windows e Android ci sono già)
+- Comunicati: oggi chi ha "Esportazioni → Crea" può modificare anche titolo e testo di un comunicato (serve a segnarlo come pubblicato su Discord): da decidere se limitarlo al solo segno di pubblicazione
