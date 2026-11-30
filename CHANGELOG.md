@@ -4,6 +4,17 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.33.0 – 30/11/2026
+Risultati di gara dalla schermata del gioco e IA di Race Control più rapida. Da questa versione l'app è sviluppata con Claude Code.
+- **Risultati di gara**: si carica la schermata **"Risultati (totali)" del gioco** (anche catture della diretta). L'app legge posizioni, piloti, team, griglia, soste, distacchi, punti, pole (chi partiva 1°) e giro veloce (il tempo in viola). Il vecchio PNG DSP si legge ancora.
+- **Due PNG per i 22 piloti**: scegli le due schermate insieme oppure aggiungi la seconda con **"Aggiungi un altro PNG"**. Le righe ripetute si contano una volta sola; posizioni mancanti, stesso PNG caricato due volte o Gara/Sprint mescolate vengono segnalati.
+- **Penalità del gioco**: nel distacco va sempre il tempo, mai la penalità. Se il gioco mostra "x1 (+3 sec.)" al posto del tempo, il distacco si prende dall'altra schermata (comprende già la penalità) e la penalità va in "Pen. gioco". Se il distacco non si vede, l'app lo segnala.
+- **Ruolo del pilota automatico**: Pilota ufficiale o Wild card dalla sua iscrizione; Sostituto se è iscritto a un'altra categoria (es. un pilota F2 in F1) o a nessuna. Resta modificabile a mano.
+- **Race Control, IA**: non si blocca più. Risponde sempre entro pochi secondi o al massimo un paio di minuti; se Google Gemini è sovraccarico passa subito alla riserva. In chat la domanda compare subito con "L'IA sta rispondendo… N s" e le risposte sono più concise.
+- Messaggi d'errore dell'IA chiari al posto di "non-2xx status code".
+- Sicurezza: un collaboratore non può più modificare da solo le proprie categorie da giudice.
+- Distacchi oltre l'ora (1:02:33,511) letti correttamente.
+
 ### 0.32.0 – 29/11/2026
 Nuova grafica e uso più uniforme (richieste DSP, provate su un'anteprima web).
 - **Barra in alto** con il titolo della pagina e l'**avatar** a destra: un clic apre il menu del profilo (Profilo e impostazioni, Esci). Su telefono la barra resta fissa con il pulsante del menu.
