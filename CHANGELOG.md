@@ -4,6 +4,16 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.33.1 – 30/11/2026
+Correzione: le note degli aggiornamenti mostrano di nuovo le lettere accentate (prima "pi?" al posto di "più").
+
+Contiene anche tutte le novità della 0.33.0:
+- **Risultati di gara** dalla schermata "Risultati (totali)" del gioco, anche in **due PNG** per i 22 piloti ("Aggiungi un altro PNG"): posizioni, piloti, team, griglia, distacchi, punti, pole e giro veloce.
+- **Penalità del gioco**: nel distacco va sempre il tempo, mai la penalità; la penalità va in "Pen. gioco".
+- **Ruolo del pilota automatico**: Pilota ufficiale, Wild card o Sostituto (iscritto a un'altra categoria o a nessuna).
+- **Race Control, IA**: non si blocca più, passa subito alla riserva se Google Gemini è sovraccarico, e in chat mostra i secondi di attesa.
+- Sicurezza: un collaboratore non può più modificare da solo le proprie categorie da giudice.
+
 ### 0.33.0 – 30/11/2026
 Risultati di gara dalla schermata del gioco e IA di Race Control più rapida. Da questa versione l'app è sviluppata con Claude Code.
 - **Risultati di gara**: si carica la schermata **"Risultati (totali)" del gioco** (anche catture della diretta). L'app legge posizioni, piloti, team, griglia, soste, distacchi, punti, pole (chi partiva 1°) e giro veloce (il tempo in viola). Il vecchio PNG DSP si legge ancora.
