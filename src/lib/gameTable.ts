@@ -78,16 +78,18 @@ export function findRows(words: Word[], hd: Pick<Header, "pos" | "pts">, imgH: n
 // e si cerca la prima colonna di pixel scura. colMax(x) = luminosità massima della colonna x nella riga.
 // La soglia è relativa alla riga: nelle catture del video simboli e testo sono più scuri.
 export const NAME_OFFSET = 2.6;
-export function nameStart(hd: Pick<Header, "drv">, pitch: number, colMax: (x: number) => number): number {
-  const lo = Math.round(hd.drv.x0 + pitch * 1.8), hi = Math.round(hd.drv.x0 + pitch * 2.9);
+// from: da dove cercare (in righe). Nella schermata della gara prima del nome ci sono bandiera, logo del team e
+// piattaforma (2,3); in quella delle qualifiche solo bandiera e piattaforma (1,6).
+export function nameStart(hd: Pick<Header, "drv">, pitch: number, colMax: (x: number) => number, from = 2.3): number {
+  const lo = Math.round(hd.drv.x0 + pitch * (from - 0.5)), hi = Math.round(hd.drv.x0 + pitch * 2.9);
   let min = 255, max = 0;
   for (let x = lo; x <= hi; x++) { const v = colMax(x); if (v < min) min = v; if (v > max) max = v; }
   if (max - min < 40) return hd.drv.x0 + pitch * NAME_OFFSET;   // niente contrasto: misura standard
   const thr = min + (max - min) * 0.45;
-  for (let x = Math.round(hd.drv.x0 + pitch * 2.3); x <= Math.round(hd.drv.x0 + pitch * 2.85); x++) {
+  for (let x = Math.round(hd.drv.x0 + pitch * from); x <= Math.round(hd.drv.x0 + pitch * (from + 0.55)); x++) {
     if (colMax(x) < thr) return x;
   }
-  return hd.drv.x0 + pitch * NAME_OFFSET;
+  return hd.drv.x0 + pitch * (from + 0.3);
 }
 
 // Riquadri delle celle di una riga (in pixel dell'immagine)
@@ -114,6 +116,8 @@ export function cellBoxes(hd: Header, y: number, pitch: number): Record<Col, Box
 // con altre tabelle.
 export type QualiHeader = { pos: Word; drv: Word; team: Word; best: Word; end: number; pts: Word };
 const QUALI_TIME = /^(MIGLIORE|TEMPO|BEST|TIME|GIRO)$/i;
+export const QUALI_NAME_FROM = 1.8;      // senza logo del team il nome inizia prima (circa 1,9 righe)
+const QUALI_NAME_OFFSET = 1.9;
 
 export function isQualifyingTitle(words: Word[], headerY: number): boolean {
   return /QUALIFIC|QUALIFYING/i.test(words.filter((w) => w.y1 < headerY).map((w) => w.t).join(" "));
@@ -138,7 +142,7 @@ export function qualiCellBoxes(h: QualiHeader, y: number, pitch: number): { pos:
   const p = pitch, top = y - p * 0.37, bot = y + p * 0.37;
   return {
     pos: [h.pos.x0 - p * 0.15, top, h.pos.x0 + p * 0.75, bot],
-    drv: [h.drv.x0 + p * NAME_OFFSET, top, h.team.x0 - p * 0.15, bot],
+    drv: [h.drv.x0 + p * QUALI_NAME_OFFSET, top, h.team.x0 - p * 0.15, bot],
     best: [h.best.x0 - p * 0.15, top, h.end - p * 0.15, bot],
   };
 }
