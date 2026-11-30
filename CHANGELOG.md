@@ -4,6 +4,10 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.35.1 – 30/11/2026
+Recupero della password di nuovo funzionante.
+- **Password dimenticata?**: scrivi la tua email e premi "Invia email". Ti arriva un'email da Supabase: aprila (anche dal telefono) e premi il link "Reset password", tenendo aperta l'app. L'app se ne accorge da sola e ti chiede la nuova password. Prima il link apriva una pagina di errore.
+
 ### 0.35.0 – 30/11/2026
 Account dei giudici senza email, avatar con iniziali colorate e comunicati più protetti.
 - **Account senza email**: nella pagina Utenti un amministratore può creare un account con un **nome utente** (es. "giudice.rossi") al posto dell'email. Si entra scrivendo il nome utente e la password; se la password si dimentica, la reimposta un amministratore.
