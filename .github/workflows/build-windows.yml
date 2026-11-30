@@ -62,19 +62,19 @@ jobs:
           FN="$BASE/functions/v1/aggiornamenti"
           FILE=$(ls src-tauri/target/release/bundle/nsis/*.exe | head -n 1)
           VERSION=$(node -p "require('./package.json').version")
-          # novità della versione da CHANGELOG.md (sezione "### VERSIONE"); se manca, dal README come prima
-          NOTES=$(node -e "const fs=require('fs');const t=fs.readFileSync(fs.existsSync('CHANGELOG.md')?'CHANGELOG.md':'README.md','utf8');const v=process.argv[1];const m=t.split('\n### ').find(s=>s.startsWith(v+' '));console.log(m?m.split('\n').slice(1).join('\n').split('\n## ')[0].trim():'')" "$VERSION")
+          # novità della versione da CHANGELOG.md (sezione "### VERSIONE"); se manca, dal README come prima.
+          # Le note NON passano dalla riga di comando: su Windows gli argomenti perdono le lettere accentate
+          # ("più" diventava "pi?" dalla 0.29.0). Node le legge dal file e le scrive in UTF-8 in notes.md e body.json.
+          node -e "const fs=require('fs');const t=fs.readFileSync(fs.existsSync('CHANGELOG.md')?'CHANGELOG.md':'README.md','utf8');const v=process.argv[1];const m=t.split('\n### ').find(s=>s.startsWith(v+' '));const notes=m?m.split('\n').slice(1).join('\n').split('\n## ')[0].trim():'';fs.writeFileSync(process.argv[2],notes,'utf8');fs.writeFileSync(process.argv[3],JSON.stringify({action:'publish',version:v,notes}),'utf8')" "$VERSION" "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/body.json"
           echo "Pubblico la versione $VERSION ($FILE)"
           UP=$(curl -sS --fail-with-body -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" -d "{\"action\":\"upload\",\"version\":\"$VERSION\"}")
           URL=$(node -e "console.log(JSON.parse(process.argv[1]).upload_url)" "$UP")
           case "$URL" in http*) ;; *) URL="$BASE/storage/v1$URL" ;; esac
           curl -sS --fail-with-body -X PUT "$URL" -H "Content-Type: application/octet-stream" --data-binary "@$FILE" > /dev/null
-          BODY=$(node -e "console.log(JSON.stringify({action:'publish',version:process.argv[1],notes:process.argv[2]}))" "$VERSION" "$NOTES")
-          curl -sS --fail-with-body -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" -d "$BODY"
+          curl -sS --fail-with-body -X POST "$FN" -H "Content-Type: application/json; charset=utf-8" -H "x-release-token: $RELEASE_TOKEN" --data-binary "@$RUNNER_TEMP/body.json"
           echo
           echo "Versione $VERSION pubblicata: le app la vedranno con Cerca aggiornamenti."
           echo "$VERSION" > "$RUNNER_TEMP/version.txt"
-          printf '%s' "$NOTES" > "$RUNNER_TEMP/notes.md"
 
       - name: Crea/aggiorna il changelog su GitHub (Releases)
         if: ${{ inputs.pubblica }}
