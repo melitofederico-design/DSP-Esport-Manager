@@ -61,8 +61,8 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   si autenticano da sole). Non cambiarlo.
 - Prima: `deno check` (in questo ambiente `esm.sh` può essere bloccato: usa una import map che lo
   rimanda a `npm:@supabase/supabase-js@2`). Dopo: controlla nei log di Supabase le prime chiamate.
-- Segreti su Supabase: `GROQ_API_KEY` (IA principale), `OPENROUTER_API_KEY` (IA di riserva, va creata dal proprietario),
-  `RELEASE_TOKEN` e gli altri del README. `GEMINI_API_KEY` non è più usata dal 30/11/2026.
+- Segreti su Supabase: `GROQ_API_KEY` (IA principale), `GEMINI_API_KEY` (IA di riserva), `RELEASE_TOKEN` e gli
+  altri del README. OpenRouter è stato scartato dal proprietario (chiede un limite di spesa): non riproporlo.
   Non leggerli, non copiarli mai nel codice.
 
 ## Migrazioni

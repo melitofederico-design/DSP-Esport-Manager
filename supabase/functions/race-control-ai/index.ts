@@ -15,13 +15,13 @@
 // pagina Regolamenti) e le immagini allegate (fino a 4). I video e gli altri link restano link
 // che il giudice apre da sé (nessun servizio gratuito usato qui li analizza).
 //
-// Servizi IA (30/11/2026, richiesta DSP: Google Gemini gratuito era sempre sovraccarico):
+// Servizi IA (30/11/2026, richiesta DSP: Google Gemini gratuito era quasi sempre sovraccarico;
+// OpenRouter scartato perché chiede un limite di spesa sulla chiave):
 // 1. Groq (principale) – GROQ_API_KEY, modello GROQ_MODEL, piano gratuito. Secondo il contratto di
 //    Groq i contenuti inviati via API non vengono usati per allenare i modelli.
-// 2. OpenRouter (riserva) – OPENROUTER_API_KEY, solo modelli gratuiti (":free"), in ordine di
-//    preferenza (OPENROUTER_MODELS); se un modello non è disponibile OpenRouter passa al successivo.
-//    Nota per DSP: i modelli gratuiti di OpenRouter possono registrare i contenuti inviati (vedi le
-//    impostazioni di privacy dell'account OpenRouter). Se la chiave manca, la riserva è spenta.
+// 2. Google Gemini (riserva) – GEMINI_API_KEY, modello GEMINI_MODEL, piano gratuito. Nota per DSP:
+//    con il piano gratuito Google può usare i contenuti inviati per migliorare i suoi prodotti
+//    (scelta presa con DSP il 17/11/2026). Se la chiave manca, la riserva è spenta.
 // Si passa alla riserva quando il principale è sovraccarico (429/5xx), non risponde in tempo o
 // restituisce una risposta inutilizzabile. Le chiavi stanno solo nei secrets delle Edge Functions.
 //
@@ -40,11 +40,7 @@ const json = (status: number, body: unknown) =>
 
 // Modelli: per cambiarli basta modificare queste righe e ripubblicare la funzione
 const GROQ_MODEL = "qwen/qwen3.8-27b"; // legge anche le immagini
-const OPENROUTER_MODELS = [            // gratuiti, con immagini; il primo disponibile risponde
-  "google/gemma-4-31b-it:free",
-  "nvidia/nemotron-3.5-super-vl:free",
-  "openrouter/free",                   // "Free Models Router": sceglie da solo un modello gratuito disponibile
-];
+const GEMINI_MODEL = "gemini-3.8-flash"; // riserva
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif)(\?.*)?$/i;
 const MAX_IMAGES = 4;
 
@@ -73,7 +69,8 @@ async function fetchImage(url: string): Promise<Media | null> {
 
 const nick = (rows: { id: string; nickname: string }[], id: string | null) => rows.find((d) => d.id === id)?.nickname ?? "?";
 
-// Messaggi nel formato compatibile OpenAI (Groq e OpenRouter): testo + immagini solo nei messaggi dell'utente
+// Messaggi nel formato compatibile OpenAI (quello di Groq): testo + immagini solo nei messaggi dell'utente.
+// Per Gemini vengono tradotti nel suo formato (toGeminiBody).
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 type ChatMessage = { role: "system" | "user" | "assistant"; content: string | Part[] };
 type Provider = { name: string; url: string; key: string; models: string[]; label: string };
@@ -81,6 +78,25 @@ type AIResult = { ok: true; text: string; model: string; viaReserve: boolean } |
 
 // Toglie eventuali parti di ragionamento rimaste nel testo ("<think>…</think>")
 const stripThinking = (t: string) => t.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+
+// Messaggi in formato OpenAI -> richiesta Gemini (generateContent). Il sistema va in systemInstruction,
+// "assistant" diventa "model", le immagini (data URL) diventano inlineData. In chat il ragionamento è "low"
+// (più rapido); se il modello non lo accetta si riprova senza (vedi callProvider).
+function toGeminiBody(messages: ChatMessage[], json: boolean, lowThinking: boolean): Record<string, unknown> {
+  const sys = messages.filter((m) => m.role === "system").map((m) => (typeof m.content === "string" ? m.content : "")).join("\n");
+  const contents = messages.filter((m) => m.role !== "system").map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: typeof m.content === "string" ? [{ text: m.content }] : m.content.map((part) =>
+      part.type === "text" ? { text: part.text } : (() => {
+        const mm = /^data:([^;]+);base64,(.*)$/.exec(part.image_url.url);
+        return mm ? { inlineData: { mimeType: mm[1], data: mm[2] } } : { text: part.image_url.url };
+      })()),
+  }));
+  const generationConfig: Record<string, unknown> = {};
+  if (json) generationConfig.responseMimeType = "application/json";
+  if (lowThinking) generationConfig.thinkingConfig = { thinkingLevel: "low" };
+  return { ...(sys ? { systemInstruction: { parts: [{ text: sys }] } } : {}), contents, ...(Object.keys(generationConfig).length ? { generationConfig } : {}) };
+}
 
 // Campi della proposta di decisione (il JSON che l'IA deve restituire per "suggest")
 const PROPOSAL_FIELDS = `{"analisi": string (ragionamento in italiano con gli articoli del regolamento), "esito": "sanzione" o "nessuna_azione", "secondi_penalita": number o null, "posizioni_penalita": number intero o null, "punti_patente": number intero o null, "punti_classifica": number intero o null (positivi o negativi), "squalifica": boolean, "warning": boolean, "reprimenda": boolean, "ultima_posizione_prossimo_gp": boolean, "motivazione": string (breve, da usare come motivazione ufficiale), "confidenza": "bassa" o "media" o "alta"}`;
@@ -107,7 +123,7 @@ Deno.serve(async (req) => {
     const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const groqKey = Deno.env.get("GROQ_API_KEY");
-    const openrouterKey = Deno.env.get("OPENROUTER_API_KEY");
+    const geminiKey = Deno.env.get("GEMINI_API_KEY");
 
     // 1) Chi chiama?
     const caller = createClient(url, anon, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, db: { schema: "dsp" } });
@@ -156,8 +172,8 @@ Deno.serve(async (req) => {
 
     const providers: Provider[] = [];
     if (groqKey) providers.push({ name: "groq", url: "https://api.groq.com/openai/v1/chat/completions", key: groqKey, models: [GROQ_MODEL], label: `Groq · ${GROQ_MODEL}` });
-    if (openrouterKey) providers.push({ name: "openrouter", url: "https://openrouter.ai/api/v1/chat/completions", key: openrouterKey, models: OPENROUTER_MODELS, label: "OpenRouter" });
-    if (!providers.length) return json(500, { error: "Chiave IA non configurata: aggiungi GROQ_API_KEY (e, come riserva, OPENROUTER_API_KEY) nei secrets delle Edge Functions su Supabase." });
+    if (geminiKey) providers.push({ name: "gemini", url: `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, key: geminiKey, models: [GEMINI_MODEL], label: `Gemini · ${GEMINI_MODEL}` });
+    if (!providers.length) return json(500, { error: "Chiave IA non configurata: aggiungi GROQ_API_KEY (e, come riserva, GEMINI_API_KEY) nei secrets delle Edge Functions su Supabase." });
 
     const { data: defenses } = await db.from("report_defenses").select("*").eq("report_id", reportId).order("submitted_at");
     const involvedIds: string[] = [report.reporter_driver_id, ...(report.involved_driver_ids ?? [])].filter(Boolean);
@@ -213,15 +229,16 @@ ${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i alle
     // vuota/inutilizzabile fa passare al servizio successivo (gli errori restano nei log di Supabase).
     async function callProvider(p: Provider, messages: ChatMessage[], opts: { json: boolean; timeoutMs: number; validate?: (t: string) => boolean }):
       Promise<{ ok: true; text: string; model: string } | { ok: false; error: string }> {
-      const payload: Record<string, unknown> = { messages, ...(opts.json ? { response_format: { type: "json_object" } } : {}) };
-      payload.model = p.models[0];
+      const gemini = p.name.startsWith("gemini");
+      const payload: Record<string, unknown> = gemini
+        ? toGeminiBody(messages, opts.json, p.name === "gemini" && action === "ask")
+        : { model: p.models[0], messages, ...(opts.json ? { response_format: { type: "json_object" } } : {}) };
       if (p.name === "groq") payload.reasoning_format = "hidden";      // solo la risposta finale, senza ragionamento
-      if (p.name === "openrouter") payload.models = p.models;          // OpenRouter: elenco di riserva interno
       let res: Response;
       try {
         res = await fetch(p.url, {
           method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${p.key}`, ...(p.name === "openrouter" ? { "X-Title": "DSP eSport Manager" } : {}) },
+          headers: gemini ? { "content-type": "application/json", "x-goog-api-key": p.key } : { "content-type": "application/json", authorization: `Bearer ${p.key}` },
           body: JSON.stringify(payload),
           signal: AbortSignal.timeout(Math.max(5_000, opts.timeoutMs)),
         });
@@ -236,16 +253,21 @@ ${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i alle
         if (res.status === 400 && payload.reasoning_format && /reasoning/i.test(t)) {
           return callProvider({ ...p, name: "groq-plain" }, messages, opts);
         }
+        if (res.status === 400 && p.name === "gemini" && /thinking/i.test(t)) {
+          return callProvider({ ...p, name: "gemini-plain" }, messages, opts);
+        }
         return { ok: false, error: `${p.label} ha risposto con un errore (${res.status})` };
       }
       // deno-lint-ignore no-explicit-any
       const data: any = await res.json();
-      const text = stripThinking(String(data?.choices?.[0]?.message?.content ?? ""));
+      const text = stripThinking(gemini
+        ? String(data?.candidates?.[0]?.content?.parts?.filter((x: { thought?: boolean }) => !x.thought).map((x: { text?: string }) => x.text ?? "").join("\n") ?? "")
+        : String(data?.choices?.[0]?.message?.content ?? ""));
       if (!text || (opts.validate && !opts.validate(text))) {
         console.error(`${p.label}: risposta inutilizzabile`, text.slice(0, 500));
         return { ok: false, error: `${p.label} non ha restituito una risposta utilizzabile` };
       }
-      const model = p.name === "openrouter" ? `OpenRouter · ${data?.model ?? p.models[0]}` : p.label;
+      const model = p.label;
       console.log(`${model} ok in ${Date.now() - startedAt} ms`);
       return { ok: true, text, model };
     }
