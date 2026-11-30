@@ -152,3 +152,6 @@ jobs:
           echo "APK $VERSION pubblicato: le app Android lo vedranno con Cerca aggiornamenti."
           # lo stesso file anche nella release GitHub (per la prima installazione)
           if gh release view "v$VERSION" >/dev/null 2>&1; then gh release upload "v$VERSION" "$FILE" --clobber; fi
+          # spazio file di Supabase (1 GB nel piano gratuito): via i file delle versioni vecchie, si tengono le ultime 3
+          curl -sS -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" -d '{"action":"cleanup","keep":3}' || echo "Pulizia delle versioni vecchie non riuscita (non blocca il rilascio)"
+          echo

@@ -7,6 +7,7 @@
 //     { action: "publish_android", version } → l'APK entra nella versione (che deve già esistere)
 //     { action: "android_key_get" }          → chiave di firma Android (conservata nello spazio privato; serve per firmare ogni APK con la stessa chiave)
 //     { action: "android_key_put", keystore_b64, password } → salva la chiave la prima volta (non sovrascrive mai)
+//     { action: "cleanup", keep? }           → cancella i file delle versioni vecchie (tiene le ultime "keep" pubblicate, 3 se non indicato)
 // - Pubblico: GET ?apk=1 → porta al download dell'ultimo APK Android (link temporaneo generato al momento).
 // L'installer sta in uno spazio privato di Supabase (bucket "aggiornamenti").
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -82,6 +83,33 @@ Deno.serve(async (req) => {
         if (u2.error) return json(500, { error: u2.error.message });
         return json(200, { ok: true });
       }
+      // spazio file: il piano gratuito ha 1 GB e ogni versione pesa ~60 MB. Le app scaricano solo l'ultima versione
+      // (gli installer restano comunque nelle Release di GitHub). Si tengono le ultime pubblicate e quelle in preparazione.
+      if (action === "cleanup") {
+        const keep = Math.min(Math.max(Number(body?.keep ?? 3) || 3, 2), 20);
+        const { data: rels, error: rErr } = await db.from("app_releases").select("version, published");
+        if (rErr) return json(500, { error: rErr.message });
+        const published = ((rels ?? []) as { version: string; published: boolean }[]).filter((r) => r.published && VERSION.test(r.version)).map((r) => r.version);
+        if (published.length < keep) return json(200, { ok: true, removed: [] });
+        const sorted = published.sort((a, b) => (newer(a, b) ? -1 : newer(b, a) ? 1 : 0));
+        const kept = new Set(sorted.slice(0, keep));
+        const oldest = sorted[keep - 1];
+        const { data: dirs, error: lErr } = await db.storage.from(BUCKET).list("", { limit: 1000 });
+        if (lErr) return json(500, { error: lErr.message });
+        const removed: string[] = [];
+        for (const d of (dirs ?? []) as { name: string }[]) {
+          // solo cartelle di versione più vecchie di quelle tenute (mai "_android-key", mai versioni nuove in preparazione)
+          if (!VERSION.test(d.name) || kept.has(d.name) || !newer(oldest, d.name)) continue;
+          const { data: files } = await db.storage.from(BUCKET).list(d.name, { limit: 100 });
+          const paths = ((files ?? []) as { name: string }[]).map((f) => `${d.name}/${f.name}`);
+          if (!paths.length) continue;
+          const { error } = await db.storage.from(BUCKET).remove(paths);
+          if (error) return json(500, { error: error.message, removed });
+          removed.push(d.name);
+        }
+        return json(200, { ok: true, kept: [...kept], removed });
+      }
+
       const version = String(body?.version ?? "");
       if (!VERSION.test(version)) return json(400, { error: "Versione non valida" });
       const path = `${version}/DSP-eSport-Manager_${version}_x64-setup.exe`;
