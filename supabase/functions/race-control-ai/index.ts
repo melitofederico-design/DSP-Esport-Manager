@@ -4,44 +4,31 @@
 // presa o salvata da sola dall'IA.
 //
 // Tre azioni (campo "action" nel corpo della richiesta):
-// - "suggest" (default, comportamento storico): analisi + proposta di decisione precompilata
-//   per UN pilota coinvolto, con schema di risposta fisso (vedi proposalSchema).
+// - "suggest" (default): analisi + proposta di decisione precompilata per UN pilota coinvolto,
+//   in JSON con i campi fissi descritti in PROPOSAL_FIELDS.
 // - "message": un giudice scrive un messaggio nella chat della segnalazione, senza interpellare l'IA.
 // - "ask": un giudice scrive un messaggio E lo gira all'IA, che risponde nella stessa chat,
 //   vedendo tutta la conversazione precedente (non solo l'ultima domanda).
 //
-// Legge: testo della segnalazione e delle difese, decisioni passate simili nella
-// stessa categoria, lo storico patente del pilota, il regolamento DSP (tabella
-// dsp.regulations, modificabile dalla pagina Regolamenti) e gli allegati multimediali
-// (immagini sempre; da questa versione anche UN video, se tra i link allegati ce n'è
-// uno riconoscibile come video e non supera la dimensione gestibile — altrimenti resta
-// solo un link che il giudice apre e guarda da sé, come prima).
+// Legge: testo della segnalazione e delle difese, decisioni passate simili nella stessa categoria,
+// lo storico patente del pilota, il regolamento DSP (tabella dsp.regulations, modificabile dalla
+// pagina Regolamenti) e le immagini allegate (fino a 4). I video e gli altri link restano link
+// che il giudice apre da sé (nessun servizio gratuito usato qui li analizza).
 //
-// Servizio IA: Google Gemini (piano gratuito). La chiave sta solo nei secrets
-// delle Edge Functions (GEMINI_API_KEY), mai nell'app, nel database o in chat.
-// Nota per DSP: con il piano gratuito di Gemini, Google può usare i contenuti
-// inviati (testo, immagini, video) per migliorare i suoi prodotti; è una scelta
-// presa insieme a DSP il 17/11/2026 al posto di un servizio a pagamento.
+// Servizi IA (30/11/2026, richiesta DSP: Google Gemini gratuito era sempre sovraccarico):
+// 1. Groq (principale) – GROQ_API_KEY, modello GROQ_MODEL, piano gratuito. Secondo il contratto di
+//    Groq i contenuti inviati via API non vengono usati per allenare i modelli.
+// 2. OpenRouter (riserva) – OPENROUTER_API_KEY, solo modelli gratuiti (":free"), in ordine di
+//    preferenza (OPENROUTER_MODELS); se un modello non è disponibile OpenRouter passa al successivo.
+//    Nota per DSP: i modelli gratuiti di OpenRouter possono registrare i contenuti inviati (vedi le
+//    impostazioni di privacy dell'account OpenRouter). Se la chiave manca, la riserva è spenta.
+// Si passa alla riserva quando il principale è sovraccarico (429/5xx), non risponde in tempo o
+// restituisce una risposta inutilizzabile. Le chiavi stanno solo nei secrets delle Edge Functions.
 //
-// Riserva Groq (23/11/2026, richiesta DSP): quando Gemini è sovraccarico o non risponde
-// (dal 30/11/2026: 2 tentativi con un tempo massimo ciascuno, prima erano 5 senza limite), e
-// SOLO in quel caso, la richiesta viene rigirata a Groq (modello Qwen con visione,
-// piano gratuito) come riserva — non al primo errore qualsiasi, solo quando Gemini
-// è davvero inutilizzabile in quel momento. Chiave in GROQ_API_KEY (opzionale: se
-// manca, la riserva è semplicemente disattivata e l'errore originale di Gemini
-// viene restituito come prima). Nota per DSP: secondo il contratto di Groq, a
-// differenza del piano gratuito di Gemini, i contenuti inviati via API NON vengono
-// usati per allenare i modelli (salvo autorizzazione esplicita del cliente) — quindi
-// su questo aspetto specifico Groq è anzi più prudente di Gemini gratuito. La
-// riserva non vede il video allegato (quello passa solo per i File di Gemini): in
-// quel caso il giudice va avvisato che l'analisi si basa solo su testo e immagini.
-//
-// Giudici per categoria (23/11/2026, richiesta DSP): un account può essere limitato
-// a una o più categorie (tabella dsp.judge_categories, gestita dagli amministratori
-// dalla pagina Utenti). Questa funzione gira con la chiave di servizio e quindi NON
-// passa dalle policy RLS: per questo controlla a mano, come "caller" (con il token
-// di chi chiama), se la categoria della segnalazione è una di quelle permesse,
-// chiamando dsp.category_allowed(...) — stessa funzione usata dalle policy RLS.
+// Giudici per categoria (23/11/2026, richiesta DSP): un account può essere limitato a una o più
+// categorie (tabella dsp.judge_categories). Questa funzione gira con la chiave di servizio e quindi
+// NON passa dalle policy RLS: controlla a mano, come "caller" (con il token di chi chiama), se la
+// categoria della segnalazione è permessa, chiamando dsp.category_allowed(...).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cors = {
@@ -51,19 +38,27 @@ const cors = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const GEMINI_MODEL = "gemini-3.8-flash"; // per cambiarlo basta modificare questa riga e ripubblicare la funzione
-const GROQ_MODEL = "qwen/qwen3.8-27b"; // riserva: unico modello Groq con visione disponibile, usato solo se Gemini è esaurito
+// Modelli: per cambiarli basta modificare queste righe e ripubblicare la funzione
+const GROQ_MODEL = "qwen/qwen3.8-27b"; // legge anche le immagini
+const OPENROUTER_MODELS = [            // gratuiti, con immagini; il primo disponibile risponde
+  "google/gemma-4-31b-it:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+  "openrouter/free",                   // "Free Models Router": sceglie da solo un modello gratuito disponibile
+];
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif)(\?.*)?$/i;
-const VIDEO_EXT = /\.(mp4|mov|webm|avi|mkv|m4v|3gp|wmv|mpg|mpeg)(\?.*)?$/i;
 const MAX_IMAGES = 4;
-const MAX_VIDEO_BYTES = 35_000_000; // ~35 MB: clip brevi ci stanno comode, oltre meglio che il giudice guardi il link da solo
+
+// Tempi: Supabase chiude la funzione dopo 150 secondi (errore 546, nell'app sembrava un blocco).
+// Tutta la richiesta resta entro TIME_BUDGET_MS; il principale ha un tempo massimo per lasciare spazio alla riserva.
+const TIME_BUDGET_MS = 110_000;
+const PRIMARY_TIMEOUT_MS = { ask: 30_000, suggest: 45_000 }; // chat (risposte brevi) / suggerimento
+const RESERVE_MIN_MS = 25_000;                                // tempo lasciato alla riserva
 
 type Media = { url: string; mediaType: string; data: string };
-type VideoFile = { url: string; mimeType: string; fileUri: string };
 
 async function fetchImage(url: string): Promise<Media | null> {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return null;
     const ct = res.headers.get("content-type") ?? "";
     if (!ct.startsWith("image/")) return null;
@@ -76,72 +71,32 @@ async function fetchImage(url: string): Promise<Media | null> {
   } catch { return null; }
 }
 
-// Carica un video sui File di Gemini (protocollo "resumable") e aspetta che sia pronto (ACTIVE).
-// Restituisce null (senza errore bloccante) se il video è troppo grande, non scaricabile,
-// o non diventa pronto in tempi ragionevoli: in quel caso il link resta solo un link.
-async function uploadVideo(url: string, apiKey: string): Promise<VideoFile | { tooBig: true } | null> {
-  try {
-    const head = await fetch(url, { method: "GET" }); // molti host (CDN Discord ecc.) non supportano HEAD: scarichiamo e basta
-    if (!head.ok) return null;
-    const ct = (head.headers.get("content-type") ?? "video/mp4").split(";")[0];
-    if (!ct.startsWith("video/")) return null;
-    const buf = await head.arrayBuffer();
-    if (buf.byteLength > MAX_VIDEO_BYTES) return { tooBig: true };
-    if (buf.byteLength === 0) return null;
-
-    const startRes = await fetch(`https://generativelanguage.googleapis.com/upload/v1beta/files`, {
-      method: "POST",
-      headers: {
-        "x-goog-api-key": apiKey,
-        "X-Goog-Upload-Protocol": "resumable",
-        "X-Goog-Upload-Command": "start",
-        "X-Goog-Upload-Header-Content-Length": String(buf.byteLength),
-        "X-Goog-Upload-Header-Content-Type": ct,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ file: { display_name: "race-control-clip" } }),
-    });
-    const uploadUrl = startRes.headers.get("x-goog-upload-url");
-    if (!startRes.ok || !uploadUrl) return null;
-
-    const putRes = await fetch(uploadUrl, {
-      method: "POST",
-      headers: {
-        "Content-Length": String(buf.byteLength),
-        "X-Goog-Upload-Offset": "0",
-        "X-Goog-Upload-Command": "upload, finalize",
-      },
-      body: buf,
-    });
-    if (!putRes.ok) return null;
-    const putData = await putRes.json();
-    let file = putData?.file;
-    if (!file?.uri) return null;
-
-    // I video vanno elaborati da Google prima di poter essere usati: attendiamo lo stato ACTIVE,
-    // fino a ~20 secondi, poi rinunciamo (il link resta comunque disponibile per il giudice).
-    for (let i = 0; i < 10 && file?.state === "PROCESSING"; i++) {
-      await new Promise((r) => setTimeout(r, 2000));
-      const checkRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/${file.name}`, {
-        headers: { "x-goog-api-key": apiKey },
-      });
-      if (!checkRes.ok) break;
-      file = await checkRes.json();
-    }
-    if (file?.state !== "ACTIVE") return null;
-    return { url, mimeType: file.mimeType ?? ct, fileUri: file.uri };
-  } catch { return null; }
-}
-
 const nick = (rows: { id: string; nickname: string }[], id: string | null) => rows.find((d) => d.id === id)?.nickname ?? "?";
 
-// Tempi (30/11/2026): Supabase chiude la funzione dopo 150 secondi (errore 546, app "bloccata").
-// Nei log una chiamata a Gemini è rimasta appesa oltre 2 minuti dopo 4 risposte "sovraccarico":
-// ora ogni chiamata ha un tempo massimo e tutta la richiesta resta entro TIME_BUDGET_MS.
-const TIME_BUDGET_MS = 110_000;          // ben sotto i 150 s di Supabase
-const GEMINI_TIMEOUT_MS = { ask: 30_000, suggest: 45_000 };  // una chiamata a Gemini: chat (risposte brevi) / suggerimento
-const GROQ_TIMEOUT_MS = 30_000;          // la riserva
-const GEMINI_ATTEMPTS = 2;               // poi si passa subito alla riserva (prima erano 5, con 20 s di attese)
+// Messaggi nel formato compatibile OpenAI (Groq e OpenRouter): testo + immagini solo nei messaggi dell'utente
+type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+type ChatMessage = { role: "system" | "user" | "assistant"; content: string | Part[] };
+type Provider = { name: string; url: string; key: string; models: string[]; label: string };
+type AIResult = { ok: true; text: string; model: string; viaReserve: boolean } | { ok: false; error: string };
+
+// Toglie eventuali parti di ragionamento rimaste nel testo ("<think>…</think>")
+const stripThinking = (t: string) => t.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+
+// Campi della proposta di decisione (il JSON che l'IA deve restituire per "suggest")
+const PROPOSAL_FIELDS = `{"analisi": string (ragionamento in italiano con gli articoli del regolamento), "esito": "sanzione" o "nessuna_azione", "secondi_penalita": number o null, "posizioni_penalita": number intero o null, "punti_patente": number intero o null, "punti_classifica": number intero o null (positivi o negativi), "squalifica": boolean, "warning": boolean, "reprimenda": boolean, "ultima_posizione_prossimo_gp": boolean, "motivazione": string (breve, da usare come motivazione ufficiale), "confidenza": "bassa" o "media" o "alta"}`;
+
+// Estrae l'oggetto JSON della proposta anche se il modello lo racchiude tra ``` o aggiunge testo intorno
+export function parseProposal(text: string): Record<string, unknown> | null {
+  const t = stripThinking(text);
+  const candidates = [t, t.replace(/^```(?:json)?\s*|\s*```$/g, ""), t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)];
+  for (const c of candidates) {
+    try {
+      const v = JSON.parse(c);
+      if (v && typeof v === "object" && typeof v.analisi === "string" && typeof v.esito === "string") return v;
+    } catch { /* prova il prossimo */ }
+  }
+  return null;
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -151,8 +106,8 @@ Deno.serve(async (req) => {
     const url = Deno.env.get("SUPABASE_URL")!;
     const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const apiKey = Deno.env.get("GEMINI_API_KEY");
-    const groqApiKey = Deno.env.get("GROQ_API_KEY"); // opzionale: riserva attiva solo se presente
+    const groqKey = Deno.env.get("GROQ_API_KEY");
+    const openrouterKey = Deno.env.get("OPENROUTER_API_KEY");
 
     // 1) Chi chiama?
     const caller = createClient(url, anon, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, db: { schema: "dsp" } });
@@ -167,11 +122,7 @@ Deno.serve(async (req) => {
 
     const db = createClient(url, service, { auth: { persistSession: false }, db: { schema: "dsp" } });
 
-    // 2) La segnalazione esiste? Di che categoria è? Serve per TUTTE le azioni (anche "message"),
-    //    per il controllo "giudice per categoria" (23/11/2026, richiesta DSP: account giudice F1/F2/F3...
-    //    che vede e gestisce solo la propria categoria). Questa funzione gira con la chiave di servizio
-    //    e quindi NON passa dalle policy RLS della tabella: il controllo va fatto qui a mano, chiamando
-    //    category_allowed() come "caller" (con il token dell'utente, non con la chiave di servizio).
+    // 2) La segnalazione esiste? Di che categoria è? Serve per TUTTE le azioni (controllo "giudice per categoria").
     const { data: report, error: rErr } = await db.from("incident_reports").select("*").eq("id", reportId).single();
     if (rErr || !report) return json(404, { error: "Segnalazione non trovata" });
     const { data: event } = await db.from("events").select("id, round_number, title, category_id, season_id").eq("id", report.event_id).single();
@@ -192,8 +143,7 @@ Deno.serve(async (req) => {
       return json(200, { chat_message: row });
     }
 
-    // 4) "suggest" e "ask" servono entrambi i dati del caso (segnalazione, difese, gara, regolamento,
-    //    immagini, video). Per "suggest" serve anche un pilota preciso su cui proporre una decisione.
+    // 4) "suggest" e "ask" servono entrambi i dati del caso. Per "suggest" serve anche un pilota coinvolto.
     const driverId = body.driver_id ? String(body.driver_id) : "";
     if (action === "suggest" && !driverId) return json(400, { error: "driver_id obbligatorio per il suggerimento" });
 
@@ -203,7 +153,11 @@ Deno.serve(async (req) => {
       const { data: canChat } = await caller.rpc("has_permission", { p_module: "race_control", p_action: "create" });
       if (!canChat) return json(403, { error: "Serve il permesso Race Control → Crea per scrivere in chat" });
     }
-    if (!apiKey) return json(500, { error: "Chiave IA non configurata: aggiungi GEMINI_API_KEY nei secrets delle Edge Functions su Supabase." });
+
+    const providers: Provider[] = [];
+    if (groqKey) providers.push({ name: "groq", url: "https://api.groq.com/openai/v1/chat/completions", key: groqKey, models: [GROQ_MODEL], label: `Groq · ${GROQ_MODEL}` });
+    if (openrouterKey) providers.push({ name: "openrouter", url: "https://openrouter.ai/api/v1/chat/completions", key: openrouterKey, models: OPENROUTER_MODELS, label: "OpenRouter" });
+    if (!providers.length) return json(500, { error: "Chiave IA non configurata: aggiungi GROQ_API_KEY (e, come riserva, OPENROUTER_API_KEY) nei secrets delle Edge Functions su Supabase." });
 
     const { data: defenses } = await db.from("report_defenses").select("*").eq("report_id", reportId).order("submitted_at");
     const involvedIds: string[] = [report.reporter_driver_id, ...(report.involved_driver_ids ?? [])].filter(Boolean);
@@ -214,26 +168,11 @@ Deno.serve(async (req) => {
     const { data: regs } = await db.from("regulations").select("key,title,content");
     const regolamento = (regs ?? []).map((r: { title: string; content: string }) => `### ${r.title}\n${r.content}`).join("\n\n---\n\n");
 
-    // 5) Allegati: immagini (fino a 4) + al più UN video (il primo riconosciuto e caricabile)
-    const allMediaUrls = [...(report.media_urls ?? []), ...((defenses ?? []).flatMap((d) => d.media_urls ?? []))];
-    const imageUrls = allMediaUrls.filter((u: string) => IMAGE_EXT.test(u)).slice(0, MAX_IMAGES);
-    const videoUrls = allMediaUrls.filter((u: string) => VIDEO_EXT.test(u));
-    const otherUrls = allMediaUrls.filter((u: string) => !IMAGE_EXT.test(u) && !VIDEO_EXT.test(u));
+    // 5) Allegati: immagini (fino a 4); video e altri link restano link per il giudice
+    const allMediaUrls: string[] = [...(report.media_urls ?? []), ...((defenses ?? []).flatMap((d) => d.media_urls ?? []))];
+    const imageUrls = allMediaUrls.filter((u) => IMAGE_EXT.test(u)).slice(0, MAX_IMAGES);
+    const otherUrls = allMediaUrls.filter((u) => !IMAGE_EXT.test(u));
     const images = (await Promise.all(imageUrls.map(fetchImage))).filter((m): m is Media => !!m);
-
-    let video: VideoFile | null = null;
-    let videoNote = "";
-    if (videoUrls.length) {
-      const first = await uploadVideo(videoUrls[0], apiKey);
-      if (first && "tooBig" in first) {
-        videoNote = `Il video allegato (${videoUrls[0]}) è troppo grande per essere analizzato automaticamente: il giudice deve guardarlo da sé.`;
-      } else if (first) {
-        video = first;
-        if (videoUrls.length > 1) videoNote = `C'erano altri ${videoUrls.length - 1} video allegati oltre al primo: solo il primo è stato analizzato, gli altri restano link da aprire.`;
-      } else {
-        videoNote = `Il video allegato (${videoUrls[0]}) non è stato possibile analizzarlo automaticamente (link non raggiungibile o elaborazione troppo lenta): il giudice deve guardarlo da sé.`;
-      }
-    }
 
     const describe = (d: Record<string, unknown>) => {
       if (d.outcome === "no_action") return "nessuna azione";
@@ -265,138 +204,66 @@ Descrizione: ${report.description || "(nessuna descrizione)"}
 ### Difese presentate
 ${(defenses ?? []).length ? (defenses ?? []).map((d) => `- ${nick(drivers, d.driver_id) || d.author_name || "?"}: ${d.text || "(vuota)"}`).join("\n") : "Nessuna difesa presentata."}
 
-${otherUrls.length ? `### Altri link multimediali (NON visibili all'IA, solo testo del link — il giudice li apre e guarda da sé)\n${otherUrls.join("\n")}\n` : ""}
-${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i allegate qui sotto.` : "Nessuna immagine utilizzabile tra gli allegati."}
-${video ? `### Video allegato\nTrovi un video allegato qui sotto: guardalo per valutare l'episodio.` : ""}
-${videoNote ? `### Nota sul video\n${videoNote}` : ""}`;
+${otherUrls.length ? `### Video e altri link (NON visibili all'IA, solo il testo del link: il giudice li apre e guarda da sé)\n${otherUrls.join("\n")}\n` : ""}
+${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i allegate a questo messaggio.` : "Nessuna immagine utilizzabile tra gli allegati."}`;
 
-    const contextParts: unknown[] = [{ text: episodeText }];
-    for (const img of images) contextParts.push({ inlineData: { mimeType: img.mediaType, data: img.data } });
-    if (video) contextParts.push({ fileData: { mimeType: video.mimeType, fileUri: video.fileUri } });
+    const imageParts: Part[] = images.map((img) => ({ type: "image_url", image_url: { url: `data:${img.mediaType};base64,${img.data}` } }));
 
-    // Chiamata a Gemini. "Non disponibile" (si passa alla riserva) = 503 sovraccarico, 429 troppe richieste
-    // (al massimo GEMINI_ATTEMPTS tentativi, con 1 s di attesa), oppure nessuna risposta entro il tempo massimo
-    // (si passa subito alla riserva). Sempre dentro il tempo totale della richiesta, lasciando il tempo alla riserva.
-    // Qualsiasi altro errore (chiave sbagliata, richiesta non valida) NON passa alla riserva: va corretto.
-    async function callGemini(requestBody: Record<string, unknown>): Promise<{ ok: true; text: string } | { ok: false; error: string; overloaded?: true }> {
-      let body = requestBody;
-      for (let attempt = 0; attempt < GEMINI_ATTEMPTS; attempt++) {
-        const left = remaining() - (groqApiKey ? GROQ_TIMEOUT_MS : 0);
-        if (left < 8_000) break;
-        if (attempt > 0) await new Promise((r) => setTimeout(r, 1000));
-        let res: Response;
-        try {
-          res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
-            method: "POST",
-            headers: { "content-type": "application/json", "x-goog-api-key": apiKey! },
-            body: JSON.stringify(body),
-            signal: AbortSignal.timeout(Math.min(GEMINI_TIMEOUT_MS[action === "ask" ? "ask" : "suggest"], left)),
-          });
-        } catch (e) {
-          // nessuna risposta entro il tempo massimo: Gemini è sovraccarico, riprovarlo farebbe solo perdere tempo
-          console.error(`Gemini senza risposta (tentativo ${attempt + 1}): ${(e as Error).name} ${(e as Error).message}`);
-          break;
-        }
-        if (res.ok) {
-          // deno-lint-ignore no-explicit-any
-          const data: any = await res.json();
-          const text = data?.candidates?.[0]?.content?.parts?.filter((p: { thought?: boolean }) => !p.thought)
-            ?.map((p: { text?: string }) => p.text ?? "")?.join("\n")?.trim();
-          if (!text) return { ok: false, error: "Il servizio IA non ha restituito una risposta utilizzabile." };
-          console.log(`Gemini ok in ${Date.now() - startedAt} ms (tentativo ${attempt + 1})`);
-          return { ok: true, text };
-        }
-        const errText = await res.text();
-        console.error("Gemini HTTP error (tentativo " + (attempt + 1) + ")", res.status, errText.slice(0, 2000));
-        // il modello non accetta l'impostazione del ragionamento: si riprova subito senza
-        // deno-lint-ignore no-explicit-any
-        const gc = (body as any).generationConfig;
-        if (res.status === 400 && gc?.thinkingConfig && /thinking/i.test(errText)) {
-          const { thinkingConfig: _t, ...rest } = gc;
-          body = { ...body, generationConfig: rest };
-          attempt--;
-          continue;
-        }
-        if (res.status !== 503 && res.status !== 429) {
-          return { ok: false, error: `Il servizio IA non ha risposto correttamente (${res.status}): ${errText.slice(0, 300)}` };
-        }
-      }
-      return { ok: false, error: "Il servizio IA (Google Gemini) è sovraccarico o non risponde in questo momento. Riprova tra qualche minuto.", overloaded: true };
-    }
-
-    // Riserva: usata SOLO quando callGemini torna "overloaded" (Gemini sovraccarico o senza risposta)
-    // e GROQ_API_KEY è impostata. Formato Groq = compatibile OpenAI (messages/content), diverso
-    // da quello di Gemini (contents/parts): questa funzione traduce da un array di "contents"
-    // in stile Gemini, così le due chiamate sopra (ask/suggest) non devono duplicare la logica.
-    function toGroqContent(parts: unknown[]) {
-      // deno-lint-ignore no-explicit-any
-      const out: any[] = [];
-      for (const part of parts as any[]) {
-        if (part?.text !== undefined) out.push({ type: "text", text: part.text });
-        else if (part?.inlineData) out.push({ type: "image_url", image_url: { url: `data:${part.inlineData.mimeType};base64,${part.inlineData.data}` } });
-        // part.fileData (video caricato su Gemini) non è utilizzabile dalla riserva: viene scartato
-        // silenziosamente qui; la nota che avvisa il giudice va aggiunta UNA sola volta da chi
-        // costruisce "contents" (vedi VIDEO_NOTA_RISERVA sotto), non ad ogni messaggio.
-      }
-      return out;
-    }
-
-    async function callGroq(
-      contents: { role: string; parts: unknown[] }[],
-      opts?: { json?: boolean },
-    ): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
-      if (!groqApiKey) return { ok: false, error: "riserva Groq non configurata (manca GROQ_API_KEY)" };
+    // Una chiamata a un servizio (formato compatibile OpenAI). Qualsiasi errore, tempo scaduto o risposta
+    // vuota/inutilizzabile fa passare al servizio successivo (gli errori restano nei log di Supabase).
+    async function callProvider(p: Provider, messages: ChatMessage[], opts: { json: boolean; timeoutMs: number; validate?: (t: string) => boolean }):
+      Promise<{ ok: true; text: string; model: string } | { ok: false; error: string }> {
+      const payload: Record<string, unknown> = { messages, ...(opts.json ? { response_format: { type: "json_object" } } : {}) };
+      payload.model = p.models[0];
+      if (p.name === "groq") payload.reasoning_format = "hidden";      // solo la risposta finale, senza ragionamento
+      if (p.name === "openrouter") payload.models = p.models;          // OpenRouter: elenco di riserva interno
+      let res: Response;
       try {
-        // testo + immagini solo nei messaggi dell'utente; sistema e assistente come testo semplice
-        // (il formato sicuro per l'API compatibile OpenAI)
-        const messages = contents.map((c) => {
-          const role = c.role === "model" ? "assistant" : c.role === "system" ? "system" : "user";
-          const content = toGroqContent(c.parts);
-          return role === "user" ? { role, content } : { role, content: content.filter((p) => p.type === "text").map((p) => p.text).join("\n") };
-        });
-        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        res = await fetch(p.url, {
           method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${groqApiKey}` },
-          body: JSON.stringify({ model: GROQ_MODEL, messages, ...(opts?.json ? { response_format: { type: "json_object" } } : {}) }),
-          signal: AbortSignal.timeout(Math.max(5_000, Math.min(GROQ_TIMEOUT_MS, remaining() - 2_000))),
+          headers: { "content-type": "application/json", authorization: `Bearer ${p.key}`, ...(p.name === "openrouter" ? { "X-Title": "DSP eSport Manager" } : {}) },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(Math.max(5_000, opts.timeoutMs)),
         });
-        if (!res.ok) {
-          const t = await res.text();
-          console.error("Groq HTTP error", res.status, t.slice(0, 2000));
-          return { ok: false, error: `anche la riserva Groq ha risposto con un errore (${res.status})` };
-        }
-        // deno-lint-ignore no-explicit-any
-        const data: any = await res.json();
-        const text = data?.choices?.[0]?.message?.content?.trim();
-        if (!text) return { ok: false, error: "la riserva Groq non ha restituito una risposta utilizzabile" };
-        return { ok: true, text };
       } catch (e) {
-        console.error("Groq errore di rete o tempo scaduto", e);
-        return { ok: false, error: "la riserva Groq non è raggiungibile o non ha risposto in tempo" };
+        console.error(`${p.label} senza risposta: ${(e as Error).name} ${(e as Error).message}`);
+        return { ok: false, error: `${p.label} non ha risposto in tempo` };
       }
+      if (!res.ok) {
+        const t = await res.text();
+        console.error(`${p.label} HTTP error`, res.status, t.slice(0, 1500));
+        // impostazione del ragionamento non accettata dal modello: si riprova subito senza
+        if (res.status === 400 && payload.reasoning_format && /reasoning/i.test(t)) {
+          return callProvider({ ...p, name: "groq-plain" }, messages, opts);
+        }
+        return { ok: false, error: `${p.label} ha risposto con un errore (${res.status})` };
+      }
+      // deno-lint-ignore no-explicit-any
+      const data: any = await res.json();
+      const text = stripThinking(String(data?.choices?.[0]?.message?.content ?? ""));
+      if (!text || (opts.validate && !opts.validate(text))) {
+        console.error(`${p.label}: risposta inutilizzabile`, text.slice(0, 500));
+        return { ok: false, error: `${p.label} non ha restituito una risposta utilizzabile` };
+      }
+      const model = p.name === "openrouter" ? `OpenRouter · ${data?.model ?? p.models[0]}` : p.label;
+      console.log(`${model} ok in ${Date.now() - startedAt} ms`);
+      return { ok: true, text, model };
     }
 
-    // Prova Gemini; se è sovraccarico (ed esiste una riserva configurata) prova Groq.
-    // Per qualsiasi altro errore di Gemini (chiave sbagliata, richiesta malformata, ecc.)
-    // NON si passa alla riserva: non è "Gemini offline", è un problema da correggere.
-    async function callAI(
-      geminiBody: Record<string, unknown>,
-      groqContents: { role: string; parts: unknown[] }[],
-      opts?: { json?: boolean },
-    ): Promise<{ ok: true; text: string; model: string; viaReserve: boolean } | { ok: false; error: string }> {
-      const primary = await callGemini(geminiBody);
-      if (primary.ok) return { ok: true, text: primary.text, model: GEMINI_MODEL, viaReserve: false };
-      if (!primary.overloaded || !groqApiKey) return { ok: false, error: primary.error };
-      const reserve = await callGroq(groqContents, opts);
-      if (!reserve.ok) return { ok: false, error: `${primary.error} Anche ${reserve.error}.` };
-      // Il nome del modello salvato/mostrato include la nota "riserva": sia la chat
-      // (RaceControlChat.tsx mostra direttamente "IA (<ai_model>)") sia la pagina
-      // Regolamenti/statistiche devono poter distinguere a colpo d'occhio una risposta
-      // di riserva da una normale di Gemini, senza bisogno di altre modifiche.
-      return { ok: true, text: reserve.text, model: `${GROQ_MODEL} — riserva, Gemini sovraccarico`, viaReserve: true };
+    // Prova i servizi in ordine (principale, poi riserva) dentro il tempo totale
+    async function callAI(messages: ChatMessage[], opts: { json: boolean; validate?: (t: string) => boolean }): Promise<AIResult> {
+      const errors: string[] = [];
+      for (let i = 0; i < providers.length; i++) {
+        const last = i === providers.length - 1;
+        const left = remaining() - 2_000;
+        if (left < 5_000) break;
+        const timeoutMs = last ? left : Math.min(PRIMARY_TIMEOUT_MS[action === "ask" ? "ask" : "suggest"], left - RESERVE_MIN_MS);
+        const r = await callProvider(providers[i], messages, { ...opts, timeoutMs });
+        if (r.ok) return { ok: true, text: r.text, model: i === 0 ? r.model : `${r.model} — riserva`, viaReserve: i > 0 };
+        errors.push(r.error);
+      }
+      return { ok: false, error: `Il servizio IA non è disponibile in questo momento (${errors.join("; ")}). Riprova tra qualche minuto.` };
     }
-
-    const VIDEO_NOTA_RISERVA = "Nota: in questa modalità di riserva il video allegato NON è visibile. Basa l'analisi solo sul testo e sulle eventuali immagini, e dillo chiaramente se il video era rilevante.";
 
     // ------------------------------------------------------------- action "ask": chat con l'IA
     if (action === "ask") {
@@ -411,43 +278,30 @@ ${videoNote ? `### Nota sul video\n${videoNote}` : ""}`;
       if (askErr) return json(500, { error: askErr.message });
 
       const { data: historyRows } = await db.from("race_control_chat").select("*").eq("report_id", reportId).order("created_at");
-      const chatTurns = (historyRows ?? []).map((m: Record<string, unknown>) => ({
-        role: m.author_kind === "ai" ? "model" : "user",
-        parts: [{ text: `${m.author_kind === "ai" ? "" : `${m.author_name ?? "Staff"}: `}${m.message}` }],
-      }));
-
-      const chatTurnsForModel: { role: string; parts: unknown[] }[] = [
-        { role: "user", parts: contextParts },
-        { role: "model", parts: [{ text: "Ho letto la segnalazione, le difese, il regolamento e gli allegati. Sono pronto a rispondere alle domande dei giudici." }] },
+      const chatTurns: ChatMessage[] = (historyRows ?? []).map((m: Record<string, unknown>) => (
+        m.author_kind === "ai"
+          ? { role: "assistant", content: String(m.message) }
+          : { role: "user", content: `${m.author_name ?? "Staff"}: ${m.message}` }
+      ));
+      // Chat: domande puntuali dei giudici -> risposte brevi (molto più rapide da generare)
+      const CHAT_STYLE = "Rispondi in italiano, in modo conciso e diretto (di norma non più di 150-200 parole), citando gli articoli del regolamento pertinenti. Scrivi di più solo se il giudice chiede espressamente un'analisi completa.";
+      const messages: ChatMessage[] = [
+        { role: "system", content: CHAT_STYLE },
+        { role: "user", content: [{ type: "text", text: episodeText }, ...imageParts] },
+        { role: "assistant", content: "Ho letto la segnalazione, le difese, il regolamento e gli allegati. Sono pronto a rispondere alle domande dei giudici." },
         ...chatTurns,
       ];
-      // Variante per la riserva Groq: stessa cronologia, ma con una nota (una sola volta, nel primo
-      // messaggio) se c'era un video allegato che Groq non può vedere.
-      const groqChatTurns = video
-        ? [{ ...chatTurnsForModel[0], parts: [...chatTurnsForModel[0].parts, { text: VIDEO_NOTA_RISERVA }] }, ...chatTurnsForModel.slice(1)]
-        : chatTurnsForModel;
-      // Chat: domande puntuali dei giudici -> ragionamento leggero e risposte brevi (molto più rapide da generare)
-      const CHAT_STYLE = "Rispondi in italiano, in modo conciso e diretto (di norma non più di 150-200 parole), citando gli articoli del regolamento pertinenti. Scrivi di più solo se il giudice chiede espressamente un'analisi completa.";
-      const result = await callAI(
-        {
-          systemInstruction: { parts: [{ text: CHAT_STYLE }] },
-          contents: chatTurnsForModel,
-          generationConfig: { thinkingConfig: { thinkingLevel: "low" } },
-        },
-        [{ role: "system", parts: [{ text: CHAT_STYLE }] }, ...groqChatTurns],
-      );
+      const result = await callAI(messages, { json: false });
       if (!result.ok) return json(200, { chat_message: askedRow, ai_error: result.error });
 
-      const reply = result.text;
-      const aiAuthorName = `IA (${result.model})`;
       const { data: aiRow, error: aiInsErr } = await db.from("race_control_chat")
-        .insert({ report_id: reportId, author_kind: "ai", author_name: aiAuthorName, message: reply, ai_model: result.model })
+        .insert({ report_id: reportId, author_kind: "ai", author_name: `IA (${result.model})`, message: result.text, ai_model: result.model })
         .select("*").single();
       if (aiInsErr) return json(200, { chat_message: askedRow, ai_error: aiInsErr.message });
       return json(200, { chat_message: askedRow, ai_message: aiRow });
     }
 
-    // ------------------------------------------------------------- action "suggest": comportamento storico
+    // ------------------------------------------------------------- action "suggest": proposta di decisione
     const [{ data: licence }, { data: history }, { data: precedents }] = await Promise.all([
       db.rpc("licence_state", { p_driver: driverId }),
       db.from("decisions").select("outcome,time_penalty_seconds,position_penalty,disqualified,licence_points,warning,reprimand,back_of_grid_next,standings_points,reason,decided_at")
@@ -469,58 +323,22 @@ ${(history ?? []).length ? (history ?? []).map((d) => `- ${d.decided_at}: ${desc
 ### Decisioni recenti su altri piloti nella stessa categoria (per coerenza di giudizio, non riguardano questo pilota)
 ${(precedents ?? []).length ? (precedents ?? []).map((d) => `- ${nick(drivers, (d as Record<string, unknown>).driver_id as string)}: ${describe(d as Record<string, unknown>)}${(d as Record<string, unknown>).reason ? ` — ${(d as Record<string, unknown>).reason}` : ""}`).join("\n") : "Nessuna."}
 
-Analizza l'episodio secondo il regolamento sopra riportato (cita gli articoli pertinenti, es. "3.2.2") e proponi una decisione per il pilota indicato, rispettando esattamente lo schema di risposta richiesto.`;
+Analizza l'episodio secondo il regolamento sopra riportato (cita gli articoli pertinenti, es. "3.2.2") e proponi una decisione per il pilota indicato.
+Rispondi SOLO con un oggetto JSON valido, senza testo prima o dopo, con esattamente questi campi:
+${PROPOSAL_FIELDS}`;
 
-    const suggestParts: unknown[] = [{ text: suggestText }];
-    for (const img of images) suggestParts.push({ inlineData: { mimeType: img.mediaType, data: img.data } });
-    if (video) suggestParts.push({ fileData: { mimeType: video.mimeType, fileUri: video.fileUri } });
-
-    const proposalSchema = {
-      type: "object",
-      properties: {
-        analisi: { type: "string", description: "Ragionamento in italiano, con riferimento agli articoli del regolamento pertinenti." },
-        esito: { type: "string", enum: ["sanzione", "nessuna_azione"] },
-        secondi_penalita: { type: "number", nullable: true },
-        posizioni_penalita: { type: "integer", nullable: true },
-        punti_patente: { type: "integer", nullable: true },
-        punti_classifica: { type: "integer", nullable: true, description: "Positivi o negativi, da togliere/aggiungere alla classifica piloti." },
-        squalifica: { type: "boolean" },
-        warning: { type: "boolean" },
-        reprimenda: { type: "boolean" },
-        ultima_posizione_prossimo_gp: { type: "boolean" },
-        motivazione: { type: "string", description: "Testo breve da usare come motivazione ufficiale della decisione." },
-        confidenza: { type: "string", enum: ["bassa", "media", "alta"] },
-      },
-      required: ["analisi", "esito", "motivazione", "confidenza"],
-    };
-    // Groq non accetta un "responseSchema" come Gemini: se si arriva alla riserva, lo schema
-    // va descritto nel prompt e il JSON risultante va validato a mano (meno garanzie, ma solo
-    // per i momenti in cui Gemini è comunque inutilizzabile).
-    const schemaHintPerRiserva = `Rispondi SOLO con un oggetto JSON valido, senza testo prima o dopo, con esattamente questi campi:
-{"analisi": string, "esito": "sanzione" o "nessuna_azione", "secondi_penalita": number o null, "posizioni_penalita": number intero o null, "punti_patente": number intero o null, "punti_classifica": number intero o null, "squalifica": boolean, "warning": boolean, "reprimenda": boolean, "ultima_posizione_prossimo_gp": boolean, "motivazione": string, "confidenza": "bassa" o "media" o "alta"}`;
-
-    const groqSuggestParts = video ? [...suggestParts, { text: VIDEO_NOTA_RISERVA }, { text: schemaHintPerRiserva }] : [...suggestParts, { text: schemaHintPerRiserva }];
     const result = await callAI(
-      {
-        contents: [{ role: "user", parts: suggestParts }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: proposalSchema },
-      },
-      [{ role: "user", parts: groqSuggestParts }],
-      { json: true },
+      [{ role: "user", content: [{ type: "text", text: suggestText }, ...imageParts] }],
+      { json: true, validate: (t) => parseProposal(t) !== null },
     );
     if (!result.ok) return json(502, { error: result.error });
 
-    let parsed: Record<string, unknown> | null = null;
-    try { parsed = JSON.parse(result.text); } catch { parsed = null; }
-    if (!parsed) {
-      console.error("Risposta IA non utilizzabile", result.text.slice(0, 2000));
-      return json(502, { error: "Il servizio IA non ha restituito una proposta utilizzabile." });
-    }
+    const parsed = parseProposal(result.text)!;
     const proposal = {
       ...parsed,
       immagini_lette: images.length,
-      video_letto: !!video && !result.viaReserve,
-      video_nota: result.viaReserve && video ? "Il video non è stato analizzato: era attiva la riserva Groq, che non lo supporta." : (videoNote || null),
+      video_letto: false,
+      video_nota: otherUrls.length ? "Video e altri link allegati non sono stati analizzati dall'IA: aprili e guardali tu." : null,
       link_non_letti: otherUrls,
       ...(result.viaReserve ? { fornito_da: result.model } : {}),
     };

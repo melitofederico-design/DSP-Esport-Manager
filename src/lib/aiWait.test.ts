@@ -10,9 +10,9 @@ describe("attesa dell'IA di Race Control", () => {
   });
   it("mostra il messaggio della funzione invece di 'non-2xx status code'", async () => {
     const http = Object.assign(new Error("Edge Function returned a non-2xx status code"), {
-      name: "FunctionsHttpError", context: { json: async () => ({ error: "Il servizio IA (Google Gemini) è sovraccarico" }) },
+      name: "FunctionsHttpError", context: { json: async () => ({ error: "Il servizio IA non è disponibile in questo momento" }) },
     });
-    expect(await invokeErrorText(http, null, "x")).toBe("Il servizio IA (Google Gemini) è sovraccarico");
+    expect(await invokeErrorText(http, null, "x")).toBe("Il servizio IA non è disponibile in questo momento");
   });
   it("tempo scaduto, errore nei dati, o messaggio generico", async () => {
     expect(await invokeErrorText({ context: { name: "AbortError" } }, null, "x")).toBe(AI_TIMEOUT_TEXT);
