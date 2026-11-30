@@ -279,6 +279,7 @@ export const EN: Record<string, string> = {
   "Inserisci a mano": "Enter manually",
   "Invia codice": "Send code",
   "Invia email": "Send email",
+  "Preparo l'anteprima…": "Preparing preview…",
   "Ti abbiamo mandato un'email. Aprila (anche dal telefono) e premi il link": "We sent you an email. Open it (even on your phone) and press the link",
   "Lascia aperta questa schermata: appena premi il link, qui ti verrà chiesta la nuova password. Se l'email non arriva, guarda anche nello spam.": "Keep this screen open: as soon as you press the link, you will be asked for the new password here. If the email does not arrive, check your spam folder too.",
   "Link confermato: scegli la nuova password.": "Link confirmed: choose your new password.",

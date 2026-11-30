@@ -4,6 +4,7 @@ import AnnouncementExport from "../components/AnnouncementExport";
 import DiscordChannels from "../components/DiscordChannels";
 import DiscordPublish from "../components/DiscordPublish";
 import DriverTag from "../components/DriverTag";
+import Modal from "../components/Modal";
 import wordmark from "../assets/dsp-logo-testo.jpg";
 import mascot from "../assets/dsp-logo-mascotte.jpg";
 import trackTitan from "../assets/sponsors/track-titan.png";
@@ -40,6 +41,10 @@ export default function Exports() {
   const multi = tables.length > 1;
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [printing, setPrinting] = useState(false);
+  // anteprima dell'immagine (la stessa che si scarica), senza salvarla
+  const [preview, setPreview] = useState<{ url: string; png: Blob } | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
 
   const label = `${s.options.find((o) => o.value === s.seasonId)?.label ?? ""} · ${catRow?.name ?? ""}`;
   const sessOptions = [...sessions.rows].sort((a, b) => sessionLabel(a, events.rows).localeCompare(sessionLabel(b, events.rows), "it", { numeric: true }));
@@ -71,10 +76,21 @@ export default function Exports() {
       setMsg({ ok: false, text: `Salvataggio non riuscito: ${e instanceof Error ? e.message : String(e)}` });
     }
   }
-  async function doImage() {
+  async function showPreview() {
+    if (!table) return;
+    setPreviewBusy(true); setMsg(null);
+    try {
+      const png = await renderTablesPng(tables, logo);
+      setPreview({ url: URL.createObjectURL(png), png });
+    } catch (e) {
+      setMsg({ ok: false, text: `Anteprima non riuscita: ${e instanceof Error ? e.message : String(e)}` });
+    }
+    setPreviewBusy(false);
+  }
+  async function doImage(ready?: Blob) {
     if (!table) return;
     try {
-      const png = new Uint8Array(await (await renderTablesPng(tables, logo)).arrayBuffer());
+      const png = new Uint8Array(await (ready ?? await renderTablesPng(tables, logo)).arrayBuffer());
       const ok = await saveBytes(`${fileTitle().replace(/[\\/:*?"<>|]+/g, "-").trim()}.png`, png);
       setMsg(ok ? { ok: true, text: "Immagine salvata." } : null);
     } catch (e) {
@@ -124,6 +140,7 @@ export default function Exports() {
         {cats.rows.map((c) => <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => setCategoryId(c.id)}>{c.code}</button>)}
       </div>
       <div className="row" style={{ flexWrap: "wrap", marginBottom: 14 }}>
+        <button className="btn" disabled={!hasRows || previewBusy} onClick={() => void showPreview()}>{previewBusy ? "Preparo l'anteprima…" : "Anteprima immagine"}</button>
         <button className="btn primary" disabled={!hasRows} onClick={() => void doImage()}>Scarica immagine</button>
         <button className="btn" disabled={!hasRows} onClick={doPrint}>Salva PDF</button>
         <button className="btn" disabled={!hasRows} onClick={() => void doExcel()}>Scarica Excel</button>
@@ -131,6 +148,15 @@ export default function Exports() {
       </div>
       <p className="small-note">{multi ? "Gara + classifiche: un'unica immagine con le tre tabelle, un PDF con una pagina per tabella, un Excel con un foglio per tabella. " : ""}Immagine e PDF sono a colori nello stile DSP. Per il PDF scegli "Salva come PDF" (o "Microsoft Print to PDF") come stampante. Excel e CSV contengono solo i dati.</p>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
+      {preview && (
+        <Modal kicker="Anteprima" title={multi ? fileTitle() : table?.title ?? "Immagine"} size="wide" onClose={() => setPreview(null)}
+          footer={<>
+            <button className="btn" onClick={() => setPreview(null)}>Chiudi</button>
+            <button className="btn primary" onClick={() => { const b = preview.png; setPreview(null); void doImage(b); }}>Scarica immagine</button>
+          </>}>
+          <img className="discord-preview" src={preview.url} alt="Anteprima dell'immagine esportata" />
+        </Modal>
+      )}
 
       {can("exports", "create") && <DiscordPublish tables={publicTables} topic={topic} logo={logo} />}
       {kind === "penalties" && <p className="small-note">Su Discord le decisioni escono senza motivazione e senza le "nessuna azione".</p>}

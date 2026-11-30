@@ -4,6 +4,10 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.36.0 – 30/11/2026
+Anteprima delle immagini in Esportazioni.
+- **Anteprima immagine**: in Esportazioni, accanto a "Scarica immagine", c'è di nuovo il pulsante per vedere l'immagine (classifiche, gara, penalità…) prima di salvarla. Dall'anteprima puoi chiuderla o scaricarla.
+
 ### 0.35.2 – 30/11/2026
 Manutenzione: database più veloce e più ordinato.
 - **Password dimenticata?**: se l'email di recupero non può partire, l'app ora dice di chiedere una nuova password allo staff DSP (prima mostrava un errore in inglese).
