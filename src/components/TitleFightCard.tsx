@@ -61,7 +61,8 @@ export default function TitleFightCard({ drivers, rounds, scoring, color, catCod
                   <span className="tf-name"><DriverTag name={c.name} color={r ? color(r) : undefined} number={r?.race_number as number | undefined} /></span>
                   <span className="tf-gap">−{c.gap}</span>
                   <span className="tf-note muted small">
-                    {c.onlyTie ? "può arrivare solo a pari punti: deve vincere tutto e sperare nei piazzamenti"
+                    {c.onlyTie && f.roundsLeft === 0 ? "a pari punti: decidono i piazzamenti"
+                      : c.onlyTie ? "può arrivare solo a pari punti: deve vincere tutto e sperare nei piazzamenti"
                       : n && out > n.max ? "non può essere escluso al prossimo round"
                       : n && out <= 0 ? `al prossimo round deve fare almeno ${-out + 1} punti più di ${f.leader.name}, altrimenti è fuori`
                       : n ? `fuori se al prossimo round ${f.leader.name} gli prende ${pts(out)} o più` : ""}

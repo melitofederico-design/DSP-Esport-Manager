@@ -53,4 +53,12 @@ describe("titleFight (lotta per il titolo)", () => {
     expect(f.next!.canClinch).toBe(true);
     expect(f.next!.examples!.lines[0]).toEqual({ leaderPos: 1, rivalWorst: 2 });   // primo vince: campione comunque
   });
+
+  it("stagione finita a pari punti: nessun round, il rivale resta solo a pari punti", () => {
+    const f = titleFight(S([150, 150, 120]), [])!;
+    expect(f.roundsLeft).toBe(0);
+    expect(f.contenders).toHaveLength(1);
+    expect(f.contenders[0].onlyTie).toBe(true);
+    expect(f.next).toBeNull();
+  });
 });
