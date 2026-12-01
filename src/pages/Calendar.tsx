@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import CalendarFeed from "../components/CalendarFeed";
 import CrudPage from "../components/CrudPage";
+import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { itDate, labelOf, nameOf, useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
@@ -23,7 +24,21 @@ const EVENT_STATUS = [
 
 export default function Calendar() {
   const { game } = useGame();
+  const { can } = useAuth();
   const [tick, setTick] = useState(0);
+  const [done, setDone] = useState(0);          // ricarica gli eventi dopo "Disputato"
+  const [marking, setMarking] = useState("");
+  const [markErr, setMarkErr] = useState("");
+  const canMark = can("calendar", "update");
+  // Segna un evento come disputato con un tocco (prima bisognava aprire la modifica e cambiare lo stato).
+  // Le gare diventano "Disputato" anche da sole quando il risultato della gara è ufficiale.
+  async function markDone(id: string) {
+    setMarking(id); setMarkErr("");
+    const { error } = await supabase.from("events").update({ status: "completed" }).eq("id", id);
+    setMarking("");
+    if (error) setMarkErr(`Non è stato possibile segnare l'evento come disputato: ${error.message}`);
+    else setDone((d) => d + 1);
+  }
   const [categoryId, setCategoryId] = useState("");
   const s = useSeasons();
   const champId = s.season?.championship_id as string | undefined;
@@ -50,10 +65,11 @@ export default function Calendar() {
         ))}
         <button className={cat === "" ? "active" : ""} aria-pressed={cat === ""} onClick={() => setCategoryId("")}>Tutte</button>
       </div>
+      {markErr && <p className="alert">{markErr}</p>}
       <CalendarFeed scopes={[...cats.rows.map((c) => ({ code: String(c.code).toLowerCase(), label: `Solo ${c.code}` })), { code: "tutto", label: "Tutto DSP (F1, F2 e Le Mans Ultimate)" }]} />
       <CrudPage
         title="Eventi" table="events" module="calendar" orderBy="starts_on" newLabel="Nuovo evento"
-        ready={!!s.seasonId} reloadKey={`${s.seasonId}:${cat}`}
+        ready={!!s.seasonId} reloadKey={`${s.seasonId}:${cat}:${done}`}
         scope={(q) => (cat ? q.eq("season_id", s.seasonId).or(`category_id.eq.${cat},category_id.is.null`) : q.eq("season_id", s.seasonId))}
         defaults={{ season_id: s.seasonId, category_id: cat || undefined, kind: "race", status: "scheduled", start_time: s.season?.race_start_time ?? undefined }}
         fields={[
@@ -79,7 +95,14 @@ export default function Calendar() {
           { key: "circuit_id", label: "Circuito", render: (r) => nameOf(circuits.rows, r.circuit_id) },
           { key: "kind", label: "Tipo", render: (r) => labelOf(KINDS, r.kind) },
           { key: "category_id", label: "Categoria", render: (r) => (r.category_id ? <span className="badge on">{nameOf(cats.rows, r.category_id, "code")}</span> : <span className="muted">Tutte</span>) },
-          { key: "status", label: "Stato", render: (r) => labelOf(EVENT_STATUS, r.status) },
+          { key: "status", label: "Stato", render: (r) => (
+            canMark && (r.status === "scheduled" || r.status === "postponed")
+              ? <span className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "center" }}>
+                  {labelOf(EVENT_STATUS, r.status)}
+                  <button className="btn small" disabled={marking === r.id} title="Segna l'evento come disputato" onClick={() => void markDone(r.id as string)}>{marking === r.id ? "…" : "✓ Disputato"}</button>
+                </span>
+              : r.status === "completed" ? <span className="badge on">✓ Disputato</span>
+              : labelOf(EVENT_STATUS, r.status)) },
           { key: "vod_url", label: "Twitch", render: (r) => (
             r.vod_url ? <button className="btn small" onClick={() => void openLink(r.vod_url)}>▶ Video</button>
             : r.kind === "race" && r.status === "scheduled" && (r.stream_url || twitchLogin)

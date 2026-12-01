@@ -4,6 +4,11 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.39.0 – 01/12/2026
+Eventi segnati come disputati con un tocco.
+- **Calendario**: accanto a ogni evento "In programma" o "Rinviato" c'è il pulsante **✓ Disputato**. Basta premerlo per segnarlo come disputato, senza aprire la modifica. Gli eventi già disputati mostrano l'etichetta "✓ Disputato".
+- Il pulsante lo vede chi può modificare il calendario. Le gare continuano a passare da sole a "Disputato" quando il risultato della gara diventa ufficiale.
+
 ### 0.38.0 – 01/12/2026
 Lotta per il titolo in dashboard.
 - **Lotta per il titolo**: al posto del semplice "Duello" la dashboard mostra tutti i piloti ancora in corsa per il titolo, con il distacco e cosa serve a ciascuno al prossimo round (per esempio "fuori se il primo gli prende 15 punti o più").

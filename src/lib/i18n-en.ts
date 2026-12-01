@@ -280,6 +280,8 @@ export const EN: Record<string, string> = {
   "Invia codice": "Send code",
   "Invia email": "Send email",
   "Preparo l'anteprima…": "Preparing preview…",
+  "✓ Disputato": "✓ Completed",
+  "Segna l'evento come disputato": "Mark the event as completed",
   "Ancora in corsa": "Still in contention",
   "In testa": "Leading",
   "A pari punti decidono i piazzamenti in gara (prima le vittorie, poi i secondi posti…), poi quelli in sprint.": "On equal points the race finishing positions decide (wins first, then second places…), then the sprint ones.",
