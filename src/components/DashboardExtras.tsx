@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Row } from "./CrudPage";
 import DriverTag from "./DriverTag";
 import { itDate } from "../lib/options";
 import { supabase } from "../lib/supabase";
+import TitleFightCard from "./TitleFightCard";
+import { DEFAULT_SCORING, type Round, type Scoring } from "../lib/titleFight";
 
 type Go = (page: string) => void;
 type Can = (module: string, action: string) => boolean;
@@ -26,7 +28,8 @@ export function SeasonPanel({ seasonId, cats, teams, can, go }: {
   const cid = cat?.id as string | undefined;
   const [drivers, setDrivers] = useState<Row[]>([]);
   const [constructors, setConstructors] = useState<Row[]>([]);
-  const [left, setLeft] = useState<{ rounds: number; max: number } | null>(null);
+  const [rounds, setRounds] = useState<Round[] | null>(null);
+  const [scoring, setScoring] = useState<Scoring>(DEFAULT_SCORING);
   const [last, setLast] = useState<Row | null>(null);
   const [records, setRecords] = useState<{ wins: Row[]; poles: Row[]; fl: Row[] } | null>(null);
   const teamColor = (id: unknown) => teams.find((t) => t.id === id)?.color as string | undefined;
@@ -43,16 +46,25 @@ export function SeasonPanel({ seasonId, cats, teams, can, go }: {
     return () => { alive = false; };
   }, [seasonId, cid, can]);
 
-  // round rimasti e punti massimi ancora in palio (gara 25+1+1, sprint 8)
+  // round ancora da correre e punteggi della stagione (se non si possono leggere: quelli del regolamento DSP)
   useEffect(() => {
-    if (!seasonId || !cid || !can("calendar", "view")) { setLeft(null); return; }
+    if (!seasonId || !cid || !can("calendar", "view")) { setRounds(null); return; }
     let alive = true;
-    void supabase.from("events").select("id, has_sprint").eq("season_id", seasonId).eq("category_id", cid).eq("kind", "race").eq("status", "scheduled")
-      .then(({ data }) => {
-        if (!alive) return;
-        const ev = (data ?? []) as Row[];
-        setLeft({ rounds: ev.length, max: ev.reduce((s, e) => s + 27 + (e.has_sprint ? 8 : 0), 0) });
+    void supabase.from("events").select("round_number, title, has_sprint").eq("season_id", seasonId).eq("category_id", cid).eq("kind", "race").eq("status", "scheduled")
+      .order("round_number").then(({ data }) => {
+        if (alive) setRounds(((data ?? []) as Row[]).map((e) => ({ round: Number(e.round_number), title: String(e.title ?? ""), hasSprint: !!e.has_sprint })));
       });
+    void supabase.from("scoring_rules").select("session_kind, points, pole_points, fastest_lap_points, fastest_lap_top_n").eq("season_id", seasonId).then(({ data }) => {
+      const rows = (data ?? []) as Row[];
+      const race = rows.find((r) => r.session_kind === "race"), sprint = rows.find((r) => r.session_kind === "sprint");
+      if (!alive) return;
+      setScoring(race ? {
+        race: (race.points as number[]) ?? DEFAULT_SCORING.race,
+        sprint: (sprint?.points as number[] | undefined) ?? DEFAULT_SCORING.sprint,
+        pole: Number(race.pole_points ?? 0), fastestLap: Number(race.fastest_lap_points ?? 0),
+        fastestLapTopN: (race.fastest_lap_top_n as number | null) ?? null,
+      } : DEFAULT_SCORING);
+    });
     return () => { alive = false; };
   }, [seasonId, cid, can]);
 
@@ -110,12 +122,6 @@ export function SeasonPanel({ seasonId, cats, teams, can, go }: {
     return () => { alive = false; };
   }, [seasonId, cid, can, drivers]);
 
-  const duel = useMemo(() => {
-    if (drivers.length < 2) return null;
-    const a = drivers[0], b = drivers[1];
-    const gap = Number(a.points ?? 0) - Number(b.points ?? 0);
-    return { a, b, gap };
-  }, [drivers]);
 
   if (!cats.length || !cid) return null;
   const showStandings = can("standings", "view");
@@ -148,19 +154,8 @@ export function SeasonPanel({ seasonId, cats, teams, can, go }: {
       <div className="home-cols">
         {showStandings && ln(`Classifica piloti · ${cat.code ?? cat.name}`, drivers, (r) => teamColor(r.team_id), (r) => r.nickname as string, (r) => r.race_number)}
         {showStandings && ln("Classifica scuderie", constructors, (r) => r.color as string | undefined, (r) => (r.short_name ?? r.name) as string)}
-        {showStandings && duel && (
-          <div className="card">
-            <h3>Duello per il titolo</h3>
-            <p style={{ margin: "0 0 6px" }}>
-              <strong>{duel.a.nickname as string}</strong> <span className="muted">contro</span> <strong>{duel.b.nickname as string}</strong>
-            </p>
-            <p style={{ fontSize: 34, margin: "4px 0", fontFamily: "var(--display)" }}>{duel.gap} <small className="muted" style={{ fontSize: 14 }}>punti di distacco</small></p>
-            {left ? (
-              left.rounds === 0 ? <p className="muted small">Stagione conclusa.</p>
-                : duel.gap > left.max ? <p className="small"><strong>Titolo già assegnato</strong> matematicamente ({left.rounds} round rimasti, massimo {left.max} punti).</p>
-                : <p className="muted small">{left.rounds} round rimasti, fino a {left.max} punti in palio per pilota (gara 25+1+1, sprint 8): il titolo è ancora aperto.</p>
-            ) : null}
-          </div>
+        {showStandings && drivers.length >= 2 && (
+          <TitleFightCard drivers={drivers} rounds={rounds} scoring={scoring} color={(r) => teamColor(r.team_id)} catCode={(cat.code ?? cat.name) as string} />
         )}
         {last && (
           <div className="card">
