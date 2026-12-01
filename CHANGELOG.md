@@ -4,6 +4,11 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.37.0 – 01/12/2026
+Più spazio sul telefono e IA di Race Control più affidabile.
+- **Telefono**: la barra in basso (Home, Calendario, Classifiche, Altro) si nasconde quando scorri verso il basso e ricompare appena scorri verso l'alto o torni in cima. Così tabelle e classifiche si leggono per intero.
+- **IA di Race Control**: se due giudici la usano nello stesso minuto, il servizio gratuito chiede qualche secondo di pausa. Ora l'IA aspetta quei secondi e risponde, invece di passare alla riserva (spesso sovraccarica) e dare errore dopo quasi due minuti.
+
 ### 0.36.0 – 30/11/2026
 Anteprima delle immagini in Esportazioni.
 - **Anteprima immagine**: in Esportazioni, accanto a "Scarica immagine", c'è di nuovo il pulsante per vedere l'immagine (classifiche, gara, penalità…) prima di salvarla. Dall'anteprima puoi chiuderla o scaricarla.

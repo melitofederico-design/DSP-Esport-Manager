@@ -49,6 +49,7 @@ const MAX_IMAGES = 4;
 const TIME_BUDGET_MS = 110_000;
 const PRIMARY_TIMEOUT_MS = { ask: 30_000, suggest: 45_000 }; // chat (risposte brevi) / suggerimento
 const RESERVE_MIN_MS = 25_000;                                // tempo lasciato alla riserva
+const MAX_RATE_WAIT_MS = 35_000;                              // attesa massima per il limite al minuto del principale
 
 type Media = { url: string; mediaType: string; data: string };
 
@@ -228,7 +229,7 @@ ${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i alle
     // Una chiamata a un servizio (formato compatibile OpenAI). Qualsiasi errore, tempo scaduto o risposta
     // vuota/inutilizzabile fa passare al servizio successivo (gli errori restano nei log di Supabase).
     async function callProvider(p: Provider, messages: ChatMessage[], opts: { json: boolean; timeoutMs: number; validate?: (t: string) => boolean }):
-      Promise<{ ok: true; text: string; model: string } | { ok: false; error: string }> {
+      Promise<{ ok: true; text: string; model: string } | { ok: false; error: string; retryAfterMs?: number }> {
       const gemini = p.name.startsWith("gemini");
       const payload: Record<string, unknown> = gemini
         ? toGeminiBody(messages, opts.json, p.name === "gemini" && action === "ask")
@@ -256,6 +257,13 @@ ${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i alle
         if (res.status === 400 && p.name === "gemini" && /thinking/i.test(t)) {
           return callProvider({ ...p, name: "gemini-plain" }, messages, opts);
         }
+        // limite al minuto del piano gratuito (es. due giudici nello stesso minuto): il servizio dice tra quanto riprovare
+        if (res.status === 429) {
+          const header = Number(res.headers.get("retry-after"));
+          const inText = Number(/try again in ([\d.]+)\s*s/i.exec(t)?.[1]);
+          const sec = Number.isFinite(inText) && inText > 0 ? inText : Number.isFinite(header) && header > 0 ? header : NaN;
+          return { ok: false, error: `${p.label} è al limite di richieste al minuto`, ...(Number.isFinite(sec) ? { retryAfterMs: Math.ceil(sec * 1000) + 500 } : {}) };
+        }
         return { ok: false, error: `${p.label} ha risposto con un errore (${res.status})` };
       }
       // deno-lint-ignore no-explicit-any
@@ -280,7 +288,16 @@ ${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i alle
         const left = remaining() - 2_000;
         if (left < 5_000) break;
         const timeoutMs = last ? left : Math.min(PRIMARY_TIMEOUT_MS[action === "ask" ? "ask" : "suggest"], left - RESERVE_MIN_MS);
-        const r = await callProvider(providers[i], messages, { ...opts, timeoutMs });
+        let r = await callProvider(providers[i], messages, { ...opts, timeoutMs });
+        // principale al limite al minuto: se l'attesa è breve conviene aspettare e riprovare lui
+        // (la riserva gratuita è spesso sovraccarica e lenta)
+        const wait = r.ok ? 0 : r.retryAfterMs ?? 0;
+        if (i === 0 && wait > 0 && wait <= MAX_RATE_WAIT_MS && remaining() - wait > PRIMARY_TIMEOUT_MS.ask + RESERVE_MIN_MS) {
+          console.log(`${providers[i].label}: attendo ${Math.round(wait / 1000)} s per il limite al minuto e riprovo`);
+          await new Promise((ok) => setTimeout(ok, wait));
+          const left2 = remaining() - 2_000;
+          r = await callProvider(providers[i], messages, { ...opts, timeoutMs: last ? left2 : Math.min(PRIMARY_TIMEOUT_MS[action === "ask" ? "ask" : "suggest"], left2 - RESERVE_MIN_MS) });
+        }
         if (r.ok) return { ok: true, text: r.text, model: i === 0 ? r.model : `${r.model} — riserva`, viaReserve: i > 0 };
         errors.push(r.error);
       }
