@@ -4,6 +4,11 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.37.1 – 01/12/2026
+Esportazioni sul telefono Android.
+- **Salva immagine** dall'app Android ora salva davvero: le immagini vanno nella **Galleria**, album "DSP eSport"; Excel e CSV nella cartella **Download › DSP eSport**. Prima su Android il file non veniva salvato, anche se l'app diceva il contrario.
+- **Anteprima sul telefono**: la finestra non esce più dallo schermo, quindi si vede anche il pulsante "Scarica immagine". L'immagine si vede intera; toccala per ingrandirla e scorrerla in tutte le direzioni, toccala di nuovo per tornare a vederla intera.
+
 ### 0.37.0 – 01/12/2026
 Più spazio sul telefono e IA di Race Control più affidabile.
 - **Telefono**: la barra in basso (Home, Calendario, Classifiche, Altro) si nasconde quando scorri verso il basso e ricompare appena scorri verso l'alto o torni in cima. Così tabelle e classifiche si leggono per intero.

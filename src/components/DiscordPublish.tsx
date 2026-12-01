@@ -4,6 +4,7 @@ import type { Table } from "../lib/exporter";
 import type { Topic } from "../lib/tables";
 import { tr } from "../lib/i18n";
 import Modal from "./Modal";
+import ZoomImage from "./ZoomImage";
 
 // Pubblica la tabella mostrata (come immagine + testo) nei canali Discord scelti.
 // Con più tabelle (es. "Gara + classifiche") esce un solo messaggio con un'immagine per tabella.
@@ -72,7 +73,7 @@ export default function DiscordPublish({ table, tables, topic, logo }: { table?:
           </div>
           <label>Testo del messaggio<textarea rows={4} maxLength={1900} value={text} onChange={(e) => setText(e.target.value)} /></label>
           {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
-          {preview && <img className="discord-preview" src={preview} alt="Anteprima dell'immagine che verrà pubblicata" />}
+          {preview && <ZoomImage src={preview} alt="Anteprima dell'immagine che verrà pubblicata" />}
         </Modal>
       )}
     </div>
