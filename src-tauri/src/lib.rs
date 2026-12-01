@@ -88,6 +88,43 @@ async fn save_file(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result
     }
 }
 
+// Android: salva un file esportato nelle cartelle pubbliche del telefono, dove lo trovano Galleria e File.
+// Immagini in Pictures/DSP eSport (album "DSP eSport" della Galleria), Excel/CSV in Download/DSP eSport.
+// Da Android 11 un'app può creare file in queste cartelle senza permessi: il sistema li aggiunge da solo
+// all'archivio multimediale. Il nome viene ripulito (niente cartelle) e non si sovrascrive mai un file:
+// se esiste già si aggiunge " (2)", " (3)"... Restituisce dove è stato salvato.
+#[cfg(mobile)]
+#[tauri::command]
+fn save_file_android(name: String, data: Vec<u8>) -> Result<String, String> {
+    let clean: String = name
+        .chars()
+        .map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '-' } else { c })
+        .collect::<String>()
+        .trim()
+        .trim_start_matches('.')
+        .to_string();
+    let clean = if clean.is_empty() { "DSP.png".to_string() } else { clean };
+    let path = std::path::Path::new(&clean);
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let stem = path.file_stem().and_then(|e| e.to_str()).unwrap_or("DSP").to_string();
+    let image = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp");
+    let (dir, shown) = if image {
+        ("/storage/emulated/0/Pictures/DSP eSport", "Galleria, album «DSP eSport»")
+    } else {
+        ("/storage/emulated/0/Download/DSP eSport", "cartella Download › DSP eSport")
+    };
+    std::fs::create_dir_all(dir).map_err(|e| format!("cartella non accessibile ({e})"))?;
+    let dot = if ext.is_empty() { String::new() } else { format!(".{ext}") };
+    let mut target = std::path::PathBuf::from(dir).join(format!("{stem}{dot}"));
+    let mut n = 2;
+    while target.exists() {
+        target = std::path::PathBuf::from(dir).join(format!("{stem} ({n}){dot}"));
+        n += 1;
+    }
+    std::fs::write(&target, data).map_err(|e| format!("scrittura non riuscita ({e})"))?;
+    Ok(shown.to_string())
+}
+
 // Apre un indirizzo web (Twitch, Discord...) nel browser predefinito. Solo https.
 #[tauri::command]
 fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
@@ -142,9 +179,9 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![secret_get, secret_set, secret_delete, save_file, open_url, install_update]);
-    // Android: solo l'apertura di indirizzi web (il resto lo fa l'app web dentro la WebView)
+    // Android: apertura di indirizzi web e salvataggio dei file esportati (il resto lo fa l'app web dentro la WebView)
     #[cfg(mobile)]
-    let builder = builder.invoke_handler(tauri::generate_handler![open_url]);
+    let builder = builder.invoke_handler(tauri::generate_handler![open_url, save_file_android]);
     builder
         .run(tauri::generate_context!())
         .expect("errore all'avvio di DSP eSport Manager");

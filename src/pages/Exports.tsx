@@ -5,6 +5,7 @@ import DiscordChannels from "../components/DiscordChannels";
 import DiscordPublish from "../components/DiscordPublish";
 import DriverTag from "../components/DriverTag";
 import Modal from "../components/Modal";
+import ZoomImage from "../components/ZoomImage";
 import wordmark from "../assets/dsp-logo-testo.jpg";
 import mascot from "../assets/dsp-logo-mascotte.jpg";
 import trackTitan from "../assets/sponsors/track-titan.png";
@@ -12,7 +13,7 @@ import directDrive from "../assets/sponsors/directdrive.png";
 import { useAuth } from "../lib/auth";
 import { textOn } from "../lib/color";
 import { PODIUM, renderTablesPng } from "../lib/discord";
-import { exportCsv, exportExcel, exportExcelMulti, saveBytes, type Table } from "../lib/exporter";
+import { exportCsv, exportExcel, exportExcelMulti, saveBytes, savedText, type Table } from "../lib/exporter";
 import { useGame } from "../lib/game";
 import { CATEGORY_LOGOS } from "../lib/logos";
 import { itDate, useRows } from "../lib/options";
@@ -70,8 +71,8 @@ export default function Exports() {
   async function doExcel(csv = false) {
     if (!table) return;
     try {
-      const ok = await (csv ? exportCsv(table) : multi ? exportExcelMulti(tables, fileTitle()) : exportExcel(table));
-      setMsg(ok ? { ok: true, text: "File salvato." } : null);
+      const where = await (csv ? exportCsv(table) : multi ? exportExcelMulti(tables, fileTitle()) : exportExcel(table));
+      setMsg(where === null ? null : { ok: true, text: savedText("file", where) });
     } catch (e) {
       setMsg({ ok: false, text: `Salvataggio non riuscito: ${e instanceof Error ? e.message : String(e)}` });
     }
@@ -91,8 +92,8 @@ export default function Exports() {
     if (!table) return;
     try {
       const png = new Uint8Array(await (ready ?? await renderTablesPng(tables, logo)).arrayBuffer());
-      const ok = await saveBytes(`${fileTitle().replace(/[\\/:*?"<>|]+/g, "-").trim()}.png`, png);
-      setMsg(ok ? { ok: true, text: "Immagine salvata." } : null);
+      const where = await saveBytes(`${fileTitle().replace(/[\\/:*?"<>|]+/g, "-").trim()}.png`, png);
+      setMsg(where === null ? null : { ok: true, text: savedText("image", where) });
     } catch (e) {
       setMsg({ ok: false, text: `Salvataggio non riuscito: ${e instanceof Error ? e.message : String(e)}` });
     }
@@ -154,7 +155,7 @@ export default function Exports() {
             <button className="btn" onClick={() => setPreview(null)}>Chiudi</button>
             <button className="btn primary" onClick={() => { const b = preview.png; setPreview(null); void doImage(b); }}>Scarica immagine</button>
           </>}>
-          <img className="discord-preview" src={preview.url} alt="Anteprima dell'immagine esportata" />
+          <ZoomImage src={preview.url} alt="Anteprima dell'immagine esportata" />
         </Modal>
       )}
 

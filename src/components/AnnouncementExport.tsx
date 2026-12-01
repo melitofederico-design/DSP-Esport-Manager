@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import Modal from "./Modal";
 import type { Row } from "./CrudPage";
 import { announcementPng } from "../pages/Announcements";
-import { saveBytes } from "../lib/exporter";
+import { saveBytes, savedText } from "../lib/exporter";
 import { listChannels, postToDiscord, type Channel } from "../lib/discord";
 import { kindOf } from "../lib/announcementImage";
 import { itDate, useRows } from "../lib/options";
@@ -39,8 +39,8 @@ export default function AnnouncementExport({ champId, seasonId }: { champId?: st
     if (!a) return;
     try {
       const png = new Uint8Array(await (await announcementPng(a, cats.rows, events.rows)).arrayBuffer());
-      const ok = await saveBytes(`Comunicato ${a.number}.png`, png);
-      setMsg(ok ? { ok: true, text: "Immagine salvata." } : null);
+      const where = await saveBytes(`Comunicato ${a.number}.png`, png);
+      setMsg(where === null ? null : { ok: true, text: savedText("image", where) });
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
   }
   async function publish() {
