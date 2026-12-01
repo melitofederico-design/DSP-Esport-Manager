@@ -4,6 +4,13 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.38.0 – 01/12/2026
+Lotta per il titolo in dashboard.
+- **Lotta per il titolo**: al posto del semplice "Duello" la dashboard mostra tutti i piloti ancora in corsa per il titolo, con il distacco e cosa serve a ciascuno al prossimo round (per esempio "fuori se il primo gli prende 15 punti o più").
+- **Prossimo round**: dice se il primo può già chiudere il campionato e con quanto vantaggio su ogni rivale. Ci sono anche esempi pronti con la sola gara: "1° → campione se il secondo arriva 5° o peggio".
+- Avvisa quando il titolo è assegnato matematicamente e quando un pilota può arrivare solo a pari punti (decidono i piazzamenti, prima le vittorie).
+- Il conto usa i punteggi della stagione: gara, pole, giro veloce e sprint, se c'è.
+
 ### 0.37.1 – 01/12/2026
 Esportazioni sul telefono Android.
 - **Salva immagine** dall'app Android ora salva davvero: le immagini vanno nella **Galleria**, album "DSP eSport"; Excel e CSV nella cartella **Download › DSP eSport**. Prima su Android il file non veniva salvato, anche se l'app diceva il contrario.
