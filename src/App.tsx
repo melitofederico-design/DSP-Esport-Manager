@@ -138,7 +138,7 @@ export default function App() {
         {page === "calendar" && can("calendar", "view") && <Calendar />}
         {page === "results" && can("results", "view") && <Results />}
         {page === "standings" && can("standings", "view") && <Standings />}
-        {page === "statistics" && can("standings", "view") && <Statistics />}
+        {page === "statistics" && can("standings", "view") && <Statistics go={go} />}
         {page === "race_control" && can("race_control", "view") && <RaceControl />}
         {page === "penalties" && can("penalties", "view") && <Penalties />}
         {page === "appeals" && can("appeals", "view") && <Appeals />}

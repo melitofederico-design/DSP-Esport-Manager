@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CareerRecords, CareerView } from "../components/Career";
 import DriverTag from "../components/DriverTag";
 import type { Row } from "../components/CrudPage";
 import { useGame } from "../lib/game";
@@ -25,7 +26,7 @@ const COLS: Col[] = [
   { key: "game_penalties", label: "Pen. gioco", title: "Penalità date dal gioco", low: true },
 ];
 
-export default function Statistics() {
+export default function Statistics({ go }: { go?: (page: string) => void }) {
   const { game } = useGame();
   const gid = game?.id;
   const s = useSeasons();
@@ -37,6 +38,10 @@ export default function Statistics() {
   const cat = cats.rows.some((c) => c.id === categoryId) ? categoryId : (cats.rows[0]?.id as string | undefined) ?? "";
   const [rows, setRows] = useState<Row[]>([]);
   const [sort, setSort] = useState<{ key: string; asc: boolean }>({ key: "points", asc: false });
+  // tre schede nella stessa pagina (niente moduli doppi): stagione, carriera di un pilota/team, record di sempre
+  const [tab, setTab] = useState<"season" | "career" | "records">("season");
+  const [careerDriver, setCareerDriver] = useState("");
+  const openCareer = (id: string) => { setCareerDriver(id); setTab("career"); };
   const [a, setA] = useState("");
   const [b, setB] = useState("");
 
@@ -60,6 +65,14 @@ export default function Statistics() {
   return (
     <>
       <h2>Statistiche{game ? ` – ${game.name}` : ""}</h2>
+      <div className="seg stats-tabs" role="tablist" aria-label="Statistiche">
+        <button role="tab" aria-selected={tab === "season"} className={tab === "season" ? "on" : ""} onClick={() => setTab("season")}>Stagione</button>
+        <button role="tab" aria-selected={tab === "career"} className={tab === "career" ? "on" : ""} onClick={() => setTab("career")}>Carriera</button>
+        <button role="tab" aria-selected={tab === "records"} className={tab === "records" ? "on" : ""} onClick={() => setTab("records")}>Record di sempre</button>
+      </div>
+      {tab === "career" && <CareerView driverId={careerDriver} onDriver={setCareerDriver} go={go} />}
+      {tab === "records" && <CareerRecords categories={cats.rows.map((c) => c.code as string)} onDriver={openCareer} go={go} />}
+      {tab === "season" && <>
       <div className="filters">
         <label>Stagione
           <select value={s.seasonId} onChange={(e) => s.setSeasonId(e.target.value)}>
@@ -70,7 +83,7 @@ export default function Statistics() {
       <div className="pills" role="group" aria-label="Categoria">
         {cats.rows.map((c) => <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => setCategoryId(c.id)}>{c.code}</button>)}
       </div>
-      <p className="small-note">Calcolate dai risultati caricati. Clicca sul titolo di una colonna per ordinare.</p>
+      <p className="small-note">Calcolate dai risultati caricati. Clicca sul titolo di una colonna per ordinare, sul nome di un pilota per la sua carriera.</p>
 
       <div className="card table-wrap">
         <table>
@@ -90,7 +103,7 @@ export default function Statistics() {
           <tbody>
             {sorted.map((r) => (
               <tr key={r.driver_id}>
-                <td><DriverTag name={r.nickname} color={color(r.driver_id)} /></td>
+                <td><button className="link driver-link" title="Apri la carriera" onClick={() => openCareer(r.driver_id)}><DriverTag name={r.nickname} color={color(r.driver_id)} /></button></td>
                 {COLS.map((c) => <td key={c.key}>{r[c.key] === null || r[c.key] === undefined ? "—" : c.key === "positions_gained" && r[c.key] > 0 ? `+${r[c.key]}` : String(r[c.key])}</td>)}
               </tr>
             ))}
@@ -126,6 +139,7 @@ export default function Statistics() {
           </div>
         )}
       </section>
+      </>}
     </>
   );
 }
