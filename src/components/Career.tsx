@@ -326,6 +326,7 @@ function CareerShare({ tables, discord }: { tables: Table[]; discord: boolean })
     setBusy(false);
   }
   async function save(png: Blob) {
+    setMsg({ ok: true, text: "Salvataggio in corso…" });
     try {
       const where = await saveBytes(`${name}.png`, new Uint8Array(await png.arrayBuffer()));
       setMsg(where === null ? null : { ok: true, text: savedText("image", where) });
