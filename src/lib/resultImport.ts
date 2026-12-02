@@ -162,6 +162,18 @@ export function roleFor(driverId: string, categoryId: string, seasonEntries: Row
   return { role: "substitute", unregistered: true };
 }
 
+// Punti stampati nel PNG: servono solo come controllo. Se la lettura dà un numero impossibile per la
+// posizione (es. "12" per un 14° o per un ritirato: errore dell'OCR) si scarta, così non nasce un falso avviso.
+// Limite largo, valido anche per i vecchi PNG DSP che contano già i bonus: punti della gara per quella posizione
+// + 1 pole (a qualunque posizione) + 1 giro veloce (nei primi 10); non classificato = al massimo la pole.
+// Le sprint danno meno punti, quindi restano dentro il limite.
+const GAME_RACE_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+export function plausiblePngPoints(pts: number | null, pos: number, status: string | undefined): number | null {
+  if (pts === null || isNaN(pts) || pts < 0) return null;
+  const max = status && status !== "classified" ? 1 : (GAME_RACE_POINTS[pos - 1] ?? 0) + 1 + (pos <= 10 ? 1 : 0);
+  return pts > max ? null : pts;
+}
+
 // Righe lette nel PNG -> righe della tabella. Un pilota viene assegnato da solo solo se il
 // riconoscimento è sicuro; altrimenti resta vuoto con il nome letto, da scegliere a mano.
 // roleOf: ruolo del pilota in questa gara dalle iscrizioni (vedi roleFor); la schermata del gioco non lo indica
@@ -180,7 +192,8 @@ export function ocrRowsToLines(rows: OcrRow[], driverCands: Candidate<string>[],
     if (row.pos === undefined && d.score < DRIVER_EMPTY && g?.status === "dnp") { skipped.push(`riga ${row.pos ?? i + 1}`); return; }
     const sure = d.score >= DRIVER_SURE && d.score - d.second >= DRIVER_MARGIN;
     const t = bestMatch(row.team, teamCands);
-    const pts = row.points === "" ? null : Number(row.points) + (row.bonus ? Number(row.bonus.replace("+", "")) : 0);
+    const raw = row.points === "" ? null : Number(row.points) + (row.bonus ? Number(row.bonus.replace("+", "")) : 0);
+    const pts = plausiblePngPoints(raw, row.pos ?? out.length + 1, g?.status);
     const driverId = sure ? (d.value ?? "") : "";
     out.push({
       driver_id: driverId,
@@ -188,7 +201,7 @@ export function ocrRowsToLines(rows: OcrRow[], driverCands: Candidate<string>[],
       // ruolo dalle iscrizioni (ufficiale / wild card / sostituto); vecchio PNG DSP: l'asterisco segna la wild card
       role: row.wildCard ? "wild_card" : (driverId && roleOf?.(driverId)) || "official",
       gap_text: row.gap, grid: row.grid, pits: row.pit, game_penalty: row.penalty,
-      png_points: pts === null || isNaN(pts) ? "" : String(pts), notes: "",
+      png_points: pts === null ? "" : String(pts), notes: "",
       read: sure ? undefined : name,
     });
   });

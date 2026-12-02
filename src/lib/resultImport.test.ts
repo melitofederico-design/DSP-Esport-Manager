@@ -1,7 +1,7 @@
 import type { Row } from "../components/CrudPage";
 import { describe, expect, it } from "vitest";
 import type { OcrRow } from "./ocr";
-import { driverCandidates, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, roleFor, teamCandidates, emptyLine, type Line } from "./resultImport";
+import { driverCandidates, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, roleFor, teamCandidates, emptyLine, plausiblePngPoints, type Line } from "./resultImport";
 
 const drivers = [
   { id: "d1", nickname: "CarloOriglia" },
@@ -283,5 +283,27 @@ describe("mergeReads con la schermata di fine qualifiche", () => {
   });
   it("una qualifica insieme a una Sprint non è segnalata come sessione mescolata", () => {
     expect(mergeReads([race({ kind: "sprint" }), quali({ name: "Beta", time: "1:41,000" })]).notes).toEqual([]);
+  });
+});
+
+describe("plausiblePngPoints (punti letti nel PNG)", () => {
+  it("tiene i punti possibili per la posizione", () => {
+    expect(plausiblePngPoints(25, 1, "classified")).toBe(25);
+    expect(plausiblePngPoints(26, 1, "classified")).toBe(26);   // con il giro veloce
+    expect(plausiblePngPoints(12, 4, "classified")).toBe(12);
+    expect(plausiblePngPoints(0, 14, "classified")).toBe(0);
+    expect(plausiblePngPoints(8, 1, "classified")).toBe(8);     // sprint: meno punti, sempre dentro il limite
+    expect(plausiblePngPoints(27, 1, "classified")).toBe(27);   // vecchio PNG DSP: vittoria + pole + giro veloce
+    expect(plausiblePngPoints(1, 14, "classified")).toBe(1);    // vecchio PNG DSP: pole e arrivo fuori dai punti
+    expect(plausiblePngPoints(1, 18, "dnf")).toBe(1);           // pole e ritiro
+  });
+  it("scarta le letture impossibili (R7/R8 F1: '12' per un 14° o un ritirato)", () => {
+    expect(plausiblePngPoints(12, 14, "classified")).toBeNull();
+    expect(plausiblePngPoints(8, 13, "classified")).toBeNull();
+    expect(plausiblePngPoints(12, 16, "dnf")).toBeNull();
+    expect(plausiblePngPoints(12, 20, "dsq")).toBeNull();
+    expect(plausiblePngPoints(30, 2, "classified")).toBeNull();
+    expect(plausiblePngPoints(28, 1, "classified")).toBeNull();
+    expect(plausiblePngPoints(null, 3, "classified")).toBeNull();
   });
 });
