@@ -4,6 +4,16 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.39.1 – 02/12/2026
+Controlli sui dati più utili e penalità protette per categoria.
+- **Giudici per categoria**: le penalità applicate ai risultati (secondi, posizioni, squalifiche, punti) ora rispettano il limite di categoria del giudice, come già decisioni e segnalazioni.
+- **Registro operazioni → Controlli**: nuovi avvisi per i dati da ricontrollare:
+  - distacchi più lunghi dell'intera gara o più piccoli di chi è arrivato davanti;
+  - tempo del vincitore troppo breve (probabile errore di lettura del PNG);
+  - gare passate ancora "In programma";
+  - gare segnate "Disputato" senza risultato.
+- **Meno falsi avvisi**: i punti letti male dal PNG (per esempio "12" per un 14° o per un ritirato) non vengono più confrontati né salvati. I punti in classifica restano sempre quelli calcolati dal regolamento.
+
 ### 0.39.0 – 01/12/2026
 Eventi segnati come disputati con un tocco.
 - **Calendario**: accanto a ogni evento "In programma" o "Rinviato" c'è il pulsante **✓ Disputato**. Basta premerlo per segnarlo come disputato, senza aprire la modifica. Gli eventi già disputati mostrano l'etichetta "✓ Disputato".

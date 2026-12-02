@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.39.0** (01/12/2026)
+**Versione attuale: 0.39.1** (02/12/2026)
 
 ---
 
@@ -101,6 +101,7 @@ Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 | 0041 | `migrations/0041_profile_initials_color.sql` | Avatar con le iniziali su un colore a scelta | `tests/0041_profile_initials_tests.sql` (4) |
 | 0042 | `migrations/0042_announcements_publish_only.sql` | Comunicati: chi ha solo "Esportazioni" li segna come pubblicati su Discord ma non li modifica | `tests/0042_announcements_publish_tests.sql` (7) |
 | 0043 | `migrations/0043_pulizia_database.sql` | Pulizia: funzioni dei trigger chiuse, indici sui collegamenti, regole di accesso più veloci, via le vecchie tabelle vuote dello schema public | `tests/0043_pulizia_database_tests.sql` (9) |
+| 0044 | `migrations/0044_audit_penalita_e_controlli.sql` | Audit: penalità sui risultati limitate alla categoria del giudice; nuovi controlli (distacchi impossibili, tempo del vincitore, gare passate in programma, disputate senza risultato); niente falsi avvisi sui punti PNG letti male | `tests/0044_audit_penalita_e_controlli_tests.sql` (18) |
 
 I dati personali (email, telefoni) non stanno nel repository: sono stati caricati una volta con un file a parte.
 
