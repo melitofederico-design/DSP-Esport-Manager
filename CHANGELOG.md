@@ -4,6 +4,9 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.44.1 – 02/12/2026
+- **Salva PDF dal telefono**: nell'app Android il pulsante "Salva PDF" di Esportazioni prima non faceva niente. Ora crea il PDF direttamente e lo salva in **Download › DSP eSport**, con una pagina per tabella, a colori nello stile DSP. Dal computer resta come prima, con la finestra di stampa e "Salva come PDF".
+
 ### 0.44.0 – 02/12/2026
 La carriera arriva anche ai piloti, con il confronto e l'immagine.
 - **Area pilota → La mia carriera**: ogni pilota vede la sua scheda carriera completa:
