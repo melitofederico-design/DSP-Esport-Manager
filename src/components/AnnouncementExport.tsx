@@ -37,6 +37,7 @@ export default function AnnouncementExport({ champId, seasonId }: { champId?: st
 
   async function download() {
     if (!a) return;
+    setMsg({ ok: true, text: "Salvataggio in corso…" });
     try {
       const png = new Uint8Array(await (await announcementPng(a, cats.rows, events.rows)).arrayBuffer());
       const where = await saveBytes(`Comunicato ${a.number}.png`, png);

@@ -579,6 +579,8 @@ export const EN: Record<string, string> = {
   "Saltate:": "Skipped:",
   "Salva": "Save",
   "Salva PDF": "Save PDF",
+  "Salvataggio in corso…": "Saving…",
+  "Preparo il PDF…": "Preparing the PDF…",
   "Immagine e PDF sono a colori nello stile DSP.": "Image and PDF are in colour in the DSP style.",
   "Sul telefono il PDF viene creato e salvato direttamente, senza stampante.": "On the phone the PDF is created and saved directly, without a printer.",
   'Per il PDF scegli "Salva come PDF" (o "Microsoft Print to PDF") come stampante.': 'For the PDF choose "Save as PDF" (or "Microsoft Print to PDF") as the printer.',

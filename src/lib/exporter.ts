@@ -25,10 +25,16 @@ export type Table = {
 export async function saveBytes(name: string, bytes: Uint8Array): Promise<string | null> {
   if (isTauri && !isAndroid) return (await invoke<boolean>("save_file", { name, data: Array.from(bytes) })) ? "" : null;
   if (isTauri && isAndroid) {
+    // byte "grezzi" + nome nell'intestazione (una lista JSON di numeri era troppo pesante per il telefono);
+    // se Android non risponde entro 30 secondi lo si dice, invece di restare fermi senza messaggi
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("il telefono non ha risposto entro 30 secondi")), 30000); });
     try {
-      return await invoke<string>("save_file_android", { name, data: Array.from(bytes) });
+      return await Promise.race([invoke<string>("save_file_android", bytes, { headers: { "x-file-name": encodeURIComponent(name) } }), late]);
     } catch (e) {
-      throw new Error(`il telefono non ha permesso di salvare il file (${e instanceof Error ? e.message : String(e)}). Con Android 10 o precedenti usa l'app dal computer.`);
+      throw new Error(`il telefono non ha salvato il file (${e instanceof Error ? e.message : String(e)}). Con Android 10 o precedenti usa l'app dal computer.`);
+    } finally {
+      clearTimeout(timer);
     }
   }
   const blob = new Blob([bytes as BlobPart]);

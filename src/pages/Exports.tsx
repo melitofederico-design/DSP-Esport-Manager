@@ -72,6 +72,7 @@ export default function Exports() {
   const fileTitle = () => (multi ? `${tables[0].title} e classifiche` : table?.title ?? "DSP");
   async function doExcel(csv = false) {
     if (!table) return;
+    setMsg({ ok: true, text: "Salvataggio in corso…" });
     try {
       const where = await (csv ? exportCsv(table) : multi ? exportExcelMulti(tables, fileTitle()) : exportExcel(table));
       setMsg(where === null ? null : { ok: true, text: savedText("file", where) });
@@ -92,7 +93,7 @@ export default function Exports() {
   }
   async function doPdfFile() {
     if (!table) return;
-    setMsg(null);
+    setMsg({ ok: true, text: "Preparo il PDF…" });
     try {
       const pdf = imagesToPdf(await renderPdfPages(tables, logo));
       const where = await saveBytes(`${fileTitle().replace(/[\\/:*?"<>|]+/g, "-").trim()}.pdf`, pdf);
@@ -103,6 +104,7 @@ export default function Exports() {
   }
   async function doImage(ready?: Blob) {
     if (!table) return;
+    setMsg({ ok: true, text: "Salvataggio in corso…" });
     try {
       const png = new Uint8Array(await (ready ?? await renderTablesPng(tables, logo)).arrayBuffer());
       const where = await saveBytes(`${fileTitle().replace(/[\\/:*?"<>|]+/g, "-").trim()}.png`, png);
