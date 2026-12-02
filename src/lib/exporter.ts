@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import * as XLSX from "xlsx";
+import { toBase64 } from "./base64";
 import { isAndroid, isTauri } from "./supabase";
 import { trTable } from "./i18n";
 import type { StandingsSheet } from "./standingsImage";
@@ -51,13 +52,6 @@ export async function saveBytes(name: string, bytes: Uint8Array): Promise<string
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   return "";
-}
-
-// Byte -> base64, a pezzi (String.fromCharCode con milioni di argomenti supera i limiti del browser)
-export function toBase64(bytes: Uint8Array): string {
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
 }
 
 // Messaggio da mostrare dopo il salvataggio, es. "Immagine salvata in Galleria, album «DSP eSport»."

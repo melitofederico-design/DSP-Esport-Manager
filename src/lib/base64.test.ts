@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toBase64 } from "./exporter";
+import { toBase64 } from "./base64";
 
 describe("invio del file ad Android", () => {
   it("base64 identico a quello standard, anche per file grandi", () => {
