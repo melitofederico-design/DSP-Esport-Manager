@@ -12,11 +12,13 @@ import trackTitan from "../assets/sponsors/track-titan.png";
 import directDrive from "../assets/sponsors/directdrive.png";
 import { useAuth } from "../lib/auth";
 import { textOn } from "../lib/color";
-import { PODIUM, renderTablesPng } from "../lib/discord";
+import { PODIUM, renderPdfPages, renderTablesPng } from "../lib/discord";
 import { exportCsv, exportExcel, exportExcelMulti, saveBytes, savedText, type Table } from "../lib/exporter";
 import { useGame } from "../lib/game";
 import { CATEGORY_LOGOS } from "../lib/logos";
 import { itDate, useRows } from "../lib/options";
+import { imagesToPdf } from "../lib/pdf";
+import { isAndroid } from "../lib/supabase";
 import { useSeasons } from "../lib/seasons";
 import { buildTables, sessionLabel, TABLE_KINDS, type TableKind } from "../lib/tables";
 
@@ -88,6 +90,17 @@ export default function Exports() {
     }
     setPreviewBusy(false);
   }
+  async function doPdfFile() {
+    if (!table) return;
+    setMsg(null);
+    try {
+      const pdf = imagesToPdf(await renderPdfPages(tables, logo));
+      const where = await saveBytes(`${fileTitle().replace(/[\\/:*?"<>|]+/g, "-").trim()}.pdf`, pdf);
+      setMsg(where === null ? null : { ok: true, text: savedText("file", where) });
+    } catch (e) {
+      setMsg({ ok: false, text: `PDF non riuscito: ${e instanceof Error ? e.message : String(e)}` });
+    }
+  }
   async function doImage(ready?: Blob) {
     if (!table) return;
     try {
@@ -99,6 +112,8 @@ export default function Exports() {
     }
   }
   function doPrint() {
+    // Android: la WebView non stampa, quindi il PDF si crea qui (una pagina-immagine per tabella) e si salva
+    if (isAndroid) { void doPdfFile(); return; }
     setPrinting(true);
     setTimeout(() => { window.print(); setPrinting(false); }, 300);
   }
@@ -147,7 +162,7 @@ export default function Exports() {
         <button className="btn" disabled={!hasRows} onClick={() => void doExcel()}>Scarica Excel</button>
         {!multi && <button className="btn" disabled={!hasRows} onClick={() => void doExcel(true)}>Scarica CSV</button>}
       </div>
-      <p className="small-note">{multi ? "Gara + classifiche: un'unica immagine con le tre tabelle, un PDF con una pagina per tabella, un Excel con un foglio per tabella. " : ""}Immagine e PDF sono a colori nello stile DSP. Per il PDF scegli "Salva come PDF" (o "Microsoft Print to PDF") come stampante. Excel e CSV contengono solo i dati.</p>
+      <p className="small-note">{multi ? "Gara + classifiche: un'unica immagine con le tre tabelle, un PDF con una pagina per tabella, un Excel con un foglio per tabella. " : ""}Immagine e PDF sono a colori nello stile DSP. {isAndroid ? "Sul telefono il PDF viene creato e salvato direttamente, senza stampante." : 'Per il PDF scegli "Salva come PDF" (o "Microsoft Print to PDF") come stampante.'} Excel e CSV contengono solo i dati.</p>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
       {preview && (
         <Modal kicker="Anteprima" title={multi ? fileTitle() : table?.title ?? "Immagine"} size="wide" onClose={() => setPreview(null)}

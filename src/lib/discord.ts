@@ -141,6 +141,22 @@ export async function renderTablePng(t: Table, logo?: string): Promise<Blob> {
   return toPng(await renderTableCanvas(t, logo));
 }
 
+// Pagine del PDF (una per tabella, come la stampa): JPEG su fondo bianco, per lib/pdf.ts
+export async function renderPdfPages(tables: Table[], logo?: string): Promise<{ jpeg: Uint8Array; width: number; height: number }[]> {
+  const out = [];
+  for (const t of forImages(tables)) {
+    const c = await renderTableCanvas(t, logo);
+    const flat = document.createElement("canvas");
+    flat.width = c.width; flat.height = c.height;
+    const ctx = flat.getContext("2d")!;
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(c, 0, 0);
+    const blob = await new Promise<Blob>((resolve, reject) => flat.toBlob((b) => (b ? resolve(b) : reject(new Error("Pagina non creata"))), "image/jpeg", 0.92));
+    out.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: c.width, height: c.height });
+  }
+  return out;
+}
+
 // Più tabelle una sotto l'altra in un'unica immagine (es. "Gara + classifiche")
 export async function renderTablesPng(tables: Table[], logo?: string): Promise<Blob> {
   tables = forImages(tables);

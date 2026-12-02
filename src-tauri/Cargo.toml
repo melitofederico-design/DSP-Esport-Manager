@@ -1,6 +1,6 @@
 [package]
 name = "dsp-esport-manager"
-version = "0.44.0"
+version = "0.44.1"
 description = "DSP eSport Manager - gestionale campionati"
 edition = "2021"
 
