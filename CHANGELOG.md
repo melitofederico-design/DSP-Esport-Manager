@@ -4,6 +4,18 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.43.0 – 02/12/2026
+Statistiche di carriera.
+- **Statistiche → Carriera**: la scheda completa di un pilota su tutte le stagioni:
+  - titoli e vittorie dal 2017 (Hall of Fame);
+  - dal 2026 gare, vittorie, podi, pole, giri veloci, Driver of the Race, arrivo medio, posizioni guadagnate, presenze e ruolo (ufficiale, wild card, sostituto);
+  - stagione per stagione e Le Mans Ultimate.
+
+  Penalità e patente le vedono solo lo staff con il permesso Penalità e il pilota stesso. Clicca il nome di un pilota nella tabella della stagione per aprire la sua carriera.
+- **Carriera di un team**: albo d'oro, punti, vittorie e podi per stagione e piloti che ci hanno corso.
+- **Statistiche → Record di sempre**: le classifiche di tutte le stagioni dell'app (più vittorie, podi, pole, giri veloci, punti, gare, miglior arrivo medio, posizioni guadagnate). Per le medie contano solo i piloti con almeno 5 gare. Titoli e vittorie dal 2017 restano nella Hall of Fame.
+- Le carriere usano solo risultati ufficiali.
+
 ### 0.42.0 – 02/12/2026
 Avvisi automatici su Discord per gli amministratori.
 - **Avvisi di sistema**: se una voce della "Salute del sistema" diventa rossa, parte un messaggio nel canale Discord degli amministratori. Succede per esempio se si ferma una sincronizzazione, se l'IA non risponde, se un aggiornamento si blocca a metà o se lo spazio è quasi esaurito.

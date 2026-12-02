@@ -22,6 +22,7 @@ export default function SystemHealth({ go }: { go?: (page: string) => void }) {
     setBusy(false);
     if (error) { setErr(error.message); return; }
     const h = data as Health;
+    if (!h || !Array.isArray(h.jobs)) { setErr("risposta inattesa dal database"); return; }
     setNow(Date.now());
     setItems(evaluate(h, Date.now()).sort((a, b) => ORDER[a.level] - ORDER[b.level]));
     setCheckedAt(h.checked_at);
@@ -94,7 +95,10 @@ export function SystemHealthLine({ go }: { go: (page: string) => void }) {
   const [s, setS] = useState<ReturnType<typeof summary> | null>(null);
   useEffect(() => {
     let alive = true;
-    void supabase.rpc("system_health").then(({ data, error }) => { if (alive && !error && data) setS(summary(evaluate(data as Health))); });
+    void supabase.rpc("system_health").then(({ data, error }) => {
+      // risposta inattesa (es. funzione non ancora aggiornata): la riga semplicemente non compare
+      if (alive && !error && data && Array.isArray((data as Health).jobs)) setS(summary(evaluate(data as Health)));
+    });
     return () => { alive = false; };
   }, []);
   if (!s) return null;
