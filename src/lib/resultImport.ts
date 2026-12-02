@@ -164,12 +164,13 @@ export function roleFor(driverId: string, categoryId: string, seasonEntries: Row
 
 // Punti stampati nel PNG: servono solo come controllo. Se la lettura dà un numero impossibile per la
 // posizione (es. "12" per un 14° o per un ritirato: errore dell'OCR) si scarta, così non nasce un falso avviso.
-// Limite largo: punti della gara del gioco per quella posizione + 1 (giro veloce); fuori dai primi 10 o non
-// classificato = 0. Le sprint danno meno punti, quindi restano dentro il limite.
+// Limite largo, valido anche per i vecchi PNG DSP che contano già i bonus: punti della gara per quella posizione
+// + 1 pole (a qualunque posizione) + 1 giro veloce (nei primi 10); non classificato = al massimo la pole.
+// Le sprint danno meno punti, quindi restano dentro il limite.
 const GAME_RACE_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 export function plausiblePngPoints(pts: number | null, pos: number, status: string | undefined): number | null {
   if (pts === null || isNaN(pts) || pts < 0) return null;
-  const max = status && status !== "classified" ? 0 : (GAME_RACE_POINTS[pos - 1] ?? 0) + (pos <= 10 ? 1 : 0);
+  const max = status && status !== "classified" ? 1 : (GAME_RACE_POINTS[pos - 1] ?? 0) + 1 + (pos <= 10 ? 1 : 0);
   return pts > max ? null : pts;
 }
 

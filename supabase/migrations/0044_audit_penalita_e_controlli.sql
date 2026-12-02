@@ -83,8 +83,9 @@ language sql stable security definer set search_path = dsp, public as $$
     from pts
     where png_points is not null and adjustment_points = 0 and base_points + bonus_points <> png_points
       -- lettura impossibile per la posizione (errore dell'OCR): non si confronta
-      and png_points <= case when status <> 'classified' then 0
-                             else coalesce((array[25,18,15,12,10,8,6,4,2,1])[finish_order], 0) + case when finish_order <= 10 then 1 else 0 end end
+      -- (limite largo: anche i vecchi PNG DSP con i bonus pole a qualunque posizione e giro veloce nei primi 10)
+      and png_points <= case when status <> 'classified' then 1
+                             else coalesce((array[25,18,15,12,10,8,6,4,2,1])[finish_order], 0) + 1 + case when finish_order <= 10 then 1 else 0 end end
   ),
   licence as (
     select d.id, d.nickname, d.licence_points as stored, ls.balance as computed

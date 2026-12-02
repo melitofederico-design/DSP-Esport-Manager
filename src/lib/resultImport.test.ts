@@ -293,6 +293,9 @@ describe("plausiblePngPoints (punti letti nel PNG)", () => {
     expect(plausiblePngPoints(12, 4, "classified")).toBe(12);
     expect(plausiblePngPoints(0, 14, "classified")).toBe(0);
     expect(plausiblePngPoints(8, 1, "classified")).toBe(8);     // sprint: meno punti, sempre dentro il limite
+    expect(plausiblePngPoints(27, 1, "classified")).toBe(27);   // vecchio PNG DSP: vittoria + pole + giro veloce
+    expect(plausiblePngPoints(1, 14, "classified")).toBe(1);    // vecchio PNG DSP: pole e arrivo fuori dai punti
+    expect(plausiblePngPoints(1, 18, "dnf")).toBe(1);           // pole e ritiro
   });
   it("scarta le letture impossibili (R7/R8 F1: '12' per un 14° o un ritirato)", () => {
     expect(plausiblePngPoints(12, 14, "classified")).toBeNull();
@@ -300,6 +303,7 @@ describe("plausiblePngPoints (punti letti nel PNG)", () => {
     expect(plausiblePngPoints(12, 16, "dnf")).toBeNull();
     expect(plausiblePngPoints(12, 20, "dsq")).toBeNull();
     expect(plausiblePngPoints(30, 2, "classified")).toBeNull();
+    expect(plausiblePngPoints(28, 1, "classified")).toBeNull();
     expect(plausiblePngPoints(null, 3, "classified")).toBeNull();
   });
 });
