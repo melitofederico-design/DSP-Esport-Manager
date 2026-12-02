@@ -12,13 +12,17 @@ export type Health = {
   twitch: { checked_at: string | null; last_error: string | null; is_live: boolean; channel_set: boolean } | null;
   segnalazioni: { auto: boolean; last_at: string | null; last_result: string | null } | null;
   lmu: { auto: boolean; last_at: string | null; last_result: string | null } | null;
-  ai: { answers_7d: number; suggestions_7d: number; reserve_7d: number; last_at: string | null };
+  ai: { answers_7d: number; suggestions_7d: number; reserve_7d: number; last_at: string | null; errors_7d?: number; last_error_at?: string | null; last_error?: string | null };
   discord: { channels: number; posts_7d: number; failed_7d: number; last3_failed: boolean | null; last_error: string | null; last_error_at: string | null };
   release: { version: string; published: boolean; published_at: string | null; created_at: string; android: boolean } | null;
   space: { db_bytes: number; files_bytes: number; files_count: number };
   quality: { warnings: number };
   requests: { pending: number; oldest_at: string | null };
+  // registro eventi delle funzioni server (fase B, migrazione 0046)
+  events?: { errors_24h: number; warnings_24h: number; recent: SysEvent[] };
 };
+export type SysEvent = { at: string; source: string; level: "info" | "warning" | "error"; message: string };
+export const SOURCE_LABEL: Record<string, string> = { "race-control-ai": "IA di Race Control", aggiornamenti: "Aggiornamenti", "discord-post": "Discord" };
 
 // Limiti del piano gratuito di Supabase
 export const DB_LIMIT = 500 * 1024 * 1024;
@@ -102,12 +106,16 @@ export function evaluate(h: Health, now = Date.now()): Item[] {
   else if (ago(l.last_at, now) > 48 * 60 * MIN) items.push({ key: "lmu", title: "Le Mans Ultimate", level: "bad", text: `Nessuna importazione da ${agoText(l.last_at, now).replace(" fa", "")}.`, advice: "Gli eventi LMU non si aggiornano.", at: l.last_at });
   else items.push({ key: "lmu", title: "Le Mans Ultimate", level: ago(l.last_at, now) > 26 * 60 * MIN || looksLikeError(l.last_result) ? "warn" : "ok", text: `Ultima importazione ${agoText(l.last_at, now)}: ${l.last_result ?? "—"}`, at: l.last_at });
 
-  // 6. IA di Race Control (gli errori arriveranno con la fase B)
+  // 6. IA di Race Control (errori dal registro eventi, fase B)
   const a = h.ai;
   const used = a.answers_7d + a.suggestions_7d;
-  if (used === 0) items.push({ key: "ai", title: "IA di Race Control", level: "ok", text: "Non usata negli ultimi 7 giorni.", at: a.last_at });
-  else items.push({ key: "ai", title: "IA di Race Control", level: a.reserve_7d > 0 ? "warn" : "ok",
-    text: `${used} risposte negli ultimi 7 giorni${a.reserve_7d > 0 ? `, di cui ${a.reserve_7d} dalla riserva Gemini (Groq era al limite o non ha risposto)` : ", tutte da Groq"} · ultima ${agoText(a.last_at, now)}.`, at: a.last_at });
+  const errs = a.errors_7d ?? 0;
+  const failingNow = errs > 0 && ago(a.last_error_at, now) < 24 * 60 * MIN && ago(a.last_error_at, now) < ago(a.last_at, now);
+  const errText = errs > 0 ? ` · ${errs} ${errs === 1 ? "richiesta senza risposta" : "richieste senza risposta"} (l'ultima ${agoText(a.last_error_at, now)}${a.last_error ? `: ${a.last_error}` : ""})` : "";
+  if (failingNow) items.push({ key: "ai", title: "IA di Race Control", level: "bad", text: `L'ultima richiesta all'IA non ha avuto risposta${a.last_error ? `: ${a.last_error}` : ""}.`, advice: "Riprova tra qualche minuto; se continua, Groq e Gemini potrebbero essere entrambi fermi o le chiavi scadute.", at: a.last_error_at });
+  else if (used === 0 && errs === 0) items.push({ key: "ai", title: "IA di Race Control", level: "ok", text: "Non usata negli ultimi 7 giorni.", at: a.last_at });
+  else items.push({ key: "ai", title: "IA di Race Control", level: a.reserve_7d > 0 || errs > 0 ? "warn" : "ok",
+    text: `${used} risposte negli ultimi 7 giorni${a.reserve_7d > 0 ? `, di cui ${a.reserve_7d} dalla riserva Gemini (Groq era al limite o non ha risposto)` : used ? ", tutte da Groq" : ""}${used ? ` · ultima ${agoText(a.last_at, now)}` : ""}${errText}.`, at: a.last_at });
 
   // 7. Discord
   const d = h.discord;

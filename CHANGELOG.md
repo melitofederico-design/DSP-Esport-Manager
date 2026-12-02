@@ -4,6 +4,17 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.41.0 – 02/12/2026
+Salute del sistema: registro degli eventi.
+- **IA di Race Control**: la pagina "Salute del sistema" ora vede anche le richieste rimaste senza risposta, non solo quelle arrivate dalla riserva. Se l'ultima richiesta è fallita il semaforo diventa rosso e spiega cosa fare.
+- **Ultimi eventi**: in fondo alla pagina c'è l'elenco degli ultimi avvenimenti delle funzioni server, per esempio:
+  - risposte dalla riserva Gemini e attese per il limite di Groq;
+  - versioni dell'app pubblicate e pulizia dei file vecchi;
+  - pubblicazioni su Discord non riuscite.
+
+  Contiene solo esiti tecnici, mai testi delle segnalazioni o dati dei piloti.
+- **Sicurezza**: se una pubblicazione su Discord fallisce per un errore di rete, l'indirizzo segreto del canale non compare più nel messaggio di errore.
+
 ### 0.40.0 – 02/12/2026
 Nuova pagina "Salute del sistema" per gli amministratori.
 - **Salute del sistema** (menu Amministrazione): un semaforo 🟢 🟡 🔴 per tutto ciò che lavora in automatico:

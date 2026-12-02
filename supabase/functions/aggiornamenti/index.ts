@@ -24,6 +24,12 @@ const VERSION = /^\d+\.\d+\.\d+$/;
 const key = (v: string) => v.split(".").map(Number);
 const newer = (a: string, b: string) => { const x = key(a), y = key(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
 
+// Registro eventi di sistema (pagina "Salute del sistema"): solo esiti tecnici. Non blocca mai nulla.
+// deno-lint-ignore no-explicit-any
+async function logEvent(db: any, level: "info" | "warning" | "error", message: string) {
+  try { await db.from("system_events").insert({ source: "aggiornamenti", level, message: message.slice(0, 500) }); } catch { /* ignora */ }
+}
+
 // confronto del codice senza far capire quanto è "vicino"
 function sameToken(a: string, b: string) {
   if (!a || !b || a.length !== b.length) return false;
@@ -104,9 +110,10 @@ Deno.serve(async (req) => {
           const paths = ((files ?? []) as { name: string }[]).map((f) => `${d.name}/${f.name}`);
           if (!paths.length) continue;
           const { error } = await db.storage.from(BUCKET).remove(paths);
-          if (error) return json(500, { error: error.message, removed });
+          if (error) { await logEvent(db, "error", `Pulizia delle versioni vecchie non riuscita su ${d.name}: ${error.message}`); return json(500, { error: error.message, removed }); }
           removed.push(d.name);
         }
+        await logEvent(db, "info", removed.length ? `Pulizia: tolti i file delle versioni ${removed.join(", ")}; tenute ${[...kept].join(", ")}` : `Pulizia: niente da togliere; tenute ${[...kept].join(", ")}`);
         return json(200, { ok: true, kept: [...kept], removed });
       }
 
@@ -127,7 +134,8 @@ Deno.serve(async (req) => {
         const { data: rel } = await db.from("app_releases").select("version").eq("version", version).maybeSingle();
         if (!rel) return json(400, { error: "La versione non esiste ancora: pubblicare prima l'installer Windows" });
         const { error } = await db.from("app_releases").update({ android_path: apk, android_size_bytes: (f.metadata as { size?: number } | null)?.size ?? null }).eq("version", version);
-        if (error) return json(500, { error: error.message });
+        if (error) { await logEvent(db, "error", `Versione ${version}: APK Android non registrato (${error.message})`); return json(500, { error: error.message }); }
+        await logEvent(db, "info", `Versione ${version}: APK Android pubblicato`);
         return json(200, { ok: true, version });
       }
       if (action === "upload") {
@@ -145,7 +153,8 @@ Deno.serve(async (req) => {
           version, storage_path: path, notes, size_bytes: (f.metadata as { size?: number } | null)?.size ?? null,
           published: true, published_at: new Date().toISOString(),
         });
-        if (error) return json(500, { error: error.message });
+        if (error) { await logEvent(db, "error", `Versione ${version}: pubblicazione per Windows non riuscita (${error.message})`); return json(500, { error: error.message }); }
+        await logEvent(db, "info", `Versione ${version}: pubblicata per Windows`);
         return json(200, { ok: true, version });
       }
       return json(400, { error: "Azione sconosciuta" });

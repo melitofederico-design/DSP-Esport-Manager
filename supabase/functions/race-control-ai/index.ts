@@ -70,6 +70,13 @@ async function fetchImage(url: string): Promise<Media | null> {
 
 const nick = (rows: { id: string; nickname: string }[], id: string | null) => rows.find((d) => d.id === id)?.nickname ?? "?";
 
+// Registro eventi di sistema (pagina "Salute del sistema"): solo esiti tecnici (servizio, codici, tempi),
+// mai testi delle segnalazioni o nomi. Se la scrittura non riesce non blocca nulla.
+// deno-lint-ignore no-explicit-any
+async function logEvent(db: any, level: "info" | "warning" | "error", message: string) {
+  try { await db.from("system_events").insert({ source: "race-control-ai", level, message: message.slice(0, 500) }); } catch { /* ignora */ }
+}
+
 // Messaggi nel formato compatibile OpenAI (quello di Groq): testo + immagini solo nei messaggi dell'utente.
 // Per Gemini vengono tradotti nel suo formato (toGeminiBody).
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
@@ -283,6 +290,7 @@ ${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i alle
     // Prova i servizi in ordine (principale, poi riserva) dentro il tempo totale
     async function callAI(messages: ChatMessage[], opts: { json: boolean; validate?: (t: string) => boolean }): Promise<AIResult> {
       const errors: string[] = [];
+      const what = action === "ask" ? "chat" : "suggerimento";
       for (let i = 0; i < providers.length; i++) {
         const last = i === providers.length - 1;
         const left = remaining() - 2_000;
@@ -294,13 +302,18 @@ ${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i alle
         const wait = r.ok ? 0 : r.retryAfterMs ?? 0;
         if (i === 0 && wait > 0 && wait <= MAX_RATE_WAIT_MS && remaining() - wait > PRIMARY_TIMEOUT_MS.ask + RESERVE_MIN_MS) {
           console.log(`${providers[i].label}: attendo ${Math.round(wait / 1000)} s per il limite al minuto e riprovo`);
+          await logEvent(db, "info", `${providers[i].label} al limite di richieste al minuto: attesa di ${Math.round(wait / 1000)} s e nuovo tentativo (${what})`);
           await new Promise((ok) => setTimeout(ok, wait));
           const left2 = remaining() - 2_000;
           r = await callProvider(providers[i], messages, { ...opts, timeoutMs: last ? left2 : Math.min(PRIMARY_TIMEOUT_MS[action === "ask" ? "ask" : "suggest"], left2 - RESERVE_MIN_MS) });
         }
-        if (r.ok) return { ok: true, text: r.text, model: i === 0 ? r.model : `${r.model} — riserva`, viaReserve: i > 0 };
+        if (r.ok) {
+          if (i > 0) await logEvent(db, "warning", `Risposta dalla riserva ${r.model} (${what}) in ${Math.round((Date.now() - startedAt) / 1000)} s; il principale: ${errors.join("; ")}`);
+          return { ok: true, text: r.text, model: i === 0 ? r.model : `${r.model} — riserva`, viaReserve: i > 0 };
+        }
         errors.push(r.error);
       }
+      await logEvent(db, "error", `Nessuna risposta dall'IA (${what}) dopo ${Math.round((Date.now() - startedAt) / 1000)} s: ${errors.join("; ") || "tempo esaurito"}`);
       return { ok: false, error: `Il servizio IA non è disponibile in questo momento (${errors.join("; ")}). Riprova tra qualche minuto.` };
     }
 
@@ -389,6 +402,10 @@ ${PROPOSAL_FIELDS}`;
     return json(200, { suggestion: proposal, suggestion_id: savedSuggestion?.id ?? null });
   } catch (e) {
     console.error("Errore inatteso in race-control-ai", e);
+    try {
+      const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false }, db: { schema: "dsp" } });
+      await logEvent(sb, "error", `Errore inatteso: ${(e as Error).message ?? String(e)}`);
+    } catch { /* ignora */ }
     return json(500, { error: (e as Error).message ?? "Errore inatteso" });
   }
 });

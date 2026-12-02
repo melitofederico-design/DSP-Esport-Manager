@@ -82,6 +82,15 @@ describe("salute del sistema", () => {
     expect(evaluate(g, NOW).find((i) => i.key === "http")!.text).toContain("nelle ultime 24 ore");
   });
 
+  it("IA: errori dal registro eventi", () => {
+    const w = base(); w.ai = { ...w.ai, errors_7d: 1, last_error_at: m(60 * 30), last_error: "timeout" };   // vecchio errore, poi risposte
+    expect(lv(w, "ai")).toBe("warn");
+    const b = base(); b.ai = { ...b.ai, last_at: m(120), errors_7d: 2, last_error_at: m(10), last_error: "Groq 429; Gemini 503" };
+    expect(lv(b, "ai")).toBe("bad");                                                                   // l'ultima richiesta è fallita
+    const ok = base(); ok.ai = { ...ok.ai, errors_7d: 0 };
+    expect(lv(ok, "ai")).toBe("ok");
+  });
+
   it("riepilogo", () => {
     const h = base(); h.quality.warnings = 3; h.discord.last3_failed = true;
     const s = summary(evaluate(h, NOW));
