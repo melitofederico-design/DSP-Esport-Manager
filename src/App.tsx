@@ -11,6 +11,7 @@ import PendingAccess from "./components/PendingAccess";
 import PilotaApp from "./pilota/PilotaApp";
 import { getLang, setLang } from "./lib/i18n";
 import Dashboard from "./pages/Dashboard";
+import SystemHealth from "./pages/SystemHealth";
 import Users from "./pages/Users";
 import Placeholder from "./pages/Placeholder";
 import Championships from "./pages/Championships";
@@ -39,7 +40,7 @@ import wordmark from "./assets/dsp-logo-testo.jpg";
 import { accountLabel } from "./lib/username";
 
 // Pagine già sviluppate; le altre mostrano "modulo non ancora sviluppato"
-const READY = ["dashboard", "users", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "appeals", "licenses", "regulations", "announcements", "exports", "twitch", "endurance", "registry", "audit", "settings"];
+const READY = ["dashboard", "users", "health", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "appeals", "licenses", "regulations", "announcements", "exports", "twitch", "endurance", "registry", "audit", "settings"];
 
 export default function App() {
   const { session, profile, loading, error, can, signOut, reload } = useAuth();
@@ -79,7 +80,7 @@ export default function App() {
   const visibleAll = MODULES.filter((m) => can(m.key, "view") && (isLmu ? LMU_PAGES : F1_PAGES).includes(m.key));
   const common = MODULES.filter((m) => can(m.key, "view") && COMMON.includes(m.key));
   const label = (key: string, l: string) => (isLmu && key === "endurance" ? "Special events" : l);
-  const title = page === "dashboard" ? "Dashboard" : page === "settings" ? "Impostazioni" : page === "hall_of_fame" ? "Hall of Fame" : page === "statistics" ? "Statistiche" : page === "twitch" ? "Twitch" : page === "endurance" && isLmu ? "Special events" : page === "users" ? "Utenti" : page === "registry" ? "Anagrafica iscritti" : page === "stint" ? "Stint" : MODULES.find((m) => m.key === page)?.label ?? "";
+  const title = page === "dashboard" ? "Dashboard" : page === "settings" ? "Impostazioni" : page === "hall_of_fame" ? "Hall of Fame" : page === "statistics" ? "Statistiche" : page === "twitch" ? "Twitch" : page === "endurance" && isLmu ? "Special events" : page === "users" ? "Utenti" : page === "health" ? "Salute del sistema" : page === "registry" ? "Anagrafica iscritti" : page === "stint" ? "Stint" : MODULES.find((m) => m.key === page)?.label ?? "";
   const pageGame = (p: string) => (LMU_PAGES.includes(p) && F1_PAGES.includes(p) ? "all" : LMU_PAGES.includes(p) ? "lmu" : F1_PAGES.includes(p) || ["statistics", "hall_of_fame"].includes(p) ? "f1" : "all");
   // Menu a gruppi espandibili: compaiono solo le voci che il ruolo dell'utente può vedere
   const mod = (k: string) => { const m = visibleAll.find((x) => x.key === k) ?? common.find((x) => x.key === k); return m ? [{ key: m.key, label: label(m.key, m.label) }] : []; };
@@ -87,14 +88,14 @@ export default function App() {
   const groups: NavGroup[] = isLmu ? [
     { key: "lmu", label: "Le Mans Ultimate", icon: "g_lmu", items: [...mod("endurance"), ...extra(can("endurance", "view"), "stint", "Stint"), ...mod("drivers")] },
     { key: "comms", label: "Comunicazione", icon: "g_comms", items: [...mod("announcements"), ...extra(can("calendar", "view"), "twitch", "Twitch")] },
-    { key: "admin", label: "Amministrazione", icon: "g_admin", items: [...extra(can("drivers", "view"), "registry", "Anagrafica iscritti"), ...mod("audit"), ...extra(profile.role === "admin", "users", "Utenti e permessi")] },
+    { key: "admin", label: "Amministrazione", icon: "g_admin", items: [...extra(can("drivers", "view"), "registry", "Anagrafica iscritti"), ...mod("audit"), ...extra(profile.role === "admin", "health", "Salute del sistema"), ...extra(profile.role === "admin", "users", "Utenti e permessi")] },
   ] : [
     { key: "season", label: "Campionato", icon: "g_season", items: [...mod("calendar"), ...mod("results"), ...mod("standings"),
       ...extra(can("standings", "view"), "statistics", "Statistiche"), ...extra(can("standings", "view"), "hall_of_fame", "Hall of Fame")] },
     { key: "setup", label: "Iscrizioni e squadre", icon: "g_setup", items: [...mod("championships"), ...mod("categories"), ...mod("drivers"), ...mod("teams")] },
     { key: "rc", label: "Race Control", icon: "g_rc", items: [...mod("race_control"), ...mod("penalties"), ...mod("appeals"), ...mod("licenses"), ...mod("regulations")] },
     { key: "comms", label: "Comunicazione", icon: "g_comms", items: [...mod("announcements"), ...mod("exports"), ...extra(can("calendar", "view"), "twitch", "Twitch")] },
-    { key: "admin", label: "Amministrazione", icon: "g_admin", items: [...extra(can("drivers", "view"), "registry", "Anagrafica iscritti"), ...mod("audit"), ...extra(profile.role === "admin", "users", "Utenti e permessi")] },
+    { key: "admin", label: "Amministrazione", icon: "g_admin", items: [...extra(can("drivers", "view"), "registry", "Anagrafica iscritti"), ...mod("audit"), ...extra(profile.role === "admin", "health", "Salute del sistema"), ...extra(profile.role === "admin", "users", "Utenti e permessi")] },
   ];
   const roleLabel = profile.role === "admin" ? "Amministratore" : "Collaboratore";
   const avatar = (profile as { avatar?: string | null }).avatar ?? null;
@@ -128,6 +129,7 @@ export default function App() {
         {page === "dashboard" && <Dashboard go={setPage} />}
         {page === "settings" && <Settings roleLabel={roleLabel} />}
         {page === "users" && profile.role === "admin" && <Users />}
+        {page === "health" && profile.role === "admin" && <SystemHealth go={go} />}
         {page === "championships" && can("championships", "view") && <Championships />}
         {page === "categories" && can("categories", "view") && <Categories />}
         {page === "teams" && can("teams", "view") && <Teams />}

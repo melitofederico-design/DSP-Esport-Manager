@@ -39,3 +39,17 @@ begin
   if not found then raise exception 'could not find valid entry for job ''%''', job_name; end if;
   return true;
 end $$;
+
+-- esiti delle esecuzioni (come nel vero pg_cron): letti dalla pagina "Salute del sistema"
+create table cron.job_run_details (
+  jobid          bigint,
+  runid          bigserial primary key,
+  job_pid        integer,
+  database       text,
+  username       text,
+  command        text,
+  status         text,
+  return_message text,
+  start_time     timestamptz,
+  end_time       timestamptz
+);

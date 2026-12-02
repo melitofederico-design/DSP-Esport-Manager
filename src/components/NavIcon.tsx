@@ -23,6 +23,7 @@ const P: Record<string, string> = {
   stint: "M12 8v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z",
   audit: "M6 4h12v16H6zM9 9h6M9 13h6M9 17h4",
   users: "M14 10a4 4 0 11-3.3-3.9L20 15v3h-3v-2h-2v-2h-2",
+  health: "M3 12h4l3-7 4 14 3-7h4",
   // gruppi del menu
   g_season: "M8 4h8v6a4 4 0 01-8 0zM5 5h3M16 5h3M12 14v4M8 20h8",
   g_setup: "M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3 3-5 6-5s6 2 6 5M17 11a3 3 0 000-6M21 20c0-2.5-1.8-4.2-4-4.8",
