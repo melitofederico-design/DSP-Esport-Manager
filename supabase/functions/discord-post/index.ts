@@ -12,6 +12,17 @@ const json = (status: number, body: unknown) =>
 
 const MAX_FILE = 8 * 1024 * 1024; // limite Discord per i webhook senza Nitro
 
+// Gli errori di rete contengono l'indirizzo del webhook (che è segreto): si toglie prima di mostrarlo o salvarlo
+const hideUrls = (t: string) => t.replace(/https?:\/\/\S+/g, "[indirizzo nascosto]");
+
+// Registro eventi di sistema (pagina "Salute del sistema"): solo esiti tecnici (canale e codice), mai il testo.
+async function logEvent(level: "warning" | "error", message: string) {
+  try {
+    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false }, db: { schema: "dsp" } });
+    await db.from("system_events").insert({ source: "discord-post", level, message: message.slice(0, 500) });
+  } catch { /* ignora */ }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "Metodo non consentito" });
@@ -59,8 +70,11 @@ Deno.serve(async (req) => {
     const error = ok ? null : `Discord ha risposto ${res.status}: ${(await res.text()).slice(0, 300)}`;
 
     await admin.from("discord_posts").insert({ channel_id: ch.id, title, content, posted_by: user.id, ok, error });
+    if (!ok) await logEvent("error", `Pubblicazione nel canale "${ch.name}" non riuscita: Discord ha risposto ${res.status}`);
     return ok ? json(200, { ok: true, channel: ch.name }) : json(502, { error });
   } catch (e) {
-    return json(500, { error: e instanceof Error ? e.message : String(e) });
+    const msg = hideUrls(e instanceof Error ? e.message : String(e));
+    await logEvent("error", `Pubblicazione su Discord non riuscita: ${msg}`);
+    return json(500, { error: msg });
   }
 });

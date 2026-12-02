@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { agoText, evaluate, summary, type Health, type Item, type Level } from "../lib/systemHealth";
+import { agoText, evaluate, SOURCE_LABEL, summary, type Health, type Item, type Level, type SysEvent } from "../lib/systemHealth";
 
 // Salute del sistema (solo amministratori): semaforo di tutto ciò che lavora in automatico.
 // Dati da dsp.system_health() (migrazione 0045), colori e soglie in src/lib/systemHealth.ts.
@@ -11,6 +11,7 @@ const ORDER: Record<Level, number> = { bad: 0, warn: 1, ok: 2, off: 3 };
 export default function SystemHealth({ go }: { go?: (page: string) => void }) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const [events, setEvents] = useState<SysEvent[]>([]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -24,6 +25,7 @@ export default function SystemHealth({ go }: { go?: (page: string) => void }) {
     setNow(Date.now());
     setItems(evaluate(h, Date.now()).sort((a, b) => ORDER[a.level] - ORDER[b.level]));
     setCheckedAt(h.checked_at);
+    setEvents(h.events?.recent ?? []);
   }, []);
   // si aggiorna da sola ogni minuto mentre la pagina è aperta
   useEffect(() => { void load(); const t = setInterval(() => void load(), 60_000); return () => clearInterval(t); }, [load]);
@@ -63,6 +65,23 @@ export default function SystemHealth({ go }: { go?: (page: string) => void }) {
               {i.key === "requests" && i.text.includes("in attesa") && !i.text.startsWith("Nessuna") && go && <button className="btn small" style={{ marginTop: 8 }} onClick={() => go("registry")}>Apri Anagrafica iscritti</button>}
             </div>
           ))}
+        </div>
+      )}
+      {items && (
+        <div className="card health-events">
+          <h3>Ultimi eventi delle funzioni server</h3>
+          {events.length === 0 ? <p className="muted small" style={{ margin: 0 }}>Nessun evento registrato.</p> : (
+            <ul>
+              {events.map((e, i) => (
+                <li key={`${e.at}-${i}`} className={`lv-${e.level === "error" ? "bad" : e.level === "warning" ? "warn" : "ok"}`}>
+                  <span className="health-dot" aria-hidden="true">{e.level === "error" ? "🔴" : e.level === "warning" ? "🟡" : "🔵"}</span>
+                  <span className="muted small ev-when">{agoText(e.at, now)}</span>
+                  <span className="ev-src">{SOURCE_LABEL[e.source] ?? e.source}</span>
+                  <span className="small ev-msg">{e.message}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
       <p className="muted small" style={{ marginTop: 14 }}>Non sono inclusi i registri interni di Supabase né i crediti residui di Groq e Gemini: per leggerli servirebbero chiavi segrete nell'app.</p>
