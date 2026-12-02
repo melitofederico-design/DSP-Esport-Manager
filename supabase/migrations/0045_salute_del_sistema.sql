@@ -5,7 +5,8 @@
 -- Una sola funzione, in sola lettura, per la pagina "Salute del sistema" (solo amministratori):
 -- raccoglie in un unico pacchetto lo stato di ciò che lavora in automatico.
 -- - attività programmate (pg_cron): ultimo giro, ultimo giro riuscito, esiti nelle ultime 24 ore;
--- - risposte alle chiamate fatte dalle attività (pg_net): codici nelle ultime 24 ore, ultimo errore;
+-- - risposte alle chiamate fatte dalle attività (pg_net): codici delle risposte conservate (al massimo 24 ore;
+--   pg_net ne tiene di norma solo le ultime 6), ultimo errore;
 -- - Twitch, Segnalazioni, Le Mans Ultimate: ultimo controllo / importazione e relativo esito;
 -- - IA di Race Control: risposte e suggerimenti degli ultimi 7 giorni, quanti dalla riserva;
 -- - Discord: pubblicazioni degli ultimi 7 giorni e quante fallite;
@@ -52,6 +53,8 @@ begin
         'errors_24h', count(*) filter (where status_code is null or status_code not between 200 and 299 or timed_out),
         'errors_1h', count(*) filter (where (status_code is null or status_code not between 200 and 299 or timed_out) and created > now() - interval '1 hour'),
         'total_1h', count(*) filter (where created > now() - interval '1 hour'),
+        -- pg_net conserva le risposte solo per qualche ora (pg_net.ttl, 6 ore di norma): da quando partono i conteggi
+        'since', min(created),
         'last_error', (
           select jsonb_build_object('at', r.created, 'status', r.status_code, 'message', left(coalesce(r.error_msg, r.content), 200))
           from net._http_response r

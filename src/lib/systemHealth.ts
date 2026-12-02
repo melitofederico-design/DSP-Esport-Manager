@@ -8,7 +8,7 @@ export type Item = { key: string; title: string; level: Level; text: string; adv
 export type Health = {
   checked_at: string;
   jobs: { name: string; schedule: string; active: boolean; last_run: string | null; last_status: string | null; last_message: string | null; last_ok: string | null; runs_24h: number; failed_24h: number }[];
-  http: { total_24h: number; ok_24h: number; errors_24h: number; errors_1h: number; total_1h: number; last_error: { at: string; status: number | null; message: string | null } | null } | null;
+  http: { total_24h: number; ok_24h: number; errors_24h: number; errors_1h: number; total_1h: number; since?: string | null; last_error: { at: string; status: number | null; message: string | null } | null } | null;
   twitch: { checked_at: string | null; last_error: string | null; is_live: boolean; channel_set: boolean } | null;
   segnalazioni: { auto: boolean; last_at: string | null; last_result: string | null } | null;
   lmu: { auto: boolean; last_at: string | null; last_result: string | null } | null;
@@ -72,12 +72,16 @@ export function evaluate(h: Health, now = Date.now()): Item[] {
   }
   if (!h.jobs.length) items.push({ key: "jobs", title: "Attività programmate", level: "bad", text: "Nessuna attività programmata trovata.", advice: "Le sincronizzazioni automatiche non girano: chiedi a Claude." });
 
-  // 2. chiamate alle funzioni server
+  // 2. chiamate alle funzioni server (Supabase conserva le risposte solo per qualche ora: si dice il periodo vero)
   const x = h.http;
-  if (!x || x.total_24h === 0) items.push({ key: "http", title: "Chiamate alle funzioni server", level: "ok", text: "Nessuna chiamata registrata nelle ultime 24 ore." });
+  const win = (() => {
+    const hrs = x?.since ? Math.max(1, Math.min(24, Math.round(ago(x.since, now) / (60 * MIN)))) : 24;
+    return hrs >= 24 ? "nelle ultime 24 ore" : `nelle ultime ${hrs} ${hrs === 1 ? "ora" : "ore"}`;
+  })();
+  if (!x || x.total_24h === 0) items.push({ key: "http", title: "Chiamate alle funzioni server", level: "ok", text: "Nessuna chiamata registrata nelle ultime ore." });
   else if (x.total_1h > 0 && x.errors_1h === x.total_1h) items.push({ key: "http", title: "Chiamate alle funzioni server", level: "bad", text: `Tutte le ${x.total_1h} chiamate dell'ultima ora sono fallite${x.last_error ? ` (codice ${x.last_error.status ?? "nessuna risposta"}${x.last_error.message ? `: ${x.last_error.message}` : ""})` : ""}.`, advice: "Le funzioni server non rispondono: controlla i registri delle Edge Functions in Supabase.", at: x.last_error?.at });
-  else if (x.errors_24h > 0) items.push({ key: "http", title: "Chiamate alle funzioni server", level: "warn", text: `${x.errors_24h} su ${x.total_24h} fallite nelle ultime 24 ore${x.last_error ? `; l'ultima ${agoText(x.last_error.at, now)} (codice ${x.last_error.status ?? "nessuna risposta"})` : ""}.`, at: x.last_error?.at });
-  else items.push({ key: "http", title: "Chiamate alle funzioni server", level: "ok", text: `${x.total_24h} chiamate nelle ultime 24 ore, tutte riuscite.` });
+  else if (x.errors_24h > 0) items.push({ key: "http", title: "Chiamate alle funzioni server", level: "warn", text: `${x.errors_24h} su ${x.total_24h} fallite ${win}${x.last_error ? `; l'ultima ${agoText(x.last_error.at, now)} (codice ${x.last_error.status ?? "nessuna risposta"})` : ""}.`, at: x.last_error?.at });
+  else items.push({ key: "http", title: "Chiamate alle funzioni server", level: "ok", text: `${x.total_24h} chiamate ${win}, tutte riuscite.` });
 
   // 3. Twitch
   const t = h.twitch;

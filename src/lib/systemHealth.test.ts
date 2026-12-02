@@ -75,6 +75,13 @@ describe("salute del sistema", () => {
     const p2 = base(); p2.requests = { pending: 1, oldest_at: m(60) }; expect(lv(p2, "requests")).toBe("ok");
   });
 
+  it("chiamate: si dice il periodo vero (pg_net conserva poche ore)", () => {
+    const h = base(); h.http = { ...h.http!, since: m(60 * 6) };
+    expect(evaluate(h, NOW).find((i) => i.key === "http")!.text).toBe("100 chiamate nelle ultime 6 ore, tutte riuscite.");
+    const g = base(); g.http = { ...g.http!, since: m(60 * 30) };
+    expect(evaluate(g, NOW).find((i) => i.key === "http")!.text).toContain("nelle ultime 24 ore");
+  });
+
   it("riepilogo", () => {
     const h = base(); h.quality.warnings = 3; h.discord.last3_failed = true;
     const s = summary(evaluate(h, NOW));
