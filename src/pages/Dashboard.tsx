@@ -3,6 +3,7 @@ import type { Row } from "../components/CrudPage";
 import TrackOutline from "../components/TrackOutline";
 import { AbsencesCard, LmuOnlineCard, SeasonPanel, TodoCard } from "../components/DashboardExtras";
 import TwitchStatus from "../components/TwitchStatus";
+import { SystemHealthLine } from "./SystemHealth";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { CATEGORY_LOGOS } from "../lib/logos";
@@ -104,6 +105,7 @@ export default function Dashboard({ go }: { go: (page: string) => void }) {
           ) : <div className="hero-main"><span className="hero-kicker">Prossima gara</span><h3>Nessuna gara in programma</h3></div>}
         </section>
       )}
+      {profile?.role === "admin" && <SystemHealthLine go={go} />}
       <div className="tiles">
         {counts.drivers !== undefined && <div className="card tile"><span className="muted">Piloti iscritti</span><strong>{counts.drivers}</strong></div>}
         {counts.open !== undefined && <div className="card tile"><span className="muted">Segnalazioni aperte</span><strong>{counts.open}</strong></div>}

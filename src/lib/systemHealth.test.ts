@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { cronEveryMinutes, evaluate, summary, type Health } from "./systemHealth";
+
+const NOW = new Date("2026-12-02T12:00:00Z").getTime();
+const m = (min: number) => new Date(NOW - min * 60_000).toISOString();
+const base = (): Health => ({
+  checked_at: m(0),
+  jobs: [{ name: "dsp-twitch", schedule: "*/2 * * * *", active: true, last_run: m(1), last_status: "succeeded", last_message: null, last_ok: m(1), runs_24h: 720, failed_24h: 0 }],
+  http: { total_24h: 100, ok_24h: 100, errors_24h: 0, errors_1h: 0, total_1h: 30, last_error: null },
+  twitch: { checked_at: m(1), last_error: null, is_live: false, channel_set: true },
+  segnalazioni: { auto: true, last_at: m(5), last_result: "10 risposte lette, 0 nuove segnalazioni" },
+  lmu: { auto: true, last_at: m(60 * 7), last_result: "4 eventi letti, 0 nuovi" },
+  ai: { answers_7d: 3, suggestions_7d: 1, reserve_7d: 0, last_at: m(60) },
+  discord: { channels: 2, posts_7d: 4, failed_7d: 0, last3_failed: false, last_error: null, last_error_at: null },
+  release: { version: "0.40.0", published: true, published_at: m(60), created_at: m(80), android: true },
+  space: { db_bytes: 25 * 1024 * 1024, files_bytes: 180 * 1024 * 1024, files_count: 8 },
+  quality: { warnings: 0 },
+  requests: { pending: 0, oldest_at: null },
+});
+const lv = (h: Health, key: string) => evaluate(h, NOW).find((i) => i.key === key)!.level;
+
+describe("salute del sistema", () => {
+  it("intervalli delle attività DSP", () => {
+    expect(cronEveryMinutes("*/2 * * * *")).toBe(2);
+    expect(cronEveryMinutes("*/10 * * * *")).toBe(10);
+    expect(cronEveryMinutes("7 */3 * * *")).toBe(180);
+    expect(cronEveryMinutes("17 5 * * *")).toBe(1440);
+  });
+
+  it("tutto verde", () => {
+    const items = evaluate(base(), NOW);
+    expect(items.every((i) => i.level === "ok")).toBe(true);
+    expect(summary(items).text).toBe("Tutto funziona");
+  });
+
+  it("attività: spenta, ferma, con errori", () => {
+    const h = base(); h.jobs[0].active = false;
+    expect(lv(h, "job:dsp-twitch")).toBe("bad");
+    const f = base(); f.jobs[0].last_ok = m(20);           // ogni 2 min: rossa dopo 15 min (minimo)
+    expect(lv(f, "job:dsp-twitch")).toBe("bad");
+    const w = base(); w.jobs[0].failed_24h = 2;
+    expect(lv(w, "job:dsp-twitch")).toBe("warn");
+    const daily = base(); daily.jobs[0] = { ...daily.jobs[0], name: "dsp-lmu", schedule: "17 5 * * *", last_ok: m(60 * 30), last_run: m(60 * 30) };
+    expect(lv(daily, "job:dsp-lmu")).toBe("ok");             // giornaliera: 30 ore fa va bene (rossa dopo 3 giorni)
+  });
+
+  it("chiamate: tutte fallite nell'ultima ora = rosso, qualcuna = giallo", () => {
+    const h = base(); h.http = { ...h.http!, errors_1h: 30, errors_24h: 30, last_error: { at: m(2), status: 500, message: "boom" } };
+    expect(lv(h, "http")).toBe("bad");
+    const w = base(); w.http = { ...w.http!, errors_24h: 1, last_error: { at: m(300), status: 503, message: null } };
+    expect(lv(w, "http")).toBe("warn");
+  });
+
+  it("sincronizzazioni ferme o con errori", () => {
+    const t = base(); t.twitch!.checked_at = m(45); expect(lv(t, "twitch")).toBe("bad");
+    const t2 = base(); t2.twitch!.last_error = "401 token"; expect(lv(t2, "twitch")).toBe("warn");
+    const s = base(); s.segnalazioni!.last_at = m(90); expect(lv(s, "segnalazioni")).toBe("bad");
+    const s2 = base(); s2.segnalazioni!.last_result = "Errore Google OAuth"; expect(lv(s2, "segnalazioni")).toBe("warn");
+    const l = base(); l.lmu!.last_at = m(60 * 50); expect(lv(l, "lmu")).toBe("bad");
+    const l2 = base(); l2.lmu!.last_at = m(60 * 30); expect(lv(l2, "lmu")).toBe("warn");
+    const off = base(); off.segnalazioni!.auto = false; expect(lv(off, "segnalazioni")).toBe("off");
+  });
+
+  it("IA, Discord, aggiornamenti, spazio, qualità, richieste", () => {
+    const a = base(); a.ai.reserve_7d = 1; expect(lv(a, "ai")).toBe("warn");
+    const d = base(); d.discord.last3_failed = true; expect(lv(d, "discord")).toBe("bad");
+    const d2 = base(); d2.discord.failed_7d = 1; expect(lv(d2, "discord")).toBe("warn");
+    const r = base(); r.release = { ...r.release!, published: false, created_at: m(90) }; expect(lv(r, "release")).toBe("bad");
+    const r2 = base(); r2.release = { ...r2.release!, published: false, created_at: m(20) }; expect(lv(r2, "release")).toBe("warn");
+    const r3 = base(); r3.release!.android = false; expect(lv(r3, "release")).toBe("warn");
+    const sp = base(); sp.space.files_bytes = 950 * 1024 * 1024; expect(lv(sp, "space")).toBe("bad");
+    const sp2 = base(); sp2.space.files_bytes = 800 * 1024 * 1024; expect(lv(sp2, "space")).toBe("warn");
+    const q = base(); q.quality.warnings = 5; expect(lv(q, "quality")).toBe("warn");
+    const p = base(); p.requests = { pending: 2, oldest_at: m(60 * 24 * 4) }; expect(lv(p, "requests")).toBe("warn");
+    const p2 = base(); p2.requests = { pending: 1, oldest_at: m(60) }; expect(lv(p2, "requests")).toBe("ok");
+  });
+
+  it("chiamate: si dice il periodo vero (pg_net conserva poche ore)", () => {
+    const h = base(); h.http = { ...h.http!, since: m(60 * 6) };
+    expect(evaluate(h, NOW).find((i) => i.key === "http")!.text).toBe("100 chiamate nelle ultime 6 ore, tutte riuscite.");
+    const g = base(); g.http = { ...g.http!, since: m(60 * 30) };
+    expect(evaluate(g, NOW).find((i) => i.key === "http")!.text).toContain("nelle ultime 24 ore");
+  });
+
+  it("riepilogo", () => {
+    const h = base(); h.quality.warnings = 3; h.discord.last3_failed = true;
+    const s = summary(evaluate(h, NOW));
+    expect(s).toMatchObject({ bad: 1, warn: 1, level: "bad", text: "2 cose da controllare" });
+  });
+});

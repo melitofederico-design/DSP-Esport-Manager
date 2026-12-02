@@ -1,0 +1,152 @@
+// Salute del sistema: dai dati di dsp.system_health() (migrazione 0045) ai semafori della pagina.
+// Le soglie stanno tutte qui (progetto approvato il 02/12/2026): per cambiarle basta modificare questo file.
+
+export type Level = "ok" | "warn" | "bad" | "off";
+export type Item = { key: string; title: string; level: Level; text: string; advice?: string; at?: string | null };
+
+// le date arrivano dal database come stringhe ISO
+export type Health = {
+  checked_at: string;
+  jobs: { name: string; schedule: string; active: boolean; last_run: string | null; last_status: string | null; last_message: string | null; last_ok: string | null; runs_24h: number; failed_24h: number }[];
+  http: { total_24h: number; ok_24h: number; errors_24h: number; errors_1h: number; total_1h: number; since?: string | null; last_error: { at: string; status: number | null; message: string | null } | null } | null;
+  twitch: { checked_at: string | null; last_error: string | null; is_live: boolean; channel_set: boolean } | null;
+  segnalazioni: { auto: boolean; last_at: string | null; last_result: string | null } | null;
+  lmu: { auto: boolean; last_at: string | null; last_result: string | null } | null;
+  ai: { answers_7d: number; suggestions_7d: number; reserve_7d: number; last_at: string | null };
+  discord: { channels: number; posts_7d: number; failed_7d: number; last3_failed: boolean | null; last_error: string | null; last_error_at: string | null };
+  release: { version: string; published: boolean; published_at: string | null; created_at: string; android: boolean } | null;
+  space: { db_bytes: number; files_bytes: number; files_count: number };
+  quality: { warnings: number };
+  requests: { pending: number; oldest_at: string | null };
+};
+
+// Limiti del piano gratuito di Supabase
+export const DB_LIMIT = 500 * 1024 * 1024;
+export const FILES_LIMIT = 1024 * 1024 * 1024;
+
+const MIN = 60_000;
+const ago = (iso: string | null | undefined, now: number) => (iso ? now - new Date(iso).getTime() : Infinity);
+const mb = (b: number) => `${Math.round(b / 1024 / 1024)} MB`;
+export const agoText = (iso: string | null | undefined, now: number) => {
+  const m = Math.round(ago(iso, now) / MIN);
+  if (!isFinite(m)) return "mai";
+  if (m < 1) return "adesso";
+  if (m < 60) return `${m} min fa`;
+  const h = Math.round(m / 60);
+  if (h < 48) return `${h} ${h === 1 ? "ora" : "ore"} fa`;
+  return `${Math.round(h / 24)} giorni fa`;
+};
+const looksLikeError = (s: string | null | undefined) => !!s && /errore|error|non riuscit|impossibile|fallit|failed|timeout|401|403|500/i.test(s);
+
+// Ogni quanti minuti gira un'attività (solo le forme usate da DSP: "*/N * * * *", "M */N * * *", "M H * * *")
+export function cronEveryMinutes(schedule: string): number {
+  const [mi, h, dom, mo, dow] = schedule.trim().split(/\s+/);
+  const step = (f: string) => (/^\*\/(\d+)$/.exec(f ?? "")?.[1] ? Number(/^\*\/(\d+)$/.exec(f)![1]) : null);
+  if (step(mi) && h === "*") return step(mi)!;
+  if (mi === "*" && h === "*") return 1;
+  if (/^\d+$/.test(mi) && step(h)) return step(h)! * 60;
+  if (/^\d+$/.test(mi) && h === "*") return 60;
+  if (/^\d+$/.test(mi) && /^\d+$/.test(h) && dom === "*" && mo === "*" && dow === "*") return 24 * 60;
+  return 24 * 60 * 7;   // forma non riconosciuta: soglia larga, nessun falso allarme
+}
+
+const JOB_LABEL: Record<string, string> = {
+  "dsp-twitch": "Twitch (ogni 2 minuti)",
+  "dsp-segnalazioni": "Segnalazioni da Google Sheets (ogni 10 minuti)",
+  "dsp-lmu": "Le Mans Ultimate (ogni giorno)",
+  "dsp-lmu-online": "Gare online LMU (ogni 3 ore)",
+};
+
+export function evaluate(h: Health, now = Date.now()): Item[] {
+  const items: Item[] = [];
+
+  // 1. attività programmate
+  for (const j of h.jobs) {
+    const every = cronEveryMinutes(j.schedule);
+    const title = `Attività: ${JOB_LABEL[j.name] ?? j.name}`;
+    const late = ago(j.last_ok, now) > Math.max(3 * every, 15) * MIN;
+    if (!j.active) items.push({ key: `job:${j.name}`, title, level: "bad", text: "Spenta: non gira più.", advice: "Va riattivata nel database (chiedi a Claude).", at: j.last_run });
+    else if (late) items.push({ key: `job:${j.name}`, title, level: "bad", text: `Nessun giro riuscito da ${agoText(j.last_ok, now).replace(" fa", "")}${j.last_message && j.last_status === "failed" ? ` · ultimo errore: ${j.last_message}` : ""}.`, advice: "Si è fermata: controlla in Supabase o chiedi a Claude.", at: j.last_run });
+    else if (j.failed_24h > 0) items.push({ key: `job:${j.name}`, title, level: "warn", text: `${j.failed_24h} giri falliti su ${j.runs_24h} nelle ultime 24 ore; l'ultimo riuscito ${agoText(j.last_ok, now)}.`, at: j.last_run });
+    else items.push({ key: `job:${j.name}`, title, level: "ok", text: `Ultimo giro ${agoText(j.last_run, now)} · ${j.runs_24h === 1 ? "1 giro nelle ultime 24 ore, riuscito" : `${j.runs_24h} giri nelle ultime 24 ore, tutti riusciti`}.`, at: j.last_run });
+  }
+  if (!h.jobs.length) items.push({ key: "jobs", title: "Attività programmate", level: "bad", text: "Nessuna attività programmata trovata.", advice: "Le sincronizzazioni automatiche non girano: chiedi a Claude." });
+
+  // 2. chiamate alle funzioni server (Supabase conserva le risposte solo per qualche ora: si dice il periodo vero)
+  const x = h.http;
+  const win = (() => {
+    const hrs = x?.since ? Math.max(1, Math.min(24, Math.round(ago(x.since, now) / (60 * MIN)))) : 24;
+    return hrs >= 24 ? "nelle ultime 24 ore" : `nelle ultime ${hrs} ${hrs === 1 ? "ora" : "ore"}`;
+  })();
+  if (!x || x.total_24h === 0) items.push({ key: "http", title: "Chiamate alle funzioni server", level: "ok", text: "Nessuna chiamata registrata nelle ultime ore." });
+  else if (x.total_1h > 0 && x.errors_1h === x.total_1h) items.push({ key: "http", title: "Chiamate alle funzioni server", level: "bad", text: `Tutte le ${x.total_1h} chiamate dell'ultima ora sono fallite${x.last_error ? ` (codice ${x.last_error.status ?? "nessuna risposta"}${x.last_error.message ? `: ${x.last_error.message}` : ""})` : ""}.`, advice: "Le funzioni server non rispondono: controlla i registri delle Edge Functions in Supabase.", at: x.last_error?.at });
+  else if (x.errors_24h > 0) items.push({ key: "http", title: "Chiamate alle funzioni server", level: "warn", text: `${x.errors_24h} su ${x.total_24h} fallite ${win}${x.last_error ? `; l'ultima ${agoText(x.last_error.at, now)} (codice ${x.last_error.status ?? "nessuna risposta"})` : ""}.`, at: x.last_error?.at });
+  else items.push({ key: "http", title: "Chiamate alle funzioni server", level: "ok", text: `${x.total_24h} chiamate ${win}, tutte riuscite.` });
+
+  // 3. Twitch
+  const t = h.twitch;
+  if (!t || !t.channel_set) items.push({ key: "twitch", title: "Twitch", level: "off", text: "Canale non impostato." });
+  else if (ago(t.checked_at, now) > 30 * MIN) items.push({ key: "twitch", title: "Twitch", level: "bad", text: `Non controllato da ${agoText(t.checked_at, now).replace(" fa", "")}.`, advice: "La diretta e i video non si aggiornano: guarda l'attività Twitch qui sopra.", at: t.checked_at });
+  else if (t.last_error) items.push({ key: "twitch", title: "Twitch", level: "warn", text: `Ultimo controllo ${agoText(t.checked_at, now)} con errore: ${t.last_error}`, at: t.checked_at });
+  else items.push({ key: "twitch", title: "Twitch", level: "ok", text: `Controllato ${agoText(t.checked_at, now)}${t.is_live ? " · in diretta adesso" : ""}.`, at: t.checked_at });
+
+  // 4. Segnalazioni
+  const s = h.segnalazioni;
+  if (!s || !s.auto) items.push({ key: "segnalazioni", title: "Segnalazioni (Google Sheets)", level: "off", text: "Importazione automatica spenta." });
+  else if (ago(s.last_at, now) > 60 * MIN) items.push({ key: "segnalazioni", title: "Segnalazioni (Google Sheets)", level: "bad", text: `Nessuna importazione da ${agoText(s.last_at, now).replace(" fa", "")}.`, advice: "Le nuove segnalazioni dei piloti non arrivano in Race Control.", at: s.last_at });
+  else items.push({ key: "segnalazioni", title: "Segnalazioni (Google Sheets)", level: looksLikeError(s.last_result) ? "warn" : "ok", text: `Ultima importazione ${agoText(s.last_at, now)}: ${s.last_result ?? "—"}`, at: s.last_at });
+
+  // 5. Le Mans Ultimate
+  const l = h.lmu;
+  if (!l || !l.auto) items.push({ key: "lmu", title: "Le Mans Ultimate", level: "off", text: "Importazione automatica spenta." });
+  else if (ago(l.last_at, now) > 48 * 60 * MIN) items.push({ key: "lmu", title: "Le Mans Ultimate", level: "bad", text: `Nessuna importazione da ${agoText(l.last_at, now).replace(" fa", "")}.`, advice: "Gli eventi LMU non si aggiornano.", at: l.last_at });
+  else items.push({ key: "lmu", title: "Le Mans Ultimate", level: ago(l.last_at, now) > 26 * 60 * MIN || looksLikeError(l.last_result) ? "warn" : "ok", text: `Ultima importazione ${agoText(l.last_at, now)}: ${l.last_result ?? "—"}`, at: l.last_at });
+
+  // 6. IA di Race Control (gli errori arriveranno con la fase B)
+  const a = h.ai;
+  const used = a.answers_7d + a.suggestions_7d;
+  if (used === 0) items.push({ key: "ai", title: "IA di Race Control", level: "ok", text: "Non usata negli ultimi 7 giorni.", at: a.last_at });
+  else items.push({ key: "ai", title: "IA di Race Control", level: a.reserve_7d > 0 ? "warn" : "ok",
+    text: `${used} risposte negli ultimi 7 giorni${a.reserve_7d > 0 ? `, di cui ${a.reserve_7d} dalla riserva Gemini (Groq era al limite o non ha risposto)` : ", tutte da Groq"} · ultima ${agoText(a.last_at, now)}.`, at: a.last_at });
+
+  // 7. Discord
+  const d = h.discord;
+  if (!d.channels) items.push({ key: "discord", title: "Discord", level: "off", text: "Nessun canale collegato." });
+  else if (d.last3_failed) items.push({ key: "discord", title: "Discord", level: "bad", text: `Le ultime 3 pubblicazioni sono fallite${d.last_error ? `: ${d.last_error}` : ""}.`, advice: "Controlla i canali in Esportazioni → Canali Discord (webhook cancellato o cambiato?).", at: d.last_error_at });
+  else if (d.failed_7d > 0) items.push({ key: "discord", title: "Discord", level: "warn", text: `${d.failed_7d} pubblicazioni fallite su ${d.posts_7d} negli ultimi 7 giorni${d.last_error ? `; l'ultima: ${d.last_error}` : ""}.`, at: d.last_error_at });
+  else items.push({ key: "discord", title: "Discord", level: "ok", text: d.posts_7d ? `${d.posts_7d} pubblicazioni negli ultimi 7 giorni, tutte riuscite.` : `${d.channels} canali collegati; nessuna pubblicazione negli ultimi 7 giorni.` });
+
+  // 8. Aggiornamenti dell'app
+  const r = h.release;
+  if (!r) items.push({ key: "release", title: "Aggiornamenti dell'app", level: "warn", text: "Nessuna versione registrata." });
+  else if (!r.published) items.push({ key: "release", title: "Aggiornamenti dell'app", level: ago(r.created_at, now) > 60 * MIN ? "bad" : "warn", text: `Versione ${r.version} caricata ma non pubblicata (${agoText(r.created_at, now)}).`, advice: ago(r.created_at, now) > 60 * MIN ? "Il rilascio si è fermato a metà: va rilanciato." : "Rilascio in corso.", at: r.created_at });
+  else if (!r.android) items.push({ key: "release", title: "Aggiornamenti dell'app", level: "warn", text: `Versione ${r.version} pubblicata per Windows, senza APK Android.`, at: r.published_at });
+  else items.push({ key: "release", title: "Aggiornamenti dell'app", level: "ok", text: `Versione ${r.version} pubblicata ${agoText(r.published_at, now)} per Windows e Android.`, at: r.published_at });
+
+  // 9. Spazio
+  const sp = h.space;
+  const pct = (v: number, max: number) => Math.round((v / max) * 100);
+  const worst = Math.max(sp.db_bytes / DB_LIMIT, sp.files_bytes / FILES_LIMIT);
+  items.push({ key: "space", title: "Spazio", level: worst > 0.9 ? "bad" : worst > 0.7 ? "warn" : "ok",
+    text: `Database ${mb(sp.db_bytes)} su 500 MB (${pct(sp.db_bytes, DB_LIMIT)}%) · file ${mb(sp.files_bytes)} su 1 GB (${pct(sp.files_bytes, FILES_LIMIT)}%, ${sp.files_count} file).`,
+    advice: worst > 0.7 ? "Vicino al limite del piano gratuito: chiedi a Claude cosa si può pulire." : undefined });
+
+  // 10. Qualità dei dati (solo avvisi, mai rosso)
+  items.push({ key: "quality", title: "Qualità dei dati", level: h.quality.warnings > 0 ? "warn" : "ok",
+    text: h.quality.warnings > 0 ? `${h.quality.warnings} avvisi da controllare.` : "Nessun avviso.",
+    advice: h.quality.warnings > 0 ? "Apri Registro operazioni → Controlli per i dettagli." : undefined });
+
+  // 11. Richieste di accesso dei piloti
+  const q = h.requests;
+  items.push({ key: "requests", title: "Richieste di accesso dei piloti", level: q.pending > 0 && ago(q.oldest_at, now) > 3 * 24 * 60 * MIN ? "warn" : "ok",
+    text: q.pending > 0 ? `${q.pending} in attesa, la più vecchia ${agoText(q.oldest_at, now)}.` : "Nessuna richiesta in attesa.",
+    advice: q.pending > 0 ? "Si approvano in Anagrafica iscritti." : undefined });
+
+  return items;
+}
+
+export const summary = (items: Item[]) => {
+  const bad = items.filter((i) => i.level === "bad").length, warn = items.filter((i) => i.level === "warn").length;
+  return { bad, warn, level: (bad ? "bad" : warn ? "warn" : "ok") as Level,
+    text: bad + warn === 0 ? "Tutto funziona" : `${bad + warn} ${bad + warn === 1 ? "cosa" : "cose"} da controllare` };
+};

@@ -4,6 +4,17 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.40.0 – 02/12/2026
+Nuova pagina "Salute del sistema" per gli amministratori.
+- **Salute del sistema** (menu Amministrazione): un semaforo 🟢 🟡 🔴 per tutto ciò che lavora in automatico:
+  - sincronizzazioni di Twitch, Segnalazioni e Le Mans Ultimate;
+  - funzioni server e IA di Race Control;
+  - pubblicazioni su Discord e aggiornamenti dell'app;
+  - spazio usato rispetto al piano gratuito, avvisi sulla qualità dei dati, richieste di accesso in attesa.
+
+  Ogni voce dice cosa non va e cosa fare. La pagina si aggiorna da sola ogni minuto.
+- **Dashboard**: per gli amministratori, una riga "Sistema: tutto funziona" (o "N cose da controllare") che porta alla pagina.
+
 ### 0.39.1 – 02/12/2026
 Controlli sui dati più utili e penalità protette per categoria.
 - **Giudici per categoria**: le penalità applicate ai risultati (secondi, posizioni, squalifiche, punti) ora rispettano il limite di categoria del giudice, come già decisioni e segnalazioni.

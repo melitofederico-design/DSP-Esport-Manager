@@ -28,3 +28,15 @@ create function net.http_get(
 ) returns bigint language sql as $$
   insert into net.http_request_queue (method, url, headers) values ('GET', url, headers) returning id
 $$;
+
+-- risposte alle richieste (come nel vero pg_net): lette dalla pagina "Salute del sistema"
+create table net._http_response (
+  id           bigint,
+  status_code  integer,
+  content_type text,
+  headers      jsonb,
+  content      text,
+  timed_out    boolean,
+  error_msg    text,
+  created      timestamptz not null default now()
+);
