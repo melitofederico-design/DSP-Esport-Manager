@@ -4,6 +4,15 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.42.0 – 02/12/2026
+Avvisi automatici su Discord per gli amministratori.
+- **Avvisi di sistema**: se una voce della "Salute del sistema" diventa rossa, parte un messaggio nel canale Discord degli amministratori. Succede per esempio se si ferma una sincronizzazione, se l'IA non risponde, se un aggiornamento si blocca a metà o se lo spazio è quasi esaurito.
+  - Il controllo gira ogni 10 minuti.
+  - Finché la voce resta rossa arriva al massimo un avviso ogni 6 ore; quando torna a posto arriva il messaggio "Tornato a posto".
+  - I messaggi non contengono dati dei piloti né menzioni (@everyone).
+- **Come attivarli**: in Esportazioni → Canali Discord collega il canale degli amministratori e spunta **"Avvisi di sistema (amministratori)"**.
+- **Registro eventi**: gli eventi più vecchi di 30 giorni si cancellano da soli.
+
 ### 0.41.0 – 02/12/2026
 Salute del sistema: registro degli eventi.
 - **IA di Race Control**: la pagina "Salute del sistema" ora vede anche le richieste rimaste senza risposta, non solo quelle arrivate dalla riserva. Se l'ultima richiesta è fallita il semaforo diventa rosso e spiega cosa fare.

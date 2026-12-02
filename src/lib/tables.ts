@@ -17,7 +17,7 @@ export const TABLE_KINDS: { value: TableKind; label: string; topic: Topic }[] = 
   { value: "stats", label: "Statistiche piloti", topic: "stats" },
   { value: "penalties", label: "Decisioni dei giudici", topic: "decisions" },
 ];
-export type Topic = "results" | "standings" | "calendar" | "decisions" | "stats" | "live" | "lmu" | "announcements";
+export type Topic = "results" | "standings" | "calendar" | "decisions" | "stats" | "live" | "lmu" | "announcements" | "system";
 export const TOPICS: { value: Topic; label: string }[] = [
   { value: "results", label: "Risultati" },
   { value: "standings", label: "Classifiche" },
@@ -27,6 +27,7 @@ export const TOPICS: { value: Topic; label: string }[] = [
   { value: "stats", label: "Statistiche" },
   { value: "live", label: "Dirette Twitch" },
   { value: "lmu", label: "Le Mans Ultimate" },
+  { value: "system", label: "Avvisi di sistema (amministratori)" },
 ];
 
 const RES_STATUS: Record<string, string> = { classified: "", dnf: "DNF", dnp: "DNP", dsq: "DSQ" };

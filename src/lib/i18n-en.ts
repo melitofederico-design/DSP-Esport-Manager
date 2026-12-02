@@ -281,6 +281,7 @@ export const EN: Record<string, string> = {
   "Invia email": "Send email",
   "Preparo l'anteprima…": "Preparing preview…",
   "Salute del sistema": "System health",
+  "Avvisi di sistema (amministratori)": "System alerts (administrators)",
   "Ultimi eventi delle funzioni server": "Latest server function events",
   "Nessun evento registrato.": "No events recorded.",
   "Ricontrolla": "Check again",
