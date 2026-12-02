@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.41.0** (02/12/2026)
+**Versione attuale: 0.42.0** (02/12/2026)
 
 ---
 
@@ -104,6 +104,7 @@ Stato sul database DSP: **tutte eseguite, tutti i test superati**.
 | 0044 | `migrations/0044_audit_penalita_e_controlli.sql` | Audit: penalità sui risultati limitate alla categoria del giudice; nuovi controlli (distacchi impossibili, tempo del vincitore, gare passate in programma, disputate senza risultato); niente falsi avvisi sui punti PNG letti male | `tests/0044_audit_penalita_e_controlli_tests.sql` (18) |
 | 0045 | `migrations/0045_salute_del_sistema.sql` | Salute del sistema (fase A): funzione `system_health()` in sola lettura, solo per amministratori (attività programmate, chiamate, sincronizzazioni, IA, Discord, aggiornamenti, spazio, qualità dati) | `tests/0045_salute_del_sistema_tests.sql` (9) |
 | 0046 | `migrations/0046_registro_eventi.sql` | Registro eventi di sistema (fase B): tabella `system_events` scritta solo dalle funzioni server (race-control-ai, aggiornamenti, discord-post), letta solo dagli amministratori; `system_health()` con errori dell'IA e ultimi eventi | `tests/0046_registro_eventi_tests.sql` (8) |
+| 0047 | `migrations/0047_avvisi_di_sistema.sql` | Salute del sistema (fase C): argomento "system" per i canali Discord, attività `dsp-allarmi` ogni 10 minuti (avviso nel canale degli amministratori quando una voce è rossa, al massimo ogni 6 ore, e "tornato a posto"), eventi cancellati dopo 30 giorni | `tests/0047_avvisi_di_sistema_tests.sql` (14, solo database di prova) |
 
 I dati personali (email, telefoni) non stanno nel repository: sono stati caricati una volta con un file a parte.
 

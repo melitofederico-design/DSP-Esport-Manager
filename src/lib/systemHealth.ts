@@ -22,7 +22,7 @@ export type Health = {
   events?: { errors_24h: number; warnings_24h: number; recent: SysEvent[] };
 };
 export type SysEvent = { at: string; source: string; level: "info" | "warning" | "error"; message: string };
-export const SOURCE_LABEL: Record<string, string> = { "race-control-ai": "IA di Race Control", aggiornamenti: "Aggiornamenti", "discord-post": "Discord" };
+export const SOURCE_LABEL: Record<string, string> = { "race-control-ai": "IA di Race Control", aggiornamenti: "Aggiornamenti", "discord-post": "Discord", avvisi: "Avvisi su Discord" };
 
 // Limiti del piano gratuito di Supabase
 export const DB_LIMIT = 500 * 1024 * 1024;
@@ -59,6 +59,7 @@ const JOB_LABEL: Record<string, string> = {
   "dsp-segnalazioni": "Segnalazioni da Google Sheets (ogni 10 minuti)",
   "dsp-lmu": "Le Mans Ultimate (ogni giorno)",
   "dsp-lmu-online": "Gare online LMU (ogni 3 ore)",
+  "dsp-allarmi": "Avvisi su Discord e pulizia del registro (ogni 10 minuti)",
 };
 
 export function evaluate(h: Health, now = Date.now()): Item[] {
