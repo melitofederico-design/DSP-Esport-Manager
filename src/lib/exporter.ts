@@ -25,12 +25,13 @@ export type Table = {
 export async function saveBytes(name: string, bytes: Uint8Array): Promise<string | null> {
   if (isTauri && !isAndroid) return (await invoke<boolean>("save_file", { name, data: Array.from(bytes) })) ? "" : null;
   if (isTauri && isAndroid) {
-    // byte "grezzi" + nome nell'intestazione (una lista JSON di numeri era troppo pesante per il telefono);
-    // se Android non risponde entro 30 secondi lo si dice, invece di restare fermi senza messaggi
+    // il file viaggia come testo base64: sul telefono il canale verso Android accetta solo testo (i byte
+    // "grezzi" non arrivano, una lista JSON di numeri era troppo pesante). Se Android non risponde entro
+    // 30 secondi lo si dice, invece di restare fermi senza messaggi
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("il telefono non ha risposto entro 30 secondi")), 30000); });
     try {
-      return await Promise.race([invoke<string>("save_file_android", bytes, { headers: { "x-file-name": encodeURIComponent(name) } }), late]);
+      return await Promise.race([invoke<string>("save_file_android", { name, data: toBase64(bytes) }), late]);
     } catch (e) {
       throw new Error(`il telefono non ha salvato il file (${e instanceof Error ? e.message : String(e)}). Con Android 10 o precedenti usa l'app dal computer.`);
     } finally {
@@ -50,6 +51,13 @@ export async function saveBytes(name: string, bytes: Uint8Array): Promise<string
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   return "";
+}
+
+// Byte -> base64, a pezzi (String.fromCharCode con milioni di argomenti supera i limiti del browser)
+export function toBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
 }
 
 // Messaggio da mostrare dopo il salvataggio, es. "Immagine salvata in Galleria, album «DSP eSport»."

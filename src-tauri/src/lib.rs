@@ -94,43 +94,26 @@ async fn save_file(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result
 // all'archivio multimediale. Il nome viene ripulito (niente cartelle) e non si sovrascrive mai un file:
 // se esiste già si aggiunge " (2)", " (3)"... Restituisce dove è stato salvato.
 //
-// I byte arrivano "grezzi" (corpo della chiamata) e il nome nell'intestazione x-file-name (codificato
-// come negli indirizzi web): prima arrivavano come lista JSON di numeri, enorme per un'immagine, e su
-// alcuni telefoni la chiamata non rispondeva più. Il comando è async: non blocca il thread principale.
+// Il file arriva come testo base64: sui telefoni il canale tra app e Android accetta solo testo (JSON),
+// i byte "grezzi" non arrivano e una lista JSON di numeri era troppo pesante. Il comando è async: non
+// blocca il thread principale (prima, su Android 16, la chiamata restava senza risposta).
 #[cfg(mobile)]
 #[tauri::command]
-async fn save_file_android(request: tauri::ipc::Request<'_>) -> Result<String, String> {
-    let name = request
-        .headers()
-        .get("x-file-name")
-        .and_then(|v| v.to_str().ok())
-        .map(percent_decode)
-        .unwrap_or_default();
-    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
-        return Err("il contenuto del file non è arrivato".into());
-    };
-    write_public_file(std::path::Path::new("/storage/emulated/0"), &name, data)
+async fn save_file_android(name: String, data: String) -> Result<String, String> {
+    let bytes = decode_base64(&data)?;
+    write_public_file(std::path::Path::new("/storage/emulated/0"), &name, &bytes)
 }
 
-// "%C3%A8" -> "è" (nome del file nell'intestazione)
 #[cfg_attr(not(any(mobile, test)), allow(dead_code))]
-fn percent_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            let hex = |c: u8| (c as char).to_digit(16);
-            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
-                out.push((h * 16 + l) as u8);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(b[i]);
-        i += 1;
+fn decode_base64(data: &str) -> Result<Vec<u8>, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data.trim())
+        .map_err(|e| format!("contenuto del file non valido ({e})"))?;
+    if bytes.is_empty() {
+        return Err("il file è vuoto".into());
     }
-    String::from_utf8_lossy(&out).into_owned()
+    Ok(bytes)
 }
 
 #[cfg_attr(not(any(mobile, test)), allow(dead_code))]
@@ -170,10 +153,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nome_decodificato() {
-        assert_eq!(percent_decode("Classifica%20piloti%20F1%20%C3%A8.png"), "Classifica piloti F1 è.png");
-        assert_eq!(percent_decode("100%"), "100%");
-        assert_eq!(percent_decode("a%zzb"), "a%zzb");
+    fn base64_del_file() {
+        assert_eq!(decode_base64("iVBORw0KGgo=").unwrap(), vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10]);
+        assert!(decode_base64("non è base64!").is_err());
+        assert!(decode_base64("").is_err());
     }
 
     #[test]
