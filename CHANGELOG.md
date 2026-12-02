@@ -4,6 +4,21 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.44.0 – 02/12/2026
+La carriera arriva anche ai piloti, con il confronto e l'immagine.
+- **Area pilota → La mia carriera**: ogni pilota vede la sua scheda carriera completa:
+  - titoli e vittorie dal 2017;
+  - numeri dal 2026, stagione per stagione;
+  - Le Mans Ultimate;
+  - penalità e patente, visibili solo a lui.
+  
+  Può aprire anche la carriera degli altri piloti e dei team: di loro vede tutto tranne penalità e patente.
+- **Confronta con**: nella scheda carriera scegli un secondo pilota. Esce un confronto voce per voce (titoli, vittorie, podi, pole, giri veloci, punti, arrivo medio…) e in verde c'è chi è meglio. Le medie contano solo con almeno 5 gare.
+- **Immagine della carriera e del confronto**: il pulsante "Immagine" crea la scheda nello stile DSP, da vedere in anteprima e scaricare.
+  - Lo staff può anche pubblicarla su Discord, nei canali con l'argomento "Statistiche".
+  - Nelle immagini non ci sono mai penalità e patente.
+- Lo storico della Hall of Fame ora è collegato ai piloti: titoli e vittorie dal 2017 compaiono nelle schede carriera. I piloti storici sono in anagrafica come "non attivi".
+
 ### 0.43.0 – 02/12/2026
 Statistiche di carriera.
 - **Statistiche → Carriera**: la scheda completa di un pilota su tutte le stagioni:

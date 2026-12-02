@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
+import DiscordPublish from "./DiscordPublish";
 import DriverTag from "./DriverTag";
+import Modal from "./Modal";
+import ZoomImage from "./ZoomImage";
+import { renderTablesPng } from "../lib/discord";
+import { saveBytes, savedText, type Table } from "../lib/exporter";
 import { itDate } from "../lib/options";
 import { supabase } from "../lib/supabase";
-import { BOARDS, leaderboard, minutesText, MIN_RACES_FOR_AVERAGES, pct, seasonText, type CareerRow, type DriverCareer, type TeamCareer } from "../lib/career";
+import { BOARDS, careerTables, compareCareers, compareTable, leaderboard, minutesText, MIN_RACES_FOR_AVERAGES, pct, seasonText,
+  type CareerRow, type DriverCareer, type TeamCareer } from "../lib/career";
 
 // Statistiche di carriera (dentro la pagina Statistiche, per non duplicare moduli):
 // - scheda di un pilota o di un team su tutte le stagioni;
 // - record di sempre con i numeri gara per gara dell'app (titoli e vittorie storiche restano nella Hall of Fame).
 // Dati: dsp.driver_career / team_career / career_totals / career_drivers / career_teams (migrazione 0048).
+// Lo stesso componente è usato nell'area pilota ("La mia carriera"): niente moduli doppi.
 
 type Opt = { id: string; label: string; color?: string | null };
 const Tile = ({ label, value, hint }: { label: string; value: string | number; hint?: string }) => (
@@ -15,7 +22,8 @@ const Tile = ({ label, value, hint }: { label: string; value: string | number; h
 );
 
 // ------------------------------------------------------------------ scheda carriera (pilota o team)
-export function CareerView({ driverId, onDriver, go }: { driverId: string; onDriver: (id: string) => void; go?: (page: string) => void }) {
+// discord = false nell'area pilota: i piloti scaricano l'immagine ma non pubblicano nei canali DSP
+export function CareerView({ driverId, onDriver, go, discord = true }: { driverId: string; onDriver: (id: string) => void; go?: (page: string) => void; discord?: boolean }) {
   const [mode, setMode] = useState<"driver" | "team">("driver");
   const [drivers, setDrivers] = useState<Opt[]>([]);
   const [teams, setTeams] = useState<Opt[]>([]);
@@ -24,6 +32,8 @@ export function CareerView({ driverId, onDriver, go }: { driverId: string; onDri
   const [team, setTeam] = useState<TeamCareer | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [vsId, setVsId] = useState("");           // confronto con un altro pilota
+  const [vs, setVs] = useState<DriverCareer | null>(null);
 
   useEffect(() => {
     void supabase.rpc("career_drivers").then(({ data }) => setDrivers(((data ?? []) as { driver_id: string; nickname: string; active: boolean }[])
@@ -42,6 +52,16 @@ export function CareerView({ driverId, onDriver, go }: { driverId: string; onDri
     });
     return () => { alive = false; };
   }, [driverId, mode]);
+
+  useEffect(() => {
+    if (mode !== "driver" || !vsId || vsId === driverId) { setVs(null); return; }
+    let alive = true;
+    void supabase.rpc("driver_career", { p_driver: vsId }).then(({ data, error }) => {
+      if (!alive) return;
+      if (error) setErr(error.message); else setVs(data as DriverCareer | null);
+    });
+    return () => { alive = false; };
+  }, [vsId, driverId, mode]);
 
   useEffect(() => {
     if (mode !== "team" || !teamId) { setTeam(null); return; }
@@ -76,18 +96,27 @@ export function CareerView({ driverId, onDriver, go }: { driverId: string; onDri
             </select>
           </label>
         )}
+        {mode === "driver" && driverId && (
+          <label>Confronta con
+            <select value={vsId} onChange={(e) => setVsId(e.target.value)}>
+              <option value="">— nessuno —</option>
+              {drivers.filter((d) => d.id !== driverId).map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+            </select>
+          </label>
+        )}
       </div>
       {err && <p className="alert">{err}</p>}
       {busy && <p className="muted">Caricamento…</p>}
       {mode === "driver" && !driverId && <p className="muted">Scegli un pilota, oppure clicca un nome nella scheda Stagione o nei Record.</p>}
-      {mode === "driver" && career && !busy && <DriverCareerCard c={career} go={go} />}
+      {mode === "driver" && career && !busy && vs && vsId !== driverId && <CareerCompare a={career} b={vs} discord={discord} onClose={() => setVsId("")} />}
+      {mode === "driver" && career && !busy && <DriverCareerCard c={career} go={go} discord={discord} />}
       {mode === "team" && !teamId && <p className="muted">Scegli un team.</p>}
       {mode === "team" && team && !busy && <TeamCareerCard t={team} onDriver={(id) => { setMode("driver"); onDriver(id); }} />}
     </div>
   );
 }
 
-function DriverCareerCard({ c, go }: { c: DriverCareer; go?: (page: string) => void }) {
+function DriverCareerCard({ c, go, discord }: { c: DriverCareer; go?: (page: string) => void; discord: boolean }) {
   const t = c.totals;
   const driverTitles = c.titles.filter((x) => x.kind === "driver"), teamTitles = c.titles.filter((x) => x.kind === "constructor");
   const allRaces = t.races + t.dnp;
@@ -100,6 +129,7 @@ function DriverCareerCard({ c, go }: { c: DriverCareer; go?: (page: string) => v
           {t.first_race ? `Prima gara con l'app: ${itDate(t.first_race)}` : "Nessuna gara ufficiale nell'app"}
         </span>
       </div>
+      <CareerShare tables={careerTables(c)} discord={discord} />
 
       <div className="tiles career-tiles">
         <Tile label="Titoli piloti" value={driverTitles.length} />
@@ -245,6 +275,77 @@ function TeamCareerCard({ t, onDriver }: { t: TeamCareer; onDriver: (id: string)
         </div>
       )}
     </>
+  );
+}
+
+// ------------------------------------------------------------------ confronto tra due piloti
+function CareerCompare({ a, b, discord, onClose }: { a: DriverCareer; b: DriverCareer; discord: boolean; onClose: () => void }) {
+  const rows = compareCareers(a, b);
+  const wa = rows.filter((r) => r.better === "a").length, wb = rows.filter((r) => r.better === "b").length;
+  return (
+    <div className="card career-compare">
+      <div className="career-compare-head">
+        <h3>Confronto di carriera</h3>
+        <button className="btn small" onClick={onClose}>Chiudi confronto</button>
+      </div>
+      <CareerShare tables={[compareTable(a, b)]} discord={discord} />
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Voce</th><th>{a.driver.nickname}</th><th>{b.driver.nickname}</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label}>
+                <td>{r.label}</td>
+                <td className={r.better === "a" ? "cmp-better" : ""}>{r.text(r.a)}</td>
+                <td className={r.better === "b" ? "cmp-better" : ""}>{r.text(r.b)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><td>Voci in cui è davanti</td><td><strong>{wa}</strong></td><td><strong>{wb}</strong></td></tr></tfoot>
+        </table>
+      </div>
+      <p className="muted small" style={{ margin: "8px 0 0" }}>
+        In verde chi è meglio. Arrivo medio e posizioni guadagnate contano solo con almeno {MIN_RACES_FOR_AVERAGES} gare. Penalità e patente non sono nel confronto.
+      </p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ immagine della scheda (anteprima, scarica, Discord)
+function CareerShare({ tables, discord }: { tables: Table[]; discord: boolean }) {
+  const [preview, setPreview] = useState<{ url: string; png: Blob } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
+  const name = `${tables[0]?.title ?? "Carriera"}`.replace(/[\\/:*?"<>|]+/g, "-").trim();
+
+  async function show() {
+    setBusy(true); setMsg(null);
+    try { const png = await renderTablesPng(tables); setPreview({ url: URL.createObjectURL(png), png }); }
+    catch (e) { setMsg({ ok: false, text: `Anteprima non riuscita: ${e instanceof Error ? e.message : String(e)}` }); }
+    setBusy(false);
+  }
+  async function save(png: Blob) {
+    try {
+      const where = await saveBytes(`${name}.png`, new Uint8Array(await png.arrayBuffer()));
+      setMsg(where === null ? null : { ok: true, text: savedText("image", where) });
+    } catch (e) { setMsg({ ok: false, text: `Salvataggio non riuscito: ${e instanceof Error ? e.message : String(e)}` }); }
+  }
+  return (
+    <div className="actions career-share">
+      <button className="btn" disabled={busy} onClick={() => void show()}>{busy ? "Preparo l'immagine…" : "Immagine"}</button>
+      {discord && <DiscordPublish tables={tables} topic="stats" />}
+      {msg && <p className={msg.ok ? "ok" : "alert"} style={{ margin: 0 }}>{msg.text}</p>}
+      {preview && (
+        <Modal kicker="Anteprima" title={tables[0]?.title ?? "Carriera"} size="wide" onClose={() => setPreview(null)}
+          footer={<>
+            <button className="btn" onClick={() => setPreview(null)}>Chiudi</button>
+            <button className="btn primary" onClick={() => { const b = preview.png; setPreview(null); void save(b); }}>Scarica immagine</button>
+          </>}>
+          <ZoomImage src={preview.url} alt="Anteprima dell'immagine della carriera" />
+        </Modal>
+      )}
+    </div>
   );
 }
 

@@ -6,7 +6,7 @@ import Settings from "../pages/Settings";
 import wordmark from "../assets/dsp-logo-testo.jpg";
 import { useAuth } from "../lib/auth";
 import { call, type J } from "./api";
-import { Availability, CalendarPage, Hall, Home, Licence, Lmu, Reports, ResultsPage, StandingsPage, StatsPage } from "./pages";
+import { Availability, CalendarPage, CareerPage, Hall, Home, Licence, Lmu, Reports, ResultsPage, StandingsPage, StatsPage } from "./pages";
 
 // Area pilota: separata dalla gestione. Il pilota vede solo i propri dati e quelli pubblici.
 const PAGES = [
@@ -15,6 +15,7 @@ const PAGES = [
   { key: "results", label: "Risultati di gara" },
   { key: "standings", label: "Classifiche" },
   { key: "stats", label: "Le mie statistiche" },
+  { key: "career", label: "La mia carriera" },
   { key: "licence", label: "Patente e decisioni" },
   { key: "availability", label: "Indisponibilità" },
   { key: "reports", label: "Segnalazioni" },
@@ -22,11 +23,11 @@ const PAGES = [
   { key: "hall", label: "Hall of Fame" },
 ] as const;
 export type PageKey = (typeof PAGES)[number]["key"];
-const ICON: Record<string, string> = { home: "dashboard", calendar: "calendar", results: "results", standings: "standings", stats: "statistics",
+const ICON: Record<string, string> = { home: "dashboard", calendar: "calendar", results: "results", standings: "standings", stats: "statistics", career: "hall_of_fame",
   licence: "licenses", availability: "calendar", reports: "race_control", lmu: "endurance", hall: "hall_of_fame" };
 const item = (k: PageKey) => ({ key: k, label: PAGES.find((p) => p.key === k)!.label, icon: ICON[k] });
 const GROUPS: NavGroup[] = [
-  { key: "p-season", label: "Campionato", icon: "g_season", items: (["calendar", "results", "standings", "stats", "hall"] as PageKey[]).map(item) },
+  { key: "p-season", label: "Campionato", icon: "g_season", items: (["calendar", "results", "standings", "stats", "career", "hall"] as PageKey[]).map(item) },
   { key: "p-rc", label: "Patente e segnalazioni", icon: "g_licence", items: (["licence", "availability", "reports"] as PageKey[]).map(item) },
   { key: "p-lmu", label: "Le Mans Ultimate", icon: "g_lmu", items: (["lmu"] as PageKey[]).map(item) },
 ];
@@ -69,6 +70,7 @@ export default function PilotaApp() {
         {page === "results" && <ResultsPage {...ctx} />}
         {page === "standings" && <StandingsPage {...ctx} />}
         {page === "stats" && <StatsPage {...ctx} />}
+        {page === "career" && <CareerPage {...ctx} />}
         {page === "licence" && <Licence {...ctx} />}
         {page === "availability" && <Availability {...ctx} />}
         {page === "reports" && <Reports {...ctx} />}
