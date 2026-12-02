@@ -177,6 +177,33 @@ Dal 23/11/2026 il modulo Google già in uso per le segnalazioni (uno per categor
 6. Una "Risposta a Segnalazione" si collega alla segnalazione originale tramite l'ID che il modulo genera per ogni riga (colonna "ID GENERATO"/"ID SEGNALAZIONE"); se il pilota lo digita in modo errato o non lo compila, la risposta non viene collegata e resta visibile nell'esito del controllo, per essere gestita a mano.
 7. Round non ancora presenti nel calendario, o scritti in modo non riconoscibile, vengono saltati e segnalati nell'esito del controllo (non creano segnalazioni sbagliate).
 
+## Backup del database
+
+Il piano gratuito di Supabase non fa backup. Ogni domenica notte il workflow **"Backup database (settimanale)"**
+(`.github/workflows/backup-db.yml`) fa una copia completa del database. La copia contiene tre file, come consiglia Supabase:
+ruoli (`roles.sql`), struttura (`schema.sql`) e dati (`data.sql`).
+- La copia **è cifrata** (AES-256) perché contiene i dati personali dei piloti: si apre solo con la frase segreta.
+- La copia resta negli *Artifacts* dell'esecuzione per **90 giorni**, cioè circa 13 copie.
+- Se una copia fallisce, GitHub manda un'email al proprietario del repository.
+- Si può lanciare anche a mano: Actions → "Backup database (settimanale)" → **Run workflow**.
+
+**Da fare una volta sola** (GitHub → Settings → Secrets and variables → Actions → *New repository secret*):
+1. `SUPABASE_DB_URL`: su Supabase premi **Connect** e scegli **Session pooler**. Copia la stringa
+   `postgresql://postgres.ifavpgrthpnfximuykaf:[YOUR-PASSWORD]@…pooler.supabase.com:5432/postgres` e metti al posto di
+   `[YOUR-PASSWORD]` la password del database. Se l'hai dimenticata, la reimposti da Project Settings → Database.
+   Se la password contiene simboli come `@ : / ? #`, conviene sceglierne una con solo lettere e numeri.
+2. `BACKUP_PASSPHRASE`: una frase lunga a scelta, almeno 16 caratteri. **Conservala anche fuori da GitHub**, per esempio
+   nel gestore di password: senza questa frase la copia non si può aprire.
+
+**Ripristino** (solo in caso di disastro, meglio con l'aiuto di Claude Code):
+1. Scarica l'artifact dall'esecuzione che vuoi e apri il file `.gpg`:
+   `gpg -d dsp-backup-AAAA-MM-GG.tar.gz.gpg | tar xz` (chiede la frase segreta).
+2. Su un progetto Supabase **nuovo o vuoto**, carica in ordine `roles.sql`, `schema.sql` e `data.sql`,
+   seguendo la guida di Supabase "Restore a backup" (`psql … --single-transaction --variable ON_ERROR_STOP=1`).
+3. Ripubblica le Edge Functions e reinserisci i segreti di Supabase: non sono nel database.
+
+I file caricati (Storage, per esempio le immagini) non sono nella copia: sono già salvati altrove, come le Release su GitHub.
+
 ## Sicurezza
 
 - Nell'app c'è solo la chiave **pubblica** di Supabase. La chiave segreta (service_role) non va mai nell'app né su GitHub.

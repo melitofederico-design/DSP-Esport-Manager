@@ -1,0 +1,78 @@
+name: Backup database (settimanale)
+
+# Copia completa del database vero (Supabase), ogni domenica notte e a richiesta.
+# Il piano gratuito di Supabase non fa backup: questa è l'unica copia di sicurezza.
+# - Tre file, come consigliato da Supabase: ruoli, struttura (schema) e dati.
+# - Contiene dati personali dei piloti: il pacchetto viene CIFRATO (AES-256) prima di
+#   uscire dalla macchina di GitHub e si apre solo con la frase segreta BACKUP_PASSPHRASE.
+# - Resta negli "Artifacts" di questa esecuzione per 90 giorni (circa 13 copie settimanali).
+# Segreti del repository (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL    = stringa "Session pooler" di Supabase (Connect), con la password del database
+#   BACKUP_PASSPHRASE  = frase lunga a scelta; tenetela anche in un posto sicuro fuori da GitHub
+# Come si riapre e si ripristina: README, "Backup del database".
+on:
+  schedule:
+    - cron: "17 2 * * 0"     # domenica 03:17 ora italiana (04:17 con l'ora legale)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-db
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Controllo dei segreti
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Mancano i segreti SUPABASE_DB_URL e/o BACKUP_PASSPHRASE (vedi README, 'Backup del database')."
+            exit 1
+          fi
+          if [ "${#BACKUP_PASSPHRASE}" -lt 16 ]; then
+            echo "::error::BACKUP_PASSPHRASE troppo corta: servono almeno 16 caratteri."
+            exit 1
+          fi
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Copia del database
+        run: |
+          set -euo pipefail
+          mkdir -p backup
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/roles.sql --role-only
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/data.sql --use-copy --data-only
+          # controllo minimo: la copia deve contenere le tabelle del gestionale con dei dati
+          grep -Eq 'CREATE TABLE.*"?dsp"?\."?drivers"? ' backup/schema.sql || { echo "::error::Nello schema manca dsp.drivers"; exit 1; }
+          grep -Eq '^COPY "?dsp"?\."?drivers"? ' backup/data.sql || { echo "::error::Nei dati manca dsp.drivers"; exit 1; }
+          echo "Dimensioni:"; ls -l backup
+
+      - name: Cifratura
+        run: |
+          set -euo pipefail
+          NAME="dsp-backup-$(date -u +%Y-%m-%d)"
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+          tar czf "$NAME.tar.gz" -C backup .
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 -o "$NAME.tar.gz.gpg" "$NAME.tar.gz"
+          # prova che si riapre con la stessa frase, poi niente in chiaro resta sul disco
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 -d "$NAME.tar.gz.gpg" | tar tzf - > /dev/null
+          rm -rf backup "$NAME.tar.gz"
+          ls -l "$NAME.tar.gz.gpg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.tar.gz.gpg
+          retention-days: 90
+          if-no-files-found: error
