@@ -4,6 +4,11 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.44.3 – 02/12/2026
+- **Salvare dal telefono Android**: corretto l'errore "il contenuto del file non è arrivato" su "Scarica immagine", "Salva PDF" e "Scarica Excel". Ora il file arriva davvero al telefono:
+  - immagini nella Galleria, album "DSP eSport";
+  - PDF ed Excel in Download › DSP eSport.
+
 ### 0.44.2 – 02/12/2026
 - **Salvare dal telefono Android**: su alcuni telefoni "Scarica immagine", "Salva PDF" e "Scarica Excel" non facevano niente, senza nessun messaggio. Ora il file arriva al telefono in modo molto più leggero e il salvataggio non blocca l'app:
   - immagini nella Galleria, album "DSP eSport";
