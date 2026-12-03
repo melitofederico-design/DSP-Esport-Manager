@@ -4,6 +4,9 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.46.5 – 03/12/2026
+- **Lettura dei PNG dei risultati**: ora legge anche gli screenshot presi dalla diretta Twitch. Prima, se la scritta "PTI." in alto a destra si leggeva male, l'app non trovava la tabella e riempiva le righe con lettere senza senso. Adesso trova la tabella e legge piloti, scuderie, griglia, soste, distacchi e punti.
+
 ### 0.46.4 – 03/12/2026
 - **Scarica immagine su Android**: corretto l'errore "File exists" che su alcuni telefoni bloccava il salvataggio. Se il telefono dice che il nome è già occupato, l'immagine si salva con il nome successivo, ad esempio "Classifica piloti (2)". Nessun file esistente viene sovrascritto.
 

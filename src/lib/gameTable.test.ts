@@ -25,6 +25,11 @@ describe("findHeader", () => {
     const en = ["POS.", "DRIVER", "TEAM", "GRID", "STOPS", "BEST", "TIME", "PTS."].map((t, i) => W(t, 500 + i * 150, 223, 560 + i * 150, 238));
     expect(findHeader(en)).not.toBeNull();
   });
+  it("trova la tabella anche se \"PTI.\" viene letto \"PT.\" (screenshot da Twitch)", () => {
+    const h = findHeader(header.map((w) => (w.t === "PTI." ? { ...w, t: "PT." } : w)))!;
+    expect(h).not.toBeNull();
+    expect(h.pts.x0).toBe(1686);
+  });
   it("senza intestazioni (vecchio PNG DSP) risponde null", () => {
     expect(findHeader([...title, ...rows14])).toBeNull();
     expect(findHeader(header.filter((w) => w.t !== "TEMPO"))).toBeNull();
