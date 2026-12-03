@@ -31,6 +31,7 @@ import Licenses from "./pages/Licenses";
 import Exports from "./pages/Exports";
 import Announcements from "./pages/Announcements";
 import BottomBar from "./components/BottomBar";
+import ErrorBoundary from "./components/ErrorBoundary";
 import Twitch from "./pages/Twitch";
 import Endurance from "./pages/Endurance";
 import AuditLog from "./pages/AuditLog";
@@ -109,7 +110,7 @@ export default function App() {
   return (
     <div className={`app${menuOpen ? " menu-open" : ""}`}>
       <div className="menu-veil" onClick={() => setMenuOpen(false)} />
-      <BottomBar page={page} setPage={go} visible={visibleAll.map((m) => m.key)} onMore={() => setMenuOpen(true)} />
+      <BottomBar page={page} setPage={go} items={[{ key: "dashboard", label: "Home" }, ...visibleAll.filter((m) => m.key === "calendar" || m.key === "standings").map((m) => ({ key: m.key, label: m.key === "calendar" ? "Calendario" : "Classifiche" }))]} onMore={() => setMenuOpen(true)} />
       <aside className="sidebar">
         <img src={wordmark} alt="DSP eSport Community" className="side-logo" />
         {games.length > 0 && (
@@ -126,6 +127,7 @@ export default function App() {
         onMenu={() => setMenuOpen(true)} onSettings={() => go("settings")} onSignOut={signOut} />
       <main className="content">
         <UpdateBanner />
+        <ErrorBoundary key={page} onHome={() => go("dashboard")}>
         {page === "dashboard" && <Dashboard go={setPage} />}
         {page === "settings" && <Settings roleLabel={roleLabel} />}
         {page === "users" && profile.role === "admin" && <Users />}
@@ -152,6 +154,7 @@ export default function App() {
         {page === "stint" && can("endurance", "view") && <Stint />}
         {page === "audit" && can("audit", "view") && <AuditLog />}
         {!READY.includes(page) && <Placeholder title={title} />}
+        </ErrorBoundary>
       </main>
       </div>
     </div>

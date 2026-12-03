@@ -11,6 +11,7 @@ import { classColor, gcalEventUrl, gcalOnline, list, phaseOf, todayRome } from "
 import { supabase } from "../lib/supabase";
 import { openLink } from "../lib/twitch";
 import Modal, { ConfirmModal } from "../components/Modal";
+import { HowTo } from "../components/PhoneFold";
 
 // Le Mans Ultimate: DSP partecipa alle special events ufficiali (nessun campionato DSP).
 // Eventi inseriti dallo staff, presenze dei piloti, equipaggi da 2-3 piloti.
@@ -345,7 +346,7 @@ export default function Endurance() {
       {can("exports", "create") && onlineTable.rows.length > 0 && <DiscordPublish table={onlineTable} topic="lmu" />}
 
       {settings?.last_import_result && <p className="small-note">Ultimo esito: {settings.last_import_result}</p>}
-      <p className="small-note">Per aggiungere solo gli special event che ti interessano (e non tutti), apri l'evento qui sopra e usa "Aggiungi questo evento a Google Calendar". Il calendario sotto invece li aggiunge tutti insieme, come abbonamento che si aggiorna da solo.</p>
+      <HowTo>Per aggiungere solo gli special event che ti interessano (e non tutti), apri l'evento qui sopra e usa "Aggiungi questo evento a Google Calendar". Il calendario sotto invece li aggiunge tutti insieme, come abbonamento che si aggiorna da solo.</HowTo>
       <CalendarFeed scopes={[{ code: "lmu", label: "Solo Le Mans Ultimate" }, { code: "tutto", label: "Tutto DSP (F1, F2 e Le Mans Ultimate)" }]} />
 
       {form && (

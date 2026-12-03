@@ -92,7 +92,7 @@ export default function Statistics({ go }: { go?: (page: string) => void }) {
               <th>Pilota</th>
               {COLS.map((c) => (
                 <th key={c.key} title={c.title}>
-                  <button className="link" style={{ padding: 0, color: sort.key === c.key ? "var(--accent2)" : "inherit" }}
+                  <button className="link" style={{ color: sort.key === c.key ? "var(--accent2)" : "inherit" }}
                     onClick={() => setSort({ key: c.key, asc: sort.key === c.key ? !sort.asc : !!c.low })}>
                     {c.label}{sort.key === c.key ? (sort.asc ? " ↑" : " ↓") : ""}
                   </button>

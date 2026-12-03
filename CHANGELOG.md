@@ -4,6 +4,16 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.45.0 – 03/12/2026
+- **Più comoda sul telefono**:
+  - Calendario, Campionati e stagioni, Categorie, Piloti e Team: ogni riga diventa una scheda, con "Modifica" ed "Elimina" sempre visibili. Non serve più scorrere la tabella di lato.
+  - Le istruzioni lunghe in cima alle pagine (Risultati, Classifiche, Penalità, Race Control, Comunicati, Reclami, Esportazioni, Registro operazioni) sono dentro "Come funziona": si aprono con un tocco.
+  - Registro operazioni: i filtri sono raccolti in "Filtri e ricerca" e non occupano più tutto lo schermo.
+  - Hall of Fame: si vedono tutte le schede, anche "Modifica albo". In Classifiche la legenda va a capo e si legge tutta.
+  - Caselle da spuntare, titoli delle colonne in Statistiche e collegamenti più grandi, più facili da toccare col dito.
+  - Area piloti: c'è anche qui la barra in basso con Home, Calendario, Classifiche e Altro.
+- **Più sicura**: se una pagina ha un problema, si ferma solo quella. Compare il messaggio "Questa pagina ha avuto un problema" con i pulsanti per riprovare. Il resto dell'app continua a funzionare (prima diventava tutta bianca).
+
 ### 0.44.3 – 02/12/2026
 - **Salvare dal telefono Android**: corretto l'errore "il contenuto del file non è arrivato" su "Scarica immagine", "Salva PDF" e "Scarica Excel". Ora il file arriva davvero al telefono:
   - immagini nella Galleria, album "DSP eSport";

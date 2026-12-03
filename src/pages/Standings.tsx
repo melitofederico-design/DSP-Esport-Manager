@@ -7,6 +7,7 @@ import { useSeasons } from "../lib/seasons";
 import type { Row } from "../components/CrudPage";
 import StandingsMatrix, { StandingsLegend } from "../components/StandingsMatrix";
 import { fetchStandingsSheet, type StandingsSheet } from "../lib/standingsImage";
+import { HowTo } from "../components/PhoneFold";
 
 // Classifiche piloti e costruttori: calcolate dal database (risultati + decisioni dei giudici).
 export default function Standings() {
@@ -108,12 +109,12 @@ export default function Standings() {
         ))}
       </div>
       {error && <p className="alert">{error}</p>}
-      <p className="small-note">
+      <HowTo>
         Calcolate dai risultati caricati e dalle decisioni dei giudici. Pari merito: più vittorie, poi più secondi posti e così via,
         prima in Gara e poi nelle Sprint (regolamento 6.2).
         {!sheet && rounds.length > 0 && " Le colonne R1, R2… mostrano i punti di ogni pilota appuntamento per appuntamento (Gara + Sprint, con il piazzamento in piccolo; RIT = ritirato, SQ = squalificato); passa il mouse su una cella per il dettaglio."}
         {sheet && " Una colonna per ogni gara e sprint, con i colori della legenda. Su schermi stretti la tabella scorre di lato."}
-      </p>
+      </HowTo>
 
       <section className="crud">
         <div className="row between"><h3>Piloti <span className="muted count">{listed.length}</span></h3></div>

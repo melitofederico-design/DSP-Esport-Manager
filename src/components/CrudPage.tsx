@@ -158,20 +158,20 @@ export default function CrudPage(p: Props) {
       {warns.length > 0 && (
         <div className="warn"><strong>Avvisi (non bloccanti):</strong><ul>{warns.map((w) => <li key={w}>{w}</li>)}</ul></div>
       )}
-      <div className="card table-wrap">
+      <div className="card table-wrap crud-cards">
         <table>
           <thead><tr>{p.columns.map((c) => <th key={c.key}>{c.label}</th>)}<th></th></tr></thead>
           <tbody>
             {shown.map((r) => (
               <tr key={r.id}>
-                {p.columns.map((c) => <td key={c.key}>{c.render ? c.render(r) : r[c.key] === null || r[c.key] === undefined || r[c.key] === "" ? "—" : String(r[c.key])}</td>)}
+                {p.columns.map((c) => <td key={c.key} data-label={c.label}>{c.render ? c.render(r) : r[c.key] === null || r[c.key] === undefined || r[c.key] === "" ? "—" : String(r[c.key])}</td>)}
                 <td className="actions">
                   {canUpdate && <button className="btn small" onClick={() => open(r)}>Modifica</button>}
                   {canDelete && <button className="btn small danger" onClick={() => { setMsg(null); setDeleting(r); }}>Elimina</button>}
                 </td>
               </tr>
             ))}
-            {shown.length === 0 && <tr><td colSpan={p.columns.length + 1} className="muted">{p.ready === false ? "Seleziona prima i filtri qui sopra." : "Nessun dato."}</td></tr>}
+            {shown.length === 0 && <tr className="empty-row"><td colSpan={p.columns.length + 1} className="muted">{p.ready === false ? "Seleziona prima i filtri qui sopra." : "Nessun dato."}</td></tr>}
           </tbody>
         </table>
       </div>

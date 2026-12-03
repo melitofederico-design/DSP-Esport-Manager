@@ -4,6 +4,7 @@ import { describeDecision } from "../components/DecisionForm";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import Modal from "../components/Modal";
+import { HowTo } from "../components/PhoneFold";
 
 const STATUS: Record<string, string> = { open: "Da decidere", upheld: "Accolto", rejected: "Respinto" };
 const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : "");
@@ -72,10 +73,10 @@ export default function Appeals() {
   return (
     <>
       <div className="page-head"><h2>Reclami e ricorsi</h2></div>
-      <p className="small-note">
+      <HowTo>
         Solo il pilota coinvolto in una decisione può reclamarla, entro 48 ore dalla decisione (dalla sua area pilota).
         Accogliere un reclamo registra solo l'esito: la decisione va comunque corretta o annullata a mano in Penalità o Race Control.
-      </p>
+      </HowTo>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
 
       <section className="crud">
