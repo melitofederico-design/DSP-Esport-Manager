@@ -89,9 +89,10 @@ async fn save_file(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result
 }
 
 // Android: salva un file esportato nelle cartelle pubbliche del telefono, dove lo trovano Galleria e File.
-// Tutto in Download/DSP eSport (immagini, PDF, Excel, CSV): lo trovano l'app File e, di solito, la Galleria.
-// Da Android 11 un'app può creare file in queste cartelle senza permessi: il sistema li aggiunge da solo
-// all'archivio multimediale. Il nome viene ripulito (niente cartelle) e non si sovrascrive mai un file:
+// Tutto in Download/DSP eSport (immagini, PDF, Excel, CSV). Da Android 11 un'app può creare file in
+// questa cartella senza permessi. Alcuni telefoni però non aggiungono da soli il file all'archivio
+// multimediale (la Galleria non lo vede): dopo il salvataggio lo si fa registrare ad Android (media_scan).
+// Il nome viene ripulito (niente cartelle) e non si sovrascrive mai un file:
 // se esiste già si aggiunge " (2)", " (3)"... Restituisce dove è stato salvato.
 //
 // Il file arriva come testo base64: sui telefoni il canale tra app e Android accetta solo testo (JSON),
@@ -101,7 +102,62 @@ async fn save_file(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result
 #[tauri::command]
 async fn save_file_android(name: String, data: String) -> Result<String, String> {
     let bytes = decode_base64(&data)?;
-    write_public_file(std::path::Path::new("/storage/emulated/0"), &name, &bytes)
+    let (shown, path) = write_public_file(std::path::Path::new("/storage/emulated/0"), &name, &bytes)?;
+    // se la registrazione non riesce il file resta comunque salvato (si trova con l'app File)
+    // (protetta: un errore imprevisto qui non deve mai far fallire il salvataggio)
+    match std::panic::catch_unwind(|| media_scan(&path)) {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => eprintln!("registrazione del file nella Galleria non riuscita: {e}"),
+        Err(_) => eprintln!("registrazione del file nella Galleria non riuscita (errore imprevisto)"),
+    }
+    Ok(shown)
+}
+
+// Chiede ad Android di registrare il file appena salvato (MediaScannerConnection.scanFile), così
+// compare subito nella Galleria (album "DSP eSport") e tra i file recenti.
+#[cfg(target_os = "android")]
+fn media_scan(path: &std::path::Path) -> Result<(), String> {
+    use jni::objects::{JObject, JValue};
+    let ctx = ndk_context::android_context();
+    let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
+    let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
+    let result = (|| -> jni::errors::Result<()> {
+        let context = unsafe { JObject::from_raw(ctx.context().cast()) };
+        let string_class = env.find_class("java/lang/String")?;
+        let p = env.new_string(path.to_string_lossy())?;
+        let paths = env.new_object_array(1, &string_class, &p)?;
+        let m = env.new_string(mime_of(path))?;
+        let mimes = env.new_object_array(1, &string_class, &m)?;
+        env.call_static_method(
+            "android/media/MediaScannerConnection",
+            "scanFile",
+            "(Landroid/content/Context;[Ljava/lang/String;[Ljava/lang/String;Landroid/media/MediaScannerConnection$OnScanCompletedListener;)V",
+            &[JValue::Object(&context), JValue::Object(&paths), JValue::Object(&mimes), JValue::Object(&JObject::null())],
+        )?;
+        Ok(())
+    })();
+    if result.is_err() && env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    result.map_err(|e| e.to_string())
+}
+
+#[cfg(all(mobile, not(target_os = "android")))]
+fn media_scan(_path: &std::path::Path) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg_attr(not(any(mobile, test)), allow(dead_code))]
+fn mime_of(path: &std::path::Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "pdf" => "application/pdf",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "csv" => "text/csv",
+        _ => "application/octet-stream",
+    }
 }
 
 #[cfg_attr(not(any(mobile, test)), allow(dead_code))]
@@ -117,7 +173,7 @@ fn decode_base64(data: &str) -> Result<Vec<u8>, String> {
 }
 
 #[cfg_attr(not(any(mobile, test)), allow(dead_code))]
-fn write_public_file(root: &std::path::Path, name: &str, data: &[u8]) -> Result<String, String> {
+fn write_public_file(root: &std::path::Path, name: &str, data: &[u8]) -> Result<(String, std::path::PathBuf), String> {
     let clean: String = name
         .chars()
         .map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '-' } else { c })
@@ -131,7 +187,9 @@ fn write_public_file(root: &std::path::Path, name: &str, data: &[u8]) -> Result<
     let stem = path.file_stem().and_then(|e| e.to_str()).unwrap_or("DSP").to_string();
     // Tutti i file (immagini comprese) in Download › DSP eSport: è la cartella che funziona su ogni
     // telefono (provato). In "Pictures" alcuni telefoni non mostrano i file creati dall'app.
-    let (sub, shown) = ("Download/DSP eSport", "cartella Download › DSP eSport");
+    let sub = "Download/DSP eSport";
+    let image = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp");
+    let shown = if image { "Galleria, album «DSP eSport» (cartella Download › DSP eSport)" } else { "cartella Download › DSP eSport" };
     let dir = root.join(sub);
     std::fs::create_dir_all(&dir).map_err(|e| format!("cartella non accessibile ({e})"))?;
     let dot = if ext.is_empty() { String::new() } else { format!(".{ext}") };
@@ -142,7 +200,7 @@ fn write_public_file(root: &std::path::Path, name: &str, data: &[u8]) -> Result<
         n += 1;
     }
     std::fs::write(&target, data).map_err(|e| format!("scrittura non riuscita ({e})"))?;
-    Ok(shown.to_string())
+    Ok((shown.to_string(), target))
 }
 
 #[cfg(test)]
@@ -160,13 +218,20 @@ mod tests {
     fn salva_senza_sovrascrivere() {
         let root = std::env::temp_dir().join(format!("dsp-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(write_public_file(&root, "Gara.png", b"x").unwrap(), "cartella Download › DSP eSport");
-        assert_eq!(write_public_file(&root, "Gara.png", b"y").unwrap(), "cartella Download › DSP eSport");
-        assert_eq!(write_public_file(&root, "../Classifica.pdf", b"z").unwrap(), "cartella Download › DSP eSport");
+        assert_eq!(write_public_file(&root, "Gara.png", b"x").unwrap().0, "Galleria, album «DSP eSport» (cartella Download › DSP eSport)");
+        assert_eq!(write_public_file(&root, "Gara.png", b"y").unwrap().0, "Galleria, album «DSP eSport» (cartella Download › DSP eSport)");
+        assert_eq!(write_public_file(&root, "../Classifica.pdf", b"z").unwrap().0, "cartella Download › DSP eSport");
         assert!(root.join("Download/DSP eSport/Gara.png").exists());
         assert!(root.join("Download/DSP eSport/Gara (2).png").exists());
         assert!(root.join("Download/DSP eSport/..-Classifica.pdf").exists() || root.join("Download/DSP eSport/-Classifica.pdf").exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn tipo_del_file() {
+        assert_eq!(mime_of(std::path::Path::new("a/Gara.PNG")), "image/png");
+        assert_eq!(mime_of(std::path::Path::new("Classifica.pdf")), "application/pdf");
+        assert_eq!(mime_of(std::path::Path::new("x")), "application/octet-stream");
     }
 }
 

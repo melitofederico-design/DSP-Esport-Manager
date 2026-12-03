@@ -4,6 +4,9 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.46.2 – 03/12/2026
+- **Immagini nella Galleria del telefono Android**: dopo "Scarica immagine" la foto compare nella Galleria, nell'album **«DSP eSport»**. Prima si salvava in Download › DSP eSport ma la Galleria non la vedeva. Il file resta anche in quella cartella. Vale per le immagini salvate da adesso in poi.
+
 ### 0.46.1 – 03/12/2026
 - **Immagini salvate dal telefono Android**: adesso le trovi davvero. Vanno nella stessa cartella dei PDF: **Download › DSP eSport**. Si aprono dall'app "File" e di solito compaiono anche nella Galleria. Prima finivano nella cartella Immagini, dove su alcuni telefoni non comparivano.
 

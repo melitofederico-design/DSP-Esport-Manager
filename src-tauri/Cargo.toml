@@ -1,6 +1,6 @@
 [package]
 name = "dsp-esport-manager"
-version = "0.46.1"
+version = "0.46.2"
 description = "DSP eSport Manager - gestionale campionati"
 edition = "2021"
 
@@ -25,3 +25,9 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-dialog = "2"
 keyring = { version = "3", features = ["windows-native"] }
+
+# Solo Android: chiamare Android (JNI) per registrare nella Galleria le immagini salvate.
+# Stesse versioni che usa già Tauri su Android.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
