@@ -202,7 +202,9 @@ async function sync(db: ReturnType<typeof createClient>) {
   };
 
   // segnalazioni già note (da run precedenti), per collegare le risposte
-  const { data: existing } = await db.from("incident_reports").select("id, code, external_id");
+  const { data: existing } = await db.from("incident_reports").select("id, code, external_id, import_key");
+  const knownKeys = new Set<string>((existing ?? []).map((r: { import_key: string | null }) => r.import_key ?? "").filter(Boolean));
+  const edited: string[] = [];
   const byExternal = new Map<string, string>(), byCode = new Map<string, string>();
   for (const r of existing ?? []) {
     if (r.external_id) byExternal.set(String(r.external_id).toLowerCase(), r.id as string);
@@ -229,6 +231,8 @@ async function sync(db: ReturnType<typeof createClient>) {
       found += data.length;
 
       data.forEach((row, i) => {
+        // righe di separazione messe a mano nel foglio ("ROUND 8 - AUSTRALIA" nella prima colonna): non sono risposte
+        if (/^round\b/i.test(cell(row, map, "timestamp"))) return;
         const key = rowKey(row);
         const tipo = cell(row, map, "tipo").toLowerCase();
         const isDefense = /rispost/i.test(tipo);
@@ -253,7 +257,7 @@ async function sync(db: ReturnType<typeof createClient>) {
 
         const rnd = parseInt(cell(row, map, "round").replace(/\D/g, ""), 10);
         const ev = (events ?? []).find((e: { round_number: number | null }) => e.round_number === rnd);
-        if (!ev) { report.push(`${cat.code} riga ${i + 2}: round "${cell(row, map, "round")}" non trovato per la stagione attiva`); return; }
+        if (!ev) { report.push(`${cat.code} riga ${i + 2} (${cell(row, map, "timestamp") || "senza data"}): round "${cell(row, map, "round")}" non trovato per la stagione attiva`); return; }
 
         const names = cell(row, map, "involved");
         const involved = names.split(/[,;/\n]+| e /).map((x) => findDriver(x.trim())).filter((x): x is string => !!x);
@@ -266,6 +270,12 @@ async function sync(db: ReturnType<typeof createClient>) {
         if (extId) {
           if (seenExternal.has(extId)) { report.push(`${cat.code} riga ${i + 2}: ID GENERATO "${rawExtId}" già usato in un'altra riga di questo foglio, riga saltata`); return; }
           seenExternal.add(extId);
+          // Risposta già importata e poi modificata nel foglio (cambia l'impronta, non l'ID): non si
+          // reimporta. Prima una sola riga così faceva fallire l'inserimento di TUTTE le nuove segnalazioni.
+          if (byExternal.has(extId.toLowerCase())) {
+            if (!knownKeys.has(key)) edited.push(rawExtId);
+            return;
+          }
         }
 
         // Il modulo non ha una domanda dedicata a "chi sta segnalando": "PILOTI COINVOLTI" a volte
@@ -286,16 +296,15 @@ async function sync(db: ReturnType<typeof createClient>) {
     }
   }
 
+  if (edited.length) report.push(`segnalazioni modificate nel modulo dopo l'importazione (le modifiche non vengono riportate, correggile a mano in Race Control): ${edited.join(", ")}`);
+
   let addedR = 0, addedD = 0;
   if (newReports.length) {
-    const { data: ins, error } = await db.from("incident_reports").upsert(newReports, { onConflict: "import_key", ignoreDuplicates: true }).select("id, code, external_id");
-    if (error) report.push(`inserimento segnalazioni: ${error.message}`);
-    else {
-      addedR = ins?.length ?? 0;
-      for (const r of ins ?? []) {
-        if (r.external_id) byExternal.set(String(r.external_id).toLowerCase(), r.id as string);
-        if (r.code) byCode.set(String(r.code).toLowerCase(), r.id as string);
-      }
+    const ins = await insertAll(db, "incident_reports", newReports, "id, code, external_id", report, "segnalazione");
+    addedR = ins.length;
+    for (const r of ins) {
+      if (r.external_id) byExternal.set(String(r.external_id).toLowerCase(), r.id as string);
+      if (r.code) byCode.set(String(r.code).toLowerCase(), r.id as string);
     }
   }
 
@@ -307,16 +316,28 @@ async function sync(db: ReturnType<typeof createClient>) {
       const { _idSegnalazione, _idSegnalazioneRaw, ...rest } = d;
       resolved.push({ ...rest, report_id: rep, import_key: d.import_key } as NewDefense);
     }
-    if (resolved.length) {
-      const { data: ins, error } = await db.from("report_defenses").upsert(resolved, { onConflict: "import_key", ignoreDuplicates: true }).select("id");
-      if (error) report.push(`inserimento risposte: ${error.message}`);
-      else addedD = ins?.length ?? 0;
-    }
+    if (resolved.length) addedD = (await insertAll(db, "report_defenses", resolved, "id", report, "risposta")).length;
   }
 
   report.unshift(`${found} risposte lette, ${addedR} nuove segnalazioni, ${addedD} nuove difese`);
   await finish(db, report);
   return { ok: true, report };
+}
+
+// Inserisce tutte le righe insieme; se il database ne rifiuta una, le inserisce una per una,
+// così una riga sbagliata non blocca le altre (e nel resoconto si vede quale).
+// deno-lint-ignore no-explicit-any
+async function insertAll(db: any, table: string, rows: Record<string, unknown>[], cols: string,
+  report: string[], what: string): Promise<Record<string, unknown>[]> {
+  const { data, error } = await db.from(table).upsert(rows, { onConflict: "import_key", ignoreDuplicates: true }).select(cols);
+  if (!error) return (data ?? []) as Record<string, unknown>[];
+  const out: Record<string, unknown>[] = [];
+  for (const r of rows) {
+    const one = await db.from(table).upsert([r], { onConflict: "import_key", ignoreDuplicates: true }).select(cols);
+    if (one.error) report.push(`${what} ${String(r.external_id ?? r.author_name ?? r.import_key)} non inserita: ${one.error.message}`);
+    else out.push(...((one.data ?? []) as Record<string, unknown>[]));
+  }
+  return out;
 }
 
 async function finish(db: ReturnType<typeof createClient>, report: string[]) {
