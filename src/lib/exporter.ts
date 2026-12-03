@@ -21,7 +21,7 @@ export type Table = {
 // Salva i byte di un file. Restituisce null se l'utente annulla, altrimenti dove è finito il file
 // ("" quando non c'è altro da dire: Windows con "Salva con nome", browser con il download).
 // - Windows: finestra "Salva con nome".
-// - App Android: nella cartella pubblica Download › DSP eSport (immagini, PDF, Excel, CSV).
+// - App Android: immagini in Immagini › DSP eSport (album della Galleria), PDF/Excel/CSV in Download › DSP eSport.
 //   La WebView di Android non sa né scaricare né condividere file.
 // - Browser: download (sul telefono, se possibile, il menu "Condividi").
 export async function saveBytes(name: string, bytes: Uint8Array): Promise<string | null> {
@@ -55,7 +55,7 @@ export async function saveBytes(name: string, bytes: Uint8Array): Promise<string
   return "";
 }
 
-// Messaggio da mostrare dopo il salvataggio, es. "Immagine salvata in cartella Download › DSP eSport."
+// Messaggio da mostrare dopo il salvataggio, es. "File salvato in cartella Download › DSP eSport."
 export const savedText = (kind: "image" | "file", where: string) =>
   `${kind === "image" ? "Immagine salvata" : "File salvato"}${where ? ` in ${where}` : ""}.`;
 
