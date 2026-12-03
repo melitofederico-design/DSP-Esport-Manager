@@ -2,6 +2,12 @@
 // I dati inseriti dallo staff (nomi, note, decisioni, regolamenti) NON si traducono.
 // Per aggiungere un testo: copia la frase italiana com'è nell'app e scrivi l'inglese.
 export const EN: Record<string, string> = {
+  "Questa pagina ha avuto un problema": "This page ran into a problem",
+  "Il resto dell'app funziona: puoi riprovare o andare in un'altra pagina dal menu.": "The rest of the app still works: try again or open another page from the menu.",
+  "Vai alla Home": "Go to Home",
+  "Ricarica l'app": "Reload the app",
+  "Come funziona": "How it works",
+  "Filtri e ricerca": "Filters and search",
   '". Modifica la segnalazione per sceglierli.': '". Edit the report to choose them.',
   "(1 in attesa del 2°)": "(1 waiting for the 2nd)",
   "(1 in attesa della 2ª)": "(1 waiting for the 2nd)",
@@ -785,6 +791,8 @@ export const EN: Record<string, string> = {
 // Testi con parti variabili: {0}, {1}... sono i valori (nomi, numeri) e restano come sono.
 export const EN_TEMPLATES: [string, string][] = [
   ["Carriera di {0}", "{0}'s career"],
+  ["Filtri ({0} attivi)", "Filters ({0} active)"],
+  ["Dettaglio: {0}", "Details: {0}"],
   ["{0} contro {1}", "{0} vs {1}"],
   ["-{0} patente", "-{0} licence"],
   ["Account Twitch collegato: {0}.", "Twitch account linked: {0}."],

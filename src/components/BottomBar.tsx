@@ -32,16 +32,15 @@ export function useHideOnScroll(resetKey?: unknown): boolean {
 }
 
 // Barra di navigazione in basso per i telefoni: le voci più usate + "Altro" che apre il menu completo.
-export default function BottomBar({ page, setPage, visible, onMore }: { page: string; setPage: (p: string) => void; visible: string[]; onMore: () => void }) {
-  const items: { key: string; label: string }[] = [{ key: "dashboard", label: "Home" }];
-  if (visible.includes("calendar")) items.push({ key: "calendar", label: "Calendario" });
-  if (visible.includes("standings")) items.push({ key: "standings", label: "Classifiche" });
+// Usata sia dallo staff sia dall'area piloti (voci diverse).
+export type BottomItem = { key: string; label: string; icon?: string };
+export default function BottomBar({ page, setPage, items, onMore }: { page: string; setPage: (p: string) => void; items: BottomItem[]; onMore: () => void }) {
   const hidden = useHideOnScroll(page);
   return (
     <nav className={`bottom-bar${hidden ? " hidden" : ""}`} aria-label="Navigazione principale">
       {items.map((i) => (
         <button key={i.key} className={page === i.key ? "on" : ""} aria-current={page === i.key ? "page" : undefined} onClick={() => setPage(i.key)}>
-          <NavIcon k={i.key} /><span>{i.label}</span>
+          <NavIcon k={i.icon ?? i.key} /><span>{i.label}</span>
         </button>
       ))}
       <button onClick={onMore}>

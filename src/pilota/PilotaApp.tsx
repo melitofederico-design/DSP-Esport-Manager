@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import UpdateBanner from "../components/UpdateBanner";
 import Toolbar from "../components/Toolbar";
+import BottomBar from "../components/BottomBar";
+import ErrorBoundary from "../components/ErrorBoundary";
 import NavGroups, { type NavGroup } from "../components/NavGroups";
 import Settings from "../pages/Settings";
 import wordmark from "../assets/dsp-logo-testo.jpg";
@@ -50,13 +52,16 @@ export default function PilotaApp() {
   const mySeasonIds: string[] = (me?.entries ?? []).filter((e: J) => e.season_status === "active").map((e: J) => e.season_id);
   const defaultSeason = seasons.find((s) => mySeasonIds.includes(s.id))?.id ?? seasons.find((s) => s.status === "active")?.id ?? "";
   const ctx = { me, seasons, defaultSeason, go: setPage };
+  const go = (p: string) => { setPage(p as PageKey); setMenuOpen(false); };
 
   return (
     <div className={`app${menuOpen ? " menu-open" : ""}`}>
       <div className="menu-veil" onClick={() => setMenuOpen(false)} />
+      <BottomBar page={page} setPage={go} onMore={() => setMenuOpen(true)}
+        items={[{ key: "home", label: "Home", icon: "dashboard" }, { key: "calendar", label: "Calendario" }, { key: "standings", label: "Classifiche" }]} />
       <aside className="sidebar">
         <img src={wordmark} alt="DSP eSport Community" className="side-logo" />
-        <NavGroups top={[item("home")]} groups={GROUPS} page={page} setPage={(p) => { setPage(p as PageKey); setMenuOpen(false); }} />
+        <NavGroups top={[item("home")]} groups={GROUPS} page={page} setPage={go} />
       </aside>
       <div className="main-col">
       <Toolbar title={page === "settings" ? "Impostazioni" : PAGES.find((p) => p.key === page)?.label ?? "Area pilota"} name={me?.driver?.nickname ?? profile?.display_name ?? profile?.email ?? "Pilota"} email={profile?.email} roleLabel="Pilota" avatar={(profile as { avatar?: string | null } | null)?.avatar ?? null}
@@ -64,6 +69,7 @@ export default function PilotaApp() {
       <main className="content">
         <UpdateBanner />
         {err && <p className="alert">{err}</p>}
+        <ErrorBoundary key={page} onHome={() => go("home")}>
         {page === "settings" && <Settings roleLabel="Pilota" />}
         {page === "home" && <Home {...ctx} />}
         {page === "calendar" && <CalendarPage {...ctx} />}
@@ -76,6 +82,7 @@ export default function PilotaApp() {
         {page === "reports" && <Reports {...ctx} />}
         {page === "lmu" && <Lmu {...ctx} />}
         {page === "hall" && <Hall {...ctx} />}
+        </ErrorBoundary>
       </main>
       </div>
     </div>

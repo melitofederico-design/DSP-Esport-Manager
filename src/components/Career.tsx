@@ -160,7 +160,7 @@ function DriverCareerCard({ c, go, discord }: { c: DriverCareer; go?: (page: str
           )}
           <p className="muted small" style={{ margin: "8px 0 0" }}>
             Titoli e vittorie storiche vengono dalla Hall of Fame. Se mancano, il nome storico non è ancora collegato a questo pilota.
-            {go && <> <button className="link" onClick={() => go("hall_of_fame")}>Apri la Hall of Fame</button></>}
+            {go && <> <button className="link tap" onClick={() => go("hall_of_fame")}>Apri la Hall of Fame</button></>}
           </p>
         </div>
 
@@ -181,15 +181,15 @@ function DriverCareerCard({ c, go, discord }: { c: DriverCareer; go?: (page: str
       </div>
 
       {c.seasons.length > 0 && (
-        <div className="card table-wrap" style={{ marginTop: 16 }}>
+        <div className="card table-wrap crud-cards" style={{ marginTop: 16 }}>
           <table>
             <thead><tr><th>Stagione</th><th>Cat.</th><th>Team</th><th>Pos.</th><th>Punti</th><th>Gare</th><th>Vitt.</th><th>Podi</th></tr></thead>
             <tbody>
               {c.seasons.map((s) => (
                 <tr key={`${s.season_id}-${s.category_id}`}>
-                  <td>{s.season}</td><td>{s.category}</td>
-                  <td>{s.team ? <DriverTag name={s.team} color={s.team_color ?? undefined} /> : "—"}</td>
-                  <td>{s.position ? `${s.position}°` : "—"}</td><td>{s.points}</td><td>{s.races}</td><td>{s.wins}</td><td>{s.podiums}</td>
+                  <td data-label="Stagione">{s.season}</td><td data-label="Cat.">{s.category}</td>
+                  <td data-label="Team">{s.team ? <DriverTag name={s.team} color={s.team_color ?? undefined} /> : "—"}</td>
+                  <td data-label="Pos.">{s.position ? `${s.position}°` : "—"}</td><td data-label="Punti">{s.points}</td><td data-label="Gare">{s.races}</td><td data-label="Vitt.">{s.wins}</td><td data-label="Podi">{s.podiums}</td>
                 </tr>
               ))}
             </tbody>
@@ -267,7 +267,7 @@ function TeamCareerCard({ t, onDriver }: { t: TeamCareer; onDriver: (id: string)
         </div>
       </div>
       {t.seasons.length > 0 && (
-        <div className="card table-wrap" style={{ marginTop: 16 }}>
+        <div className="card table-wrap crud-cards" style={{ marginTop: 16 }}>
           <table>
             <thead><tr><th>Stagione</th><th>Cat.</th><th>Pos.</th><th>Punti</th><th>Vitt.</th><th>Podi</th></tr></thead>
             <tbody>{t.seasons.map((s, i) => <tr key={i}><td>{s.season}</td><td>{s.category}</td><td>{s.position ? `${s.position}°` : "—"}</td><td>{s.points}</td><td>{s.wins}</td><td>{s.podiums}</td></tr>)}</tbody>

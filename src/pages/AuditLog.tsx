@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { MODULES } from "../lib/permissions";
 import { supabase } from "../lib/supabase";
 import type { Row } from "../components/CrudPage";
+import PhoneFold, { HowTo } from "../components/PhoneFold";
 
 // Registro operazioni: chi ha fatto cosa e quando (sola lettura, non modificabile).
 const PAGE = 200;
@@ -33,6 +34,7 @@ function AuditList() {
   const [to, setTo] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [err, setErr] = useState("");
+  const activeFilters = [mod, op, text.trim(), from, to].filter(Boolean).length;
 
   const load = useCallback(async () => {
     let q = supabase.from("audit_log").select("*").order("at", { ascending: false }).limit(limit + 1);
@@ -58,7 +60,8 @@ function AuditList() {
   return (
     <>
       <h2>Registro operazioni</h2>
-      <p className="small-note">Elenco di tutto ciò che viene creato, modificato o eliminato nell'app, con chi l'ha fatto e quando. È di sola lettura: nessuno può modificarlo o cancellarlo. Clicca una riga per vedere cosa è cambiato.</p>
+      <HowTo>Elenco di tutto ciò che viene creato, modificato o eliminato nell'app, con chi l'ha fatto e quando. È di sola lettura: nessuno può modificarlo o cancellarlo. Clicca una riga per vedere cosa è cambiato.</HowTo>
+      <PhoneFold label={activeFilters ? `Filtri (${activeFilters} attivi)` : "Filtri e ricerca"}>
       <div className="filters">
         <label>Modulo
           <select value={mod} onChange={(e) => { setMod(e.target.value); setLimit(PAGE); }}>
@@ -77,6 +80,7 @@ function AuditList() {
         <label>Cerca<input value={text} placeholder="utente, tabella, motivo…" onChange={(e) => setText(e.target.value)} /></label>
         <button className="btn small" style={{ alignSelf: "end" }} onClick={() => void load()}>Aggiorna</button>
       </div>
+      </PhoneFold>
       {err && <p className="alert">{err}</p>}
       <section className="crud">
         <h3>Operazioni <span className="muted count">{shown.length}{more ? "+" : ""}</span></h3>

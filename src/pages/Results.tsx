@@ -14,6 +14,7 @@ import { itDate, useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
 import Modal from "../components/Modal";
+import { HowTo } from "../components/PhoneFold";
 
 const ROLES = [
   { value: "official", label: "Pilota ufficiale" },
@@ -378,14 +379,14 @@ export default function Results() {
           <div className="row between" style={{ flexWrap: "wrap" }}>
             <div>
               <strong>Carica il PNG del risultato</strong>
-              <p className="small-note" style={{ margin: "4px 0 0" }}>
+              <HowTo style={{ margin: "4px 0 0" }}>
                 La schermata dei risultati del gioco: l'app legge posizioni, piloti, team, griglia, soste, distacchi, punti, pole (chi partiva 1°) e giro veloce (il tempo in viola).
                 Con più piloti di quelli visibili servono due PNG: scegli entrambi insieme, oppure aggiungi il secondo dopo; le righe ripetute si contano una volta sola.
                 Nel distacco va sempre il tempo, mai la penalità: se il gioco mostra la penalità al posto del tempo (x1 (+3 sec.)) il distacco si prende dall'altro PNG
                 (il tempo del gioco comprende già la penalità); se manca, aggiungi uno screenshot della stessa schermata fatto qualche secondo dopo o scrivilo a mano.
                 Per il tempo della pole aggiungi lo screenshot di fine qualifiche (con la 1ª posizione in cima): pole e tempo si prendono da lì.
                 Poi controlli e premi Salva: nulla viene salvato prima.
-              </p>
+              </HowTo>
             </div>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <label className="btn primary" style={{ display: "inline-flex", alignItems: "center", margin: 0, color: "var(--on-accent)" }}>

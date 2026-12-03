@@ -55,7 +55,7 @@ export default function StandingsMatrix({ sheet, rows, isDriver, extra }: {
           <tr>
             <th>Pos.</th><th>{isDriver ? "Pilota" : "Team"}</th>
             {sheet.cols.map((c) => (
-              <th key={c.key} style={{ textAlign: "center", whiteSpace: "nowrap", fontSize: 11, color: c.kind === "sprint" ? "#e0242c" : undefined }}>
+              <th key={c.key} style={{ textAlign: "center", whiteSpace: "nowrap", color: c.kind === "sprint" ? "#e0242c" : undefined }}>
                 {c.flag && <img src={c.flag} alt="" style={{ width: 28, height: 18, objectFit: "cover", display: "block", margin: "0 auto 2px", border: "1px solid #bbb" }} />}
                 {c.label}
               </th>

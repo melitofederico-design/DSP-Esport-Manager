@@ -13,6 +13,7 @@ import { buildSessionOptions, sessionIdFor } from "../lib/sessionOptions";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
 import Modal, { ConfirmModal } from "../components/Modal";
+import { HowTo } from "../components/PhoneFold";
 
 const KIND = [
   { value: "race", label: "Gara" }, { value: "sprint", label: "Sprint" },
@@ -217,7 +218,7 @@ export default function RaceControl() {
           )}
         </div>
       </div>
-      <p className="small-note">Le segnalazioni le invia il pilota dalla sua area ("Segnalazioni"), oppure dal modulo Google già in uso: chi ha un modulo collegato (oggi F1 e F2) le riceve qui automaticamente ogni 10 minuti, senza che i piloti cambino nulla.</p>
+      <HowTo>Le segnalazioni le invia il pilota dalla sua area ("Segnalazioni"), oppure dal modulo Google già in uso: chi ha un modulo collegato (oggi F1 e F2) le riceve qui automaticamente ogni 10 minuti, senza che i piloti cambino nulla.</HowTo>
       {catRow?.report_sheet_id && (
         <p className="small-note">Modulo {catRow.code}: {segSettings?.auto_import === false ? "importazione automatica spenta" : segSettings?.last_import_at ? `ultimo controllo ${new Date(segSettings.last_import_at as string).toLocaleString("it-IT")}` : "attivo, primo controllo in corso"}.
           {segSettings?.last_import_result ? ` Ultimo esito: ${segSettings.last_import_result}` : ""}</p>

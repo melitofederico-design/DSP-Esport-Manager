@@ -7,6 +7,7 @@ import { itDate, useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
 import Modal, { ConfirmModal } from "../components/Modal";
+import { HowTo } from "../components/PhoneFold";
 
 const SIGNATURE = "La Direzione Gara · DSP eSport Community";
 const today = () => new Date().toISOString().slice(0, 10);
@@ -74,7 +75,7 @@ export default function Announcements() {
         <h2>Comunicati</h2>
         {can("announcements", "create") && <button className="btn primary" onClick={() => { setPreview(""); setMsg(null); setD(blank()); }}>+ Nuovo comunicato</button>}
       </div>
-      <p className="small-note">I comunicati ufficiali della direzione gara. Il numero è progressivo. Nel testo: una riga che inizia con "- " diventa un elenco puntato, **parola** diventa grassetto, una riga vuota separa i paragrafi. Si pubblicano su Discord da Esportazioni → Comunicato.</p>
+      <HowTo>I comunicati ufficiali della direzione gara. Il numero è progressivo. Nel testo: una riga che inizia con "- " diventa un elenco puntato, **parola** diventa grassetto, una riga vuota separa i paragrafi. Si pubblicano su Discord da Esportazioni → Comunicato.</HowTo>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
 
       {d && (

@@ -7,6 +7,7 @@ import { useRows } from "../lib/options";
 import { buildSessionOptions } from "../lib/sessionOptions";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
+import { HowTo } from "../components/PhoneFold";
 
 // Registro delle penalità: tutte le decisioni dei giudici della stagione (anche quelle senza
 // segnalazione, es. assenze), con riepilogo per pilota e filtri per gara e pilota.
@@ -109,11 +110,11 @@ export default function Penalties() {
       <div className="pills" role="group" aria-label="Categoria">
         {cats.rows.map((c) => <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => { setCategoryId(c.id); setFEvent(""); setFDriver(""); }}>{c.code}</button>)}
       </div>
-      <p className="small-note">
+      <HowTo>
         Registro di tutte le penalità della stagione, con il totale per pilota. Le decisioni sulle segnalazioni si prendono in Race Control;
         qui le controlli, le annulli o ne registri una che non nasce da una segnalazione (es. punti tolti per assenze).
         Ogni decisione aggiorna da sola risultato, classifica e patente; annullarla le riporta com'erano e resta nello storico.
-      </p>
+      </HowTo>
       {msg && <p className="alert">{msg}</p>}
 
       {can("penalties", "create") && (

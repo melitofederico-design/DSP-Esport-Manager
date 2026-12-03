@@ -21,6 +21,7 @@ import { imagesToPdf } from "../lib/pdf";
 import { isAndroid } from "../lib/supabase";
 import { useSeasons } from "../lib/seasons";
 import { buildTables, sessionLabel, TABLE_KINDS, type TableKind } from "../lib/tables";
+import { HowTo } from "../components/PhoneFold";
 
 export default function Exports() {
   const { game } = useGame();
@@ -164,7 +165,7 @@ export default function Exports() {
         <button className="btn" disabled={!hasRows} onClick={() => void doExcel()}>Scarica Excel</button>
         {!multi && <button className="btn" disabled={!hasRows} onClick={() => void doExcel(true)}>Scarica CSV</button>}
       </div>
-      <p className="small-note">{multi ? "Gara + classifiche: un'unica immagine con le tre tabelle, un PDF con una pagina per tabella, un Excel con un foglio per tabella. " : ""}Immagine e PDF sono a colori nello stile DSP. {isAndroid ? "Sul telefono il PDF viene creato e salvato direttamente, senza stampante." : 'Per il PDF scegli "Salva come PDF" (o "Microsoft Print to PDF") come stampante.'} Excel e CSV contengono solo i dati.</p>
+      <HowTo>{multi ? "Gara + classifiche: un'unica immagine con le tre tabelle, un PDF con una pagina per tabella, un Excel con un foglio per tabella. " : ""}Immagine e PDF sono a colori nello stile DSP. {isAndroid ? "Sul telefono il PDF viene creato e salvato direttamente, senza stampante." : 'Per il PDF scegli "Salva come PDF" (o "Microsoft Print to PDF") come stampante.'} Excel e CSV contengono solo i dati.</HowTo>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
       {preview && (
         <Modal kicker="Anteprima" title={multi ? fileTitle() : table?.title ?? "Immagine"} size="wide" onClose={() => setPreview(null)}

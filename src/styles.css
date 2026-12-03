@@ -916,3 +916,84 @@ img, svg, video, canvas { max-width: 100%; }
   .career-compare th, .career-compare td { padding: 8px 6px; white-space: normal; overflow-wrap: anywhere; }
   .career-compare th:not(:first-child), .career-compare td:not(:first-child) { width: 26%; }
 }
+
+/* =====================================================================
+   0.45 – Fase 4: ritocchi per telefono
+   ===================================================================== */
+
+/* Pagina in errore: si ferma solo lei (ErrorBoundary) */
+.page-error { border-left: 4px solid var(--danger); }
+.page-error h3 { margin-top: 0; }
+.page-error .small-note { word-break: break-word; }
+
+/* "Come funziona" / "Filtri": su computer sempre aperti, su telefono richiudibili (PhoneFold) */
+.phone-fold-btn { display: none; }
+@media (max-width: 600px) {
+  .phone-fold { margin-bottom: 12px; }
+  .phone-fold-btn {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px;
+    padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); color: var(--text);
+    font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .phone-fold-btn svg { flex: none; transition: transform .2s ease; }
+  .phone-fold.open .phone-fold-btn svg { transform: rotate(180deg); }
+  .phone-fold.open .phone-fold-btn { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .phone-fold:not(.open) > .phone-fold-body { display: none; }
+  .phone-fold.open > .phone-fold-body { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; padding: 10px 14px 4px; }
+  .phone-fold-body > .small-note { margin-top: 0; }
+  .phone-fold.howto .phone-fold-btn { color: var(--soft); font-weight: 500; }
+}
+
+/* Elenchi di gestione (Calendario, Campionati, Categorie, Team, Iscrizioni…): su telefono ogni riga
+   diventa una scheda, con i pulsanti Modifica/Elimina sempre in vista (niente scorrimento laterale). */
+@media (max-width: 600px) {
+  .table-wrap.crud-cards { background: none; overflow: visible; padding: 0; border: 0; }
+  .crud .card.table-wrap.crud-cards { overflow: visible; }
+  .table-wrap.crud-cards > table { width: 100%; min-width: 0; display: block; }
+  .table-wrap.crud-cards thead { display: none; }
+  .table-wrap.crud-cards tbody { display: flex; flex-direction: column; gap: 10px; }
+  .table-wrap.crud-cards tr { display: block; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); padding: 8px 12px; }
+  .table-wrap.crud-cards td {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; height: auto; min-height: 34px;
+    padding: 4px 0; border: 0; white-space: normal; text-align: right; position: static; background: none;
+  }
+  .table-wrap.crud-cards td::after { display: none; }
+  .table-wrap.crud-cards td[data-label]::before {
+    content: attr(data-label); flex: none; max-width: 45%; text-align: left;
+    font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  }
+  .table-wrap.crud-cards td[data-label=""]::before { display: none; }
+  .table-wrap.crud-cards td > * { min-width: 0; }
+  .table-wrap.crud-cards td.actions { justify-content: flex-end; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; }
+  .table-wrap.crud-cards td.actions:empty { display: none; }
+  .table-wrap.crud-cards td.actions .btn { margin-left: 0; flex: 1; min-height: 40px; }
+  .table-wrap.crud-cards td.actions { gap: 8px; }
+  .table-wrap.crud-cards tr.empty-row { border-style: dashed; }
+  .table-wrap.crud-cards tr.empty-row td { justify-content: flex-start; text-align: left; }
+  .table-wrap.crud-cards .driver-tag { min-width: 0; }
+  tbody tr:hover td:first-child { background: none; }
+}
+
+/* Altre tabelle con pulsanti: la colonna delle azioni resta fissa a destra mentre la tabella scorre */
+@media (max-width: 860px) {
+  .table-wrap:not(.crud-cards) td.actions, .table-wrap:not(.crud-cards) tr > th:last-child:empty {
+    position: sticky; right: 0; z-index: 2; background: var(--bg); box-shadow: -1px 0 0 var(--line);
+  }
+  .table-wrap:not(.crud-cards) td.actions { padding-left: 8px; }
+}
+
+/* Schede (es. Hall of Fame) e legenda delle classifiche: su telefono vanno a capo, così si vede tutto */
+@media (max-width: 860px) {
+  .tabs { flex-wrap: wrap; overflow: visible; }
+  .standings-legend { flex-wrap: wrap; overflow: visible; gap: 8px 14px; }
+}
+
+/* Testi e bersagli troppo piccoli per il dito */
+@media (max-width: 860px) {
+  .table-wrap th { font-size: 12px; }
+  .kind-chip { font-size: 12px; }
+  .check { min-height: 40px; }
+  .check input[type="checkbox"] { width: 22px; height: 22px; flex: none; }
+  th button.link { min-height: 40px; padding: 0 2px; }
+  button.link.tap { min-height: 40px; padding: 0 4px; }
+}
