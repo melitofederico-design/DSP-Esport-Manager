@@ -4,6 +4,9 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.46.1 – 03/12/2026
+- **Immagini salvate dal telefono Android**: adesso le trovi davvero. Vanno nella stessa cartella dei PDF: **Download › DSP eSport**. Si aprono dall'app "File" e di solito compaiono anche nella Galleria. Prima finivano nella cartella Immagini, dove su alcuni telefoni non comparivano.
+
 ### 0.46.0 – 03/12/2026
 - **Avvio più veloce**: all'apertura l'app scarica meno della metà di prima.
   - Ogni pagina si prepara solo quando la apri. La prima volta può comparire per un attimo "Caricamento…".
