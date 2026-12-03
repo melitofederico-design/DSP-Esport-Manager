@@ -195,13 +195,22 @@ fn write_public_file(root: &std::path::Path, name: &str, data: &[u8]) -> Result<
     let dir = root.join(sub);
     std::fs::create_dir_all(&dir).map_err(|e| format!("cartella non accessibile ({e})"))?;
     let dot = if ext.is_empty() { String::new() } else { format!(".{ext}") };
-    let mut target = dir.join(format!("{stem}{dot}"));
-    let mut n = 2;
-    while target.exists() {
-        target = dir.join(format!("{stem} ({n}){dot}"));
-        n += 1;
-    }
-    std::fs::write(&target, data).map_err(|e| format!("scrittura non riuscita ({e})"))?;
+    // Mai sovrascrivere: si crea il file solo se il nome è libero, altrimenti " (2)", " (3)"...
+    // Su Android un nome può risultare occupato anche se il file non si vede (es. un file di una prova
+    // precedente rimasto registrato nella Galleria): il telefono risponde "File exists" e si passa al nome dopo.
+    use std::io::Write;
+    let mut n = 1;
+    let target = loop {
+        let candidate = if n == 1 { dir.join(format!("{stem}{dot}")) } else { dir.join(format!("{stem} ({n}){dot}")) };
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            Ok(mut f) => {
+                f.write_all(data).map_err(|e| format!("scrittura non riuscita ({e})"))?;
+                break candidate;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && n < 200 => n += 1,
+            Err(e) => return Err(format!("scrittura non riuscita ({e})")),
+        }
+    };
     Ok((shown.to_string(), target))
 }
 
@@ -225,6 +234,8 @@ mod tests {
         assert_eq!(write_public_file(&root, "../Classifica.pdf", b"z").unwrap().0, "cartella Download › DSP eSport");
         assert!(root.join("Pictures/DSP eSport/Gara.png").exists());
         assert!(root.join("Pictures/DSP eSport/Gara (2).png").exists());
+        // il primo file non viene mai toccato
+        assert_eq!(std::fs::read(root.join("Pictures/DSP eSport/Gara.png")).unwrap(), b"x");
         assert!(root.join("Download/DSP eSport/..-Classifica.pdf").exists() || root.join("Download/DSP eSport/-Classifica.pdf").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
