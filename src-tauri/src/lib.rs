@@ -89,8 +89,8 @@ async fn save_file(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result
 }
 
 // Android: salva un file esportato nelle cartelle pubbliche del telefono, dove lo trovano Galleria e File.
-// Tutto in Download/DSP eSport (immagini, PDF, Excel, CSV). Da Android 11 un'app può creare file in
-// questa cartella senza permessi. Alcuni telefoni però non aggiungono da soli il file all'archivio
+// Immagini in Pictures/DSP eSport, PDF/Excel/CSV in Download/DSP eSport. Da Android 11 un'app può creare
+// file in queste cartelle senza permessi. Alcuni telefoni però non aggiungono da soli il file all'archivio
 // multimediale (la Galleria non lo vede): dopo il salvataggio lo si fa registrare ad Android (media_scan).
 // Il nome viene ripulito (niente cartelle) e non si sovrascrive mai un file:
 // se esiste già si aggiunge " (2)", " (3)"... Restituisce dove è stato salvato.
@@ -185,11 +185,13 @@ fn write_public_file(root: &std::path::Path, name: &str, data: &[u8]) -> Result<
     let path = std::path::Path::new(&clean);
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     let stem = path.file_stem().and_then(|e| e.to_str()).unwrap_or("DSP").to_string();
-    // Tutti i file (immagini comprese) in Download › DSP eSport: è la cartella che funziona su ogni
-    // telefono (provato). In "Pictures" alcuni telefoni non mostrano i file creati dall'app.
-    let sub = "Download/DSP eSport";
+    // immagini in Immagini › DSP eSport (album della Galleria), gli altri file in Download › DSP eSport
     let image = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp");
-    let shown = if image { "Galleria, album «DSP eSport» (cartella Download › DSP eSport)" } else { "cartella Download › DSP eSport" };
+    let (sub, shown) = if image {
+        ("Pictures/DSP eSport", "Galleria, album «DSP eSport» (cartella Immagini › DSP eSport)")
+    } else {
+        ("Download/DSP eSport", "cartella Download › DSP eSport")
+    };
     let dir = root.join(sub);
     std::fs::create_dir_all(&dir).map_err(|e| format!("cartella non accessibile ({e})"))?;
     let dot = if ext.is_empty() { String::new() } else { format!(".{ext}") };
@@ -218,11 +220,11 @@ mod tests {
     fn salva_senza_sovrascrivere() {
         let root = std::env::temp_dir().join(format!("dsp-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(write_public_file(&root, "Gara.png", b"x").unwrap().0, "Galleria, album «DSP eSport» (cartella Download › DSP eSport)");
-        assert_eq!(write_public_file(&root, "Gara.png", b"y").unwrap().0, "Galleria, album «DSP eSport» (cartella Download › DSP eSport)");
+        assert_eq!(write_public_file(&root, "Gara.png", b"x").unwrap().0, "Galleria, album «DSP eSport» (cartella Immagini › DSP eSport)");
+        assert_eq!(write_public_file(&root, "Gara.png", b"y").unwrap().0, "Galleria, album «DSP eSport» (cartella Immagini › DSP eSport)");
         assert_eq!(write_public_file(&root, "../Classifica.pdf", b"z").unwrap().0, "cartella Download › DSP eSport");
-        assert!(root.join("Download/DSP eSport/Gara.png").exists());
-        assert!(root.join("Download/DSP eSport/Gara (2).png").exists());
+        assert!(root.join("Pictures/DSP eSport/Gara.png").exists());
+        assert!(root.join("Pictures/DSP eSport/Gara (2).png").exists());
         assert!(root.join("Download/DSP eSport/..-Classifica.pdf").exists() || root.join("Download/DSP eSport/-Classifica.pdf").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
