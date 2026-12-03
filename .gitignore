@@ -7,3 +7,4 @@ src-tauri/gen
 *.key
 public/ocr
 dist-preview
+ui-check-out

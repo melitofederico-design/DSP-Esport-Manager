@@ -28,6 +28,7 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
 - `npm test` – test della logica (Vitest, file `src/**/*.test.ts`)
 - `bash scripts/test-db.sh` – migrazioni + test SQL su un Postgres **vuoto di prova** (vedi README, "Test automatici")
 - `npx vite build` – build web (la build vera dell'app la fa GitHub)
+- `node scripts/ui-check/check-pages.cjs <cartella>` – controllo di tutte le pagine con un Supabase finto (vedi README, "Test automatici")
 
 ## Come si lavora
 
@@ -36,7 +37,7 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
 2. Test: `npm run typecheck && npm test`; se tocchi `supabase/migrations` o `supabase/tests`, anche `scripts/test-db.sh`.
    Ogni funzione nuova del database: `revoke all … from public, anon;` + `grant execute … to authenticated`
    (o `to service_role`); il test 0039 controlla che nessuna resti aperta.
-3. Pull request verso `main` con descrizione in italiano; attesa dei controlli "Test" e "Test database".
+3. Pull request verso `main` con descrizione in italiano; attesa dei controlli "Test", "Test database" e "Controllo pagine".
 4. Merge in `main` quando è tutto verde.
 
 ## Pubblicare una nuova versione

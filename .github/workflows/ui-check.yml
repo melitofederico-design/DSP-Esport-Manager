@@ -1,0 +1,47 @@
+name: Controllo pagine
+
+# Controllo automatico dell'interfaccia a ogni push e pull request.
+# Apre l'app (build vera) con un Supabase FINTO e dati inventati: niente database vero, niente segreti.
+# Visita tutte le pagine dello staff e dell'area piloti, a misura di telefono e di computer, e diventa rosso se:
+# una pagina va in errore o resta vuota, oppure qualcosa esce dallo schermo.
+# Gli screenshot di tutte le pagine restano negli "Artifacts" dell'esecuzione (14 giorni).
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pagine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VITE_SUPABASE_URL: https://example.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: chiave-finta-per-il-controllo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Installa dipendenze
+        run: npm install
+      - name: Installa il browser di prova (Chromium)
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Build dell'app
+        run: npm run build
+      - name: Controllo di tutte le pagine
+        run: |
+          npx vite preview --port 1420 --strictPort &
+          for i in $(seq 1 60); do curl -sf http://localhost:1420/ > /dev/null && break; sleep 1; done
+          node scripts/ui-check/check-pages.cjs ui-check-out http://localhost:1420/
+      - name: Screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: controllo-pagine
+          path: ui-check-out
+          retention-days: 14
+          if-no-files-found: ignore
