@@ -20,7 +20,7 @@ const HEAD: Record<Col, RegExp> = {
   pit: /^(SOSTE|STOPS|PITS?)$/i,
   best: /^(MIGLIORE|BEST)$/i,
   time: /^(TEMPO|TIME)$/i,
-  pts: /^(PTI|PTS|PUNTI|POINTS)\.?$/i,
+  pts: /^(PT[IL1|]?|PTS|PUNTI|POINTS)\.?$/i,   // "PTI." a volte si legge "PT." (la I sottile si perde)
 };
 
 const yc = (w: Word) => (w.y0 + w.y1) / 2;
