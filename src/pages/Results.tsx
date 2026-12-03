@@ -16,6 +16,7 @@ import { supabase } from "../lib/supabase";
 import Modal from "../components/Modal";
 import { HowTo } from "../components/PhoneFold";
 import { checkGp, eventForGp, gpLabel, type GpCheck } from "../lib/gpMatch";
+import { fmtPts, POINTS_FACTORS } from "../lib/points";
 
 const ROLES = [
   { value: "official", label: "Pilota ufficiale" },
@@ -356,6 +357,17 @@ export default function Results() {
     if (v && autoDiscord && (resultChannels.length || standingsChannels.length)) await publishOfficial(session.id as string);
   }
 
+  // Punti ridotti per tutta la sessione (gara accorciata ecc.): 100%, 75% o 50%, con i decimali
+  async function setFactor(f: number) {
+    if (!session || Number(session.points_factor ?? 1) === f) return;
+    const label = POINTS_FACTORS.find((x) => x.value === f)?.label ?? `${f * 100}%`;
+    if (!window.confirm(`${label} per tutti i piloti di questa ${kind === "sprint" ? "Sprint" : "Gara"}? I punti in classifica cambiano subito.`)) return;
+    const r = await supabase.from("sessions").update({ points_factor: f }).eq("id", session.id).select("id");
+    if (r.error) return setMsg({ ok: false, text: r.error.message });
+    await load();
+    setMsg({ ok: true, text: f === 1 ? "Punti pieni ripristinati." : `${label} applicato: i punti (anche pole e giro veloce) sono ridotti, con i decimali. Le penalità in punti dei giudici restano intere.` });
+  }
+
   async function publishOfficial(sessionId: string) {
     const catRow = cats.rows.find((c) => c.id === cat);
     const ctx = { seasonId: s.seasonId, categoryId: cat, catCode: (catRow?.code as string) ?? "", sessionId,
@@ -634,9 +646,20 @@ export default function Results() {
           </section>
 
           <section className="crud">
-            <div className="row between"><h3>Classifica calcolata <span className="muted count">{classif.length} piloti</span></h3></div>
+            <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
+              <h3>Classifica calcolata <span className="muted count">{classif.length} piloti</span></h3>
+              <div className="pills" role="group" aria-label="Punti della sessione">
+                {POINTS_FACTORS.map((f) => (
+                  <button key={f.value} className={Number(session.points_factor ?? 1) === f.value ? "active" : ""} disabled={!canEdit}
+                    title={f.value === 1 ? "Punti normali" : `Tutti i piloti prendono il ${f.value * 100}% dei punti`} onClick={() => void setFactor(f.value)}>
+                    {f.value === 1 ? "Punti pieni" : `${f.value * 100}%`}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {Number(session.points_factor ?? 1) !== 1 && <p className="small-note">Questa sessione assegna il {Number(session.points_factor) * 100}% dei punti a tutti (anche pole e giro veloce).</p>}
             {mismatch.length > 0 && (
-              <div className="warn"><strong>Punti diversi dal PNG:</strong><ul>{mismatch.map((m) => <li key={m.result_id}>{driverName(m.driver_id)}: calcolati {m.points}, nel PNG {m.png_points}</li>)}</ul></div>
+              <div className="warn"><strong>Punti diversi dal PNG:</strong><ul>{mismatch.map((m) => <li key={m.result_id}>{driverName(m.driver_id)}: calcolati {fmtPts(m.points)}, nel PNG {m.png_points}</li>)}</ul></div>
             )}
             <div className="card table-wrap">
               <table>
@@ -649,7 +672,7 @@ export default function Results() {
                       <td>{ROLES.find((r) => r.value === c.role)?.label}</td>
                       <td>{STATUSES.find((x) => x.value === c.status)?.label}</td>
                       <td>{[c.penalty_seconds ? `+${c.penalty_seconds} s` : "", c.adjustment_points ? `${c.adjustment_points > 0 ? "+" : ""}${c.adjustment_points} pt` : ""].filter(Boolean).join(" · ") || "—"}</td>
-                      <td><strong>{c.points}</strong>{c.bonus_points ? <span className="muted"> (+{c.bonus_points} bonus)</span> : null}</td>
+                      <td><strong>{fmtPts(c.points)}</strong>{Number(c.bonus_points) ? <span className="muted"> (+{fmtPts(c.bonus_points)} bonus)</span> : null}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -4,6 +4,7 @@ import type { Table } from "./exporter";
 import { itDate } from "./options";
 import { supabase } from "./supabase";
 import { fetchStandingsSheet } from "./standingsImage";
+import { fmtPts } from "./points";
 
 // Tabelle pronte da esportare (Excel/CSV/PDF) o da pubblicare su Discord.
 // Leggono da sole i dati che servono, così si possono usare da qualunque pagina.
@@ -71,7 +72,7 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
     return { sheet, title: `Classifica piloti ${c.catCode}`, subtitle: c.label,
       columns: ["Pos.", "Pilota", "N°", "Team", ...(ext ? ext.cols.map((k) => k.label) : []), "Vittorie", "Gare", "Punti", ...(ext ? ["Dist."] : [])], colorCol: 1, teamCol: 3, posCol: 0,
       rows: rows.map((r, i) => [r.rank_position, r.nickname, r.race_number, team(r.team_id)?.name ?? "", ...(ext ? ext.drivers[i].cells.map((x) => x.text) : []),
-        r.wins, r.starts, r.points, ...(ext ? [ext.drivers[i].gap] : [])]),
+        r.wins, r.starts, fmtPts(r.points), ...(ext ? [ext.drivers[i].gap] : [])]),
       colors: rows.map((r) => team(r.team_id)?.color ?? null) };
   }
   if (kind === "teams") {
@@ -81,7 +82,7 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
     const ext = sheet && sheet.teams.length === rows.length ? sheet : null;
     return { sheet, title: `Classifica costruttori ${c.catCode}`, subtitle: c.label,
       columns: ["Pos.", "Team", ...(ext ? ext.cols.map((k) => k.label) : []), "Punti", ...(ext ? ["Dist."] : [])], colorCol: 1, posCol: 0,
-      rows: rows.map((r, i) => [r.rank_position, r.name, ...(ext ? ext.teams[i].cells.map((x) => x.text) : []), r.points, ...(ext ? [ext.teams[i].gap] : [])]),
+      rows: rows.map((r, i) => [r.rank_position, r.name, ...(ext ? ext.teams[i].cells.map((x) => x.text) : []), fmtPts(r.points), ...(ext ? [ext.teams[i].gap] : [])]),
       colors: rows.map((r) => r.color ?? null) };
   }
   if (kind === "race") {
@@ -103,7 +104,7 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
     return { title: `Risultato ${c.catCode} ${sessionLabel(x, races)}`, subtitle: `${c.label}${x.status === "official" ? "" : " · PROVVISORIO"}`,
       columns: ["Pos.", "Pilota", "Team", "Griglia", "Pit", "Distacco", "Pen. giudici", "Punti"], colorCol: 1, teamCol: 2, posCol: 0,
       rows: rows.map((r) => [r.final_position ?? RES_STATUS[r.status] ?? "", nick(r.driver_id), team(r.team_id)?.name ?? "", raw(r.result_id)?.grid ?? "", raw(r.result_id)?.pits ?? "",
-        r.status === "classified" ? raw(r.result_id)?.gap_text ?? "" : RES_STATUS[r.status], r.penalty_seconds ? `+${r.penalty_seconds}s` : "", r.points]),
+        r.status === "classified" ? raw(r.result_id)?.gap_text ?? "" : RES_STATUS[r.status], r.penalty_seconds ? `+${r.penalty_seconds}s` : "", fmtPts(r.points)]),
       colors: rows.map((r) => team(r.team_id)?.color ?? null) };
   }
   if (kind === "calendar") {

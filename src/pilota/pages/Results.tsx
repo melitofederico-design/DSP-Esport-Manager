@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import DriverTag from "../../components/DriverTag";
 import { useCall, type J } from "../api";
 import { type Ctx, RES, Pos, useSeasonCategory } from "../shared";
+import { fmtPts } from "../../lib/points";
 
 // ------------------------------------------------------------------ Risultati ufficiali
 export function ResultsPage(ctx: Ctx) {
@@ -38,7 +39,7 @@ export function ResultsPage(ctx: Ctx) {
                 <td>{r.pits ?? ""}</td>
                 <td>{r.status === "classified" ? r.gap_text ?? "" : RES[r.status]}</td>
                 <td>{r.penalty_seconds ? `+${r.penalty_seconds}s` : ""}</td>
-                <td><strong>{r.points}</strong></td>
+                <td><strong>{fmtPts(r.points)}</strong></td>
               </tr>
             ))}
             {sid && !(cls.data ?? []).length && !cls.error && <tr><td colSpan={8} className="muted">Nessun dato.</td></tr>}

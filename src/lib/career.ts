@@ -2,6 +2,7 @@
 // Titoli e vittorie storiche sono nella Hall of Fame: qui solo i numeri gara per gara dell'app (dal 2026).
 
 import type { Table } from "./exporter";
+import { fmtPts } from "./points";
 export type CareerTotals = {
   races: number; sprints: number; wins: number; podiums: number; top10: number; poles: number; fastest_laps: number; dotr: number;
   points: number; dnf: number; dnp: number; dsq: number; avg_finish: number | null; avg_grid: number | null; positions_gained: number;
@@ -87,7 +88,7 @@ export function compareCareers(a: DriverCareer, b: DriverCareer): CompareRow[] {
     { label: "Pole position", get: (c) => c.totals.poles },
     { label: "Giri veloci", get: (c) => c.totals.fastest_laps },
     { label: "Driver of the Race", get: (c) => c.totals.dotr },
-    { label: "Punti", get: (c) => c.totals.points },
+    { label: "Punti", get: (c) => Number(c.totals.points), text: (v) => fmtPts(v) },
     { label: "Arrivo medio", get: (c) => avg(c, c.totals.avg_finish), low: true, text: (v) => (v === null ? "—" : Number(v).toFixed(1)) },
     { label: "Posizioni guadagnate", get: (c) => avg(c, c.totals.positions_gained), text: (v) => (v === null ? "—" : v > 0 ? `+${v}` : String(v)) },
     { label: "Ritiri", get: (c) => c.totals.dnf, low: true },
@@ -113,7 +114,7 @@ export function careerTables(c: DriverCareer): Table[] {
     rows: [
       ["Titoli piloti", dt], ["Titoli costruttori", ct], ["Vittorie totali (dal 2017)", c.wins_history_total + t.wins],
       ["Gare (dal 2026)", t.races], ["Podi", t.podiums], ["Pole position", t.poles], ["Giri veloci", t.fastest_laps],
-      ["Driver of the Race", t.dotr], ["Punti", t.points],
+      ["Driver of the Race", t.dotr], ["Punti", fmtPts(t.points)],
       ...(c.lmu.minutes > 0 ? [["Le Mans Ultimate (guida)", minutesText(c.lmu.minutes)] as (string | number)[]] : []),
     ],
   }];
@@ -124,7 +125,7 @@ export function careerTables(c: DriverCareer): Table[] {
   if (c.seasons.length) out.push({
     title: "Stagioni con l'app", columns: ["Stagione", "Cat.", "Team", "Pos.", "Punti", "Vitt.", "Podi"], teamCol: 2,
     colors: c.seasons.map((s) => s.team_color), posCol: 3,
-    rows: c.seasons.map((s) => [s.season, s.category, s.team ?? "—", s.position ?? "—", s.points, s.wins, s.podiums]),
+    rows: c.seasons.map((s) => [s.season, s.category, s.team ?? "—", s.position ?? "—", fmtPts(s.points), s.wins, s.podiums]),
   });
   return out;
 }

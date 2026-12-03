@@ -5,6 +5,7 @@ import wordmark from "../assets/dsp-logo-testo.jpg";
 import type { Row } from "../components/CrudPage";
 import { textOn } from "./color";
 import { supabase } from "./supabase";
+import { fmtPts } from "./points";
 
 // Immagine della classifica nello stile pubblicato da DSP: piloti e costruttori nella stessa immagine,
 // una colonna per ogni gara (con la bandiera), celle colorate per podio, vincitore Sprint, warning,
@@ -83,7 +84,7 @@ export async function fetchStandingsSheet(seasonId: string, categoryId: string, 
     if (!c.played) return { text: "-" };
     const g = grid.find((x) => x.driver_id === driverId && colIndex(x) === ci);
     if (!g) return { text: "-" };
-    const cell: SheetCell = { text: String(g.points ?? 0) };
+    const cell: SheetCell = { text: fmtPts(g.points) };
     if (g.status === "dnf") return { text: "DNF", fg: COL.dnf };
     if (g.status === "dnp") return { text: "DNP", fg: COL.dnp };
     if (g.status === "dsq") return { text: "DSQ", bg: COL.dsq.bg, fg: COL.dsq.fg };
@@ -121,7 +122,7 @@ export async function fetchStandingsSheet(seasonId: string, categoryId: string, 
       if (!c.played) return { text: "-" };
       const v = teamVals[ri][i];
       if (v === null) return { text: "0" };
-      const cell: SheetCell = { text: String(v) };
+      const cell: SheetCell = { text: fmtPts(v) };
       // podio tra i team della colonna (1°, 2°, 3° punteggio); nella Sprint solo il vincitore
       const distinct = [...new Set(teamVals.map((r) => r[i]).filter((x): x is number => x !== null && x > 0))].sort((a, b) => b - a);
       const rank = distinct.indexOf(v);
@@ -229,9 +230,9 @@ export async function renderStandingsCanvas(sh: StandingsSheet, logo?: string): 
         ctx.fillText(r.pp == null ? "" : String(r.pp), X0 + wPos + wName + wPP / 2, ry + rowH / 2);
         ctx.fillText(r.reprimands ? String(r.reprimands) : "-", X0 + wPos + wName + wPP + wR / 2, ry + rowH / 2);
       }
-      ctx.font = `800 19px ${FONT}`; ctx.fillText(String(r.total), X0 + left + wTot / 2, ry + rowH / 2 + 1);
+      ctx.font = `800 19px ${FONT}`; ctx.fillText(fmtPts(r.total), X0 + left + wTot / 2, ry + rowH / 2 + 1);
       ctx.font = `500 12px ${FONT}`; ctx.fillStyle = "#444";
-      ctx.fillText(r.gap === 0 ? "0" : String(r.gap), X0 + left + wTot + wGap / 2, ry + rowH / 2);
+      ctx.fillText(fmtPts(r.gap), X0 + left + wTot + wGap / 2, ry + rowH / 2);
       r.cells.forEach((c, k) => {
         const x = X0 + left + wTot + wGap + k * cellW;
         ctx.strokeStyle = COL.line; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, ry + 0.5, cellW - 1, rowH - 2);

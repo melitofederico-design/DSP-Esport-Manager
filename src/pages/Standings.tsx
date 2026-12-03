@@ -8,6 +8,7 @@ import type { Row } from "../components/CrudPage";
 import StandingsMatrix, { StandingsLegend } from "../components/StandingsMatrix";
 import { fetchStandingsSheet, type StandingsSheet } from "../lib/standingsImage";
 import { HowTo } from "../components/PhoneFold";
+import { fmtPts } from "../lib/points";
 
 // Classifiche piloti e costruttori: calcolate dal database (risultati + decisioni dei giudici).
 export default function Standings() {
@@ -64,20 +65,20 @@ export default function Standings() {
   const OUT: Record<string, string> = { dnf: "RIT", dsq: "SQ", dnp: "—" };
   const sumRounds = (id: unknown) => (byDriver.get(id as string) ?? []).reduce((a, p) => a + Number(p.points ?? 0), 0);
   // Punti aggiunti o tolti dai giudici sulla classifica (non legati a una gara): chiudono il totale
-  const hasAdjust = drivers.some((d) => Number(d.points ?? 0) !== sumRounds(d.driver_id));
+  const hasAdjust = drivers.some((d) => Math.abs(Number(d.points ?? 0) - sumRounds(d.driver_id)) > 0.001);
   const roundHeads = rounds.map((r) => (
     <th key={r.id} title={`Round ${r.n} · ${r.title}`} style={{ whiteSpace: "nowrap" }}>R{r.n}<br /><small className="muted">{r.title}</small></th>
   ));
   const roundCells = (driverId: unknown) => rounds.map((r) => {
     const parts = (byDriver.get(driverId as string) ?? []).filter((p) => p.event_id === r.id);
     if (parts.length === 0) return <td key={r.id} className="muted">—</td>;
-    const tip = parts.map((p) => `${p.kind === "sprint" ? "Sprint" : "Gara"}: ${p.status === "classified" ? `${p.final_position}° · ${p.points} pt` : (OUT[p.status] ?? p.status)}`).join("  |  ");
+    const tip = parts.map((p) => `${p.kind === "sprint" ? "Sprint" : "Gara"}: ${p.status === "classified" ? `${p.final_position}° · ${fmtPts(p.points)} pt` : (OUT[p.status] ?? p.status)}`).join("  |  ");
     const race = parts.find((p) => p.kind === "race") ?? parts[0];
     const allOut = parts.every((p) => p.status !== "classified");
     const pts = parts.reduce((a, p) => a + Number(p.points ?? 0), 0);
     return (
       <td key={r.id} title={tip}>
-        {allOut ? <span className="muted">{OUT[race.status] ?? "—"}</span> : <><strong>{pts}</strong>{race.status === "classified" && <small className="muted"> {race.final_position}°</small>}</>}
+        {allOut ? <span className="muted">{OUT[race.status] ?? "—"}</span> : <><strong>{fmtPts(pts)}</strong>{race.status === "classified" && <small className="muted"> {race.final_position}°</small>}</>}
       </td>
     );
   });

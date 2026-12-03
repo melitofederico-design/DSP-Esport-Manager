@@ -5,6 +5,7 @@ import { itDate } from "../lib/options";
 import { supabase } from "../lib/supabase";
 import TitleFightCard from "./TitleFightCard";
 import { DEFAULT_SCORING, type Round, type Scoring } from "../lib/titleFight";
+import { fmtPts } from "../lib/points";
 
 type Go = (page: string) => void;
 type Can = (module: string, action: string) => boolean;
@@ -134,7 +135,7 @@ export function SeasonPanel({ seasonId, cats, teams, can, go }: {
         <div key={(r.driver_id ?? r.team_id) as string} className="news-row" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <strong style={{ width: 22 }}>{(r.rank_position as number) ?? i + 1}</strong>
           <span style={{ flex: 1 }}><DriverTag name={label(r)} color={color(r)} number={num ? (num(r) as number) : undefined} /></span>
-          <strong>{r.points as number}</strong>
+          <strong>{fmtPts(r.points)}</strong>
         </div>
       ))}
       {showStandings && <button className="btn small" style={{ marginTop: 8 }} onClick={() => go("standings")}>Classifica completa</button>}
@@ -165,7 +166,7 @@ export function SeasonPanel({ seasonId, cats, teams, can, go }: {
               <div key={r.result_id as string} className="news-row" style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: "6px 0" }}>
                 <strong style={{ width: 22 }}>{r.final_position as number}</strong>
                 <span style={{ flex: 1 }}><DriverTag name={(last.names as Record<string, string>)[r.driver_id as string] ?? "?"} color={teamColor(r.team_id)} /></span>
-                <strong>{r.points as number}</strong>
+                <strong>{fmtPts(r.points)}</strong>
               </div>
             ))}
             {(last.sprintTop as Row[]).length > 0 && (

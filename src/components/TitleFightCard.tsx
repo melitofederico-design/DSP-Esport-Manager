@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { Row } from "./CrudPage";
 import DriverTag from "./DriverTag";
 import { posLabel, titleFight, type Round, type Scoring } from "../lib/titleFight";
+import { fmtPts } from "../lib/points";
 
 const pts = (n: number) => `${n} ${n === 1 ? "punto" : "punti"}`;
 
@@ -35,7 +36,7 @@ export default function TitleFightCard({ drivers, rounds, scoring, color, catCod
       <div className="tf-leader">
         <span className="muted small">In testa</span>
         <DriverTag name={f.leader.name} color={color(leaderRow)} number={leaderRow.race_number as number | undefined} />
-        <strong className="tf-points">{f.leader.points}</strong>
+        <strong className="tf-points">{fmtPts(f.leader.points)}</strong>
       </div>
 
       {f.roundsLeft === 0 ? (
