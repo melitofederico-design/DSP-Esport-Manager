@@ -4,6 +4,10 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.46.3 – 03/12/2026
+- Statistiche sul telefono: i titoli delle colonne da ordinare (Gare, Vitt., Podi…) sono più larghi e più facili da toccare.
+- Per lo staff tecnico: a ogni modifica GitHub controlla da solo tutte le pagine dell'app, su telefono e computer, prima di pubblicarla. Se una pagina va in errore o esce dallo schermo, ce ne accorgiamo prima che arrivi a voi.
+
 ### 0.46.2 – 03/12/2026
 - **Immagini nella Galleria del telefono Android**: dopo "Scarica immagine" la foto compare nella Galleria, nell'album **«DSP eSport»**. Sul telefono il file è nella cartella **Immagini › DSP eSport**. PDF, Excel e CSV restano in Download › DSP eSport.
 
