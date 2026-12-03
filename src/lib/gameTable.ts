@@ -5,6 +5,7 @@
 // dalle intestazioni (POS., PILOTA, SCUDERIA, GRIGLIA, SOSTE, MIGLIORE, TEMPO, PTI.) e le righe
 // dal testo letto sotto di esse. Tutte le misure sono relative all'altezza di una riga.
 
+import { gpOfTitle } from "./gpMatch";
 export type Word = { t: string; x0: number; y0: number; x1: number; y1: number };
 export type Box = [number, number, number, number]; // x0, y0, x1, y1
 
@@ -148,11 +149,11 @@ export function qualiCellBoxes(h: QualiHeader, y: number, pitch: number): { pos:
 }
 
 // Gara o Sprint e serie ("FORMULA 1", "FORMULA 2") dalle scritte sopra la tabella
-export function parseTitle(words: Word[], hd: Header): { kind: "race" | "sprint" | null; series: string | null } {
+export function parseTitle(words: Word[], hd: Header): { kind: "race" | "sprint" | null; series: string | null; gp: string | null } {
   const above = words.filter((w) => w.y1 < hd.pos.y0).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0).map((w) => w.t).join(" ");
   const kind = /\bSPRINT\b/i.test(above) ? "sprint" : /\b(GARA|RACE|GRAND\s+PRIX|GP)\b/i.test(above) ? "race" : null;
   const s = /FORMULA\s*([123])\b/i.exec(above);
-  return { kind, series: s ? `F${s[1]}` : null };
+  return { kind, series: s ? `F${s[1]}` : null, gp: gpOfTitle(above) };
 }
 
 // Posizioni: le righe di una schermata sono consecutive. Si prende lo scostamento (posizione − numero di riga)
