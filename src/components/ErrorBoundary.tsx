@@ -33,3 +33,8 @@ export default class ErrorBoundary extends Component<Props, State> {
     );
   }
 }
+
+// Mentre si scarica una pagina (la prima volta che si apre)
+export function PageLoading() {
+  return <div className="page-loading muted" role="status">Caricamento…</div>;
+}

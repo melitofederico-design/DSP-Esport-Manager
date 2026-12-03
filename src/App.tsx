@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useAuth } from "./lib/auth";
 import { MODULES } from "./lib/permissions";
 import Login from "./components/Login";
@@ -6,39 +6,41 @@ import ChangePassword from "./components/ChangePassword";
 import UpdateBanner from "./components/UpdateBanner";
 import Toolbar from "./components/Toolbar";
 import NavGroups, { type NavGroup } from "./components/NavGroups";
-import Settings from "./pages/Settings";
 import PendingAccess from "./components/PendingAccess";
-import PilotaApp from "./pilota/PilotaApp";
 import { getLang, setLang } from "./lib/i18n";
-import Dashboard from "./pages/Dashboard";
-import SystemHealth from "./pages/SystemHealth";
-import Users from "./pages/Users";
-import Placeholder from "./pages/Placeholder";
-import Championships from "./pages/Championships";
-import Categories from "./pages/Categories";
-import Teams from "./pages/Teams";
-import Drivers from "./pages/Drivers";
-import Calendar from "./pages/Calendar";
-import Results from "./pages/Results";
-import Standings from "./pages/Standings";
-import HallOfFame from "./pages/HallOfFame";
-import Statistics from "./pages/Statistics";
-import RaceControl from "./pages/RaceControl";
-import Penalties from "./pages/Penalties";
-import Appeals from "./pages/Appeals";
-import Regulations from "./pages/Regulations";
-import Licenses from "./pages/Licenses";
-import Exports from "./pages/Exports";
-import Announcements from "./pages/Announcements";
 import BottomBar from "./components/BottomBar";
-import ErrorBoundary from "./components/ErrorBoundary";
-import Twitch from "./pages/Twitch";
-import Endurance from "./pages/Endurance";
-import AuditLog from "./pages/AuditLog";
-import Stint from "./pages/Stint";
+import ErrorBoundary, { PageLoading } from "./components/ErrorBoundary";
 import { useGame } from "./lib/game";
 import wordmark from "./assets/dsp-logo-testo.jpg";
 import { accountLabel } from "./lib/username";
+
+// Ogni pagina si scarica solo quando si apre: l'avvio dell'app è più veloce.
+const PilotaApp = lazy(() => import("./pilota/PilotaApp"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const SystemHealth = lazy(() => import("./pages/SystemHealth"));
+const Users = lazy(() => import("./pages/Users"));
+const Placeholder = lazy(() => import("./pages/Placeholder"));
+const Championships = lazy(() => import("./pages/Championships"));
+const Categories = lazy(() => import("./pages/Categories"));
+const Teams = lazy(() => import("./pages/Teams"));
+const Drivers = lazy(() => import("./pages/Drivers"));
+const Calendar = lazy(() => import("./pages/Calendar"));
+const Results = lazy(() => import("./pages/Results"));
+const Standings = lazy(() => import("./pages/Standings"));
+const HallOfFame = lazy(() => import("./pages/HallOfFame"));
+const Statistics = lazy(() => import("./pages/Statistics"));
+const RaceControl = lazy(() => import("./pages/RaceControl"));
+const Penalties = lazy(() => import("./pages/Penalties"));
+const Appeals = lazy(() => import("./pages/Appeals"));
+const Regulations = lazy(() => import("./pages/Regulations"));
+const Licenses = lazy(() => import("./pages/Licenses"));
+const Exports = lazy(() => import("./pages/Exports"));
+const Announcements = lazy(() => import("./pages/Announcements"));
+const Twitch = lazy(() => import("./pages/Twitch"));
+const Endurance = lazy(() => import("./pages/Endurance"));
+const AuditLog = lazy(() => import("./pages/AuditLog"));
+const Stint = lazy(() => import("./pages/Stint"));
 
 // Pagine già sviluppate; le altre mostrano "modulo non ancora sviluppato"
 const READY = ["dashboard", "users", "health", "championships", "categories", "teams", "drivers", "calendar", "results", "standings", "statistics", "hall_of_fame", "race_control", "penalties", "appeals", "licenses", "regulations", "announcements", "exports", "twitch", "endurance", "registry", "audit", "settings"];
@@ -71,7 +73,7 @@ export default function App() {
   if (!profile || !profile.active) return <PendingAccess onSignOut={signOut} />;
   if (profile.must_change_password) return <ChangePassword />;
   // I piloti hanno la loro area, separata dalla gestione
-  if (profile.role === "driver") return <PilotaApp />;
+  if (profile.role === "driver") return <Suspense fallback={<div className="center muted">Caricamento…</div>}><PilotaApp /></Suspense>;
 
   // Il menu cambia in base al gioco scelto: si vede solo quello che serve per quel gioco.
   const isLmu = game?.code === "lmu";
@@ -128,6 +130,7 @@ export default function App() {
       <main className="content">
         <UpdateBanner />
         <ErrorBoundary key={page} onHome={() => go("dashboard")}>
+        <Suspense fallback={<PageLoading />}>
         {page === "dashboard" && <Dashboard go={setPage} />}
         {page === "settings" && <Settings roleLabel={roleLabel} />}
         {page === "users" && profile.role === "admin" && <Users />}
@@ -154,6 +157,7 @@ export default function App() {
         {page === "stint" && can("endurance", "view") && <Stint />}
         {page === "audit" && can("audit", "view") && <AuditLog />}
         {!READY.includes(page) && <Placeholder title={title} />}
+        </Suspense>
         </ErrorBoundary>
       </main>
       </div>

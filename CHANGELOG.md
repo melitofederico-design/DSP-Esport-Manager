@@ -4,6 +4,12 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.46.0 – 03/12/2026
+- **Avvio più veloce**: all'apertura l'app scarica meno della metà di prima.
+  - Ogni pagina si prepara solo quando la apri. La prima volta può comparire per un attimo "Caricamento…".
+  - Gli strumenti più pesanti, cioè il salvataggio in Excel e la lettura dei PNG dei risultati, si preparano solo quando li usi la prima volta.
+- Su telefoni e computer meno potenti la differenza si nota di più.
+
 ### 0.45.0 – 03/12/2026
 - **Più comoda sul telefono**:
   - Calendario, Campionati e stagioni, Categorie, Piloti e Team: ogni riga diventa una scheda, con "Modifica" ed "Elimina" sempre visibili. Non serve più scorrere la tabella di lato.

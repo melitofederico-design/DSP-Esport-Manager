@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import * as XLSX from "xlsx";
+// la libreria Excel è grande: si carica solo quando serve (primo Excel salvato)
+const loadXlsx = () => import("xlsx");
 import { toBase64 } from "./base64";
 import { isAndroid, isTauri } from "./supabase";
 import { trTable } from "./i18n";
@@ -62,6 +63,7 @@ const safe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " "
 
 export async function exportExcel(t0: Table): Promise<string | null> {
   const t = trTable(t0);
+  const XLSX = await loadXlsx();
   const aoa = [[t.title], ...(t.subtitle ? [[t.subtitle]] : []), [], t.columns, ...t.rows.map((r) => r.map((c) => (c === null ? "" : c)))];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws["!cols"] = t.columns.map((c, i) => ({ wch: Math.max(c.length, ...t.rows.map((r) => String(r[i] ?? "").length)) + 2 }));
@@ -81,6 +83,7 @@ export async function exportCsv(t0: Table): Promise<string | null> {
 // Più tabelle in un unico file Excel: un foglio per tabella
 export async function exportExcelMulti(tables0: Table[], fileTitle: string): Promise<string | null> {
   const tables = tables0.map((x) => trTable(x));
+  const XLSX = await loadXlsx();
   const wb = XLSX.utils.book_new();
   const used = new Set<string>();
   tables.forEach((t, i) => {

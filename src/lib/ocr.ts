@@ -1,6 +1,6 @@
 // Lettura dei PNG dei risultati DSP ("RACE RESULTS" / "SPRINT RESULTS") direttamente sul computer:
 // il riconoscimento del testo (Tesseract) gira dentro l'app, nessuna immagine viene inviata fuori.
-import { createWorker, type Worker } from "tesseract.js";
+import type { Worker } from "tesseract.js";   // la libreria si carica solo alla prima lettura di un PNG
 import { assignPositions, cellBoxes, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, QUALI_NAME_FROM, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
 
 type Box = [number, number, number, number]; // x0, y0, x1, y1 in pixel del modello
@@ -48,14 +48,14 @@ let workerPromise: Promise<Worker> | null = null;
 function getWorker(): Promise<Worker> {
   if (!workerPromise) {
     const base = new URL("./", window.location.href).href;
-    workerPromise = createWorker("eng", 1, {
+    workerPromise = import("tesseract.js").then(({ createWorker }) => createWorker("eng", 1, {
       workerPath: base + "ocr/worker.min.js",
       corePath: base + "ocr/",
       langPath: base + "tessdata",
       gzip: false,
       workerBlobURL: false,
       cacheMethod: "none",
-    }).catch((e) => { workerPromise = null; throw e; });
+    })).catch((e) => { workerPromise = null; throw e; });
   }
   return workerPromise;
 }

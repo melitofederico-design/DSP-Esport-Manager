@@ -997,3 +997,6 @@ img, svg, video, canvas { max-width: 100%; }
   th button.link { min-height: 40px; padding: 0 2px; }
   button.link.tap { min-height: 40px; padding: 0 4px; }
 }
+
+/* 0.45 – Fase 5: pagina che si sta scaricando */
+.page-loading { padding: 40px 0; text-align: center; }
