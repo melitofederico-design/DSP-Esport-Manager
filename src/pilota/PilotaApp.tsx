@@ -1,14 +1,25 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import UpdateBanner from "../components/UpdateBanner";
 import Toolbar from "../components/Toolbar";
 import BottomBar from "../components/BottomBar";
-import ErrorBoundary from "../components/ErrorBoundary";
+import ErrorBoundary, { PageLoading } from "../components/ErrorBoundary";
 import NavGroups, { type NavGroup } from "../components/NavGroups";
-import Settings from "../pages/Settings";
 import wordmark from "../assets/dsp-logo-testo.jpg";
 import { useAuth } from "../lib/auth";
 import { call, type J } from "./api";
-import { Availability, CalendarPage, CareerPage, Hall, Home, Licence, Lmu, Reports, ResultsPage, StandingsPage, StatsPage } from "./pages";
+// Ogni pagina si scarica solo quando si apre
+const Settings = lazy(() => import("../pages/Settings"));
+const Availability = lazy(() => import("./pages/Availability").then((m) => ({ default: m.Availability })));
+const CalendarPage = lazy(() => import("./pages/Calendar").then((m) => ({ default: m.CalendarPage })));
+const CareerPage = lazy(() => import("./pages/Career").then((m) => ({ default: m.CareerPage })));
+const Hall = lazy(() => import("./pages/Hall").then((m) => ({ default: m.Hall })));
+const Home = lazy(() => import("./pages/Home").then((m) => ({ default: m.Home })));
+const Licence = lazy(() => import("./pages/Licence").then((m) => ({ default: m.Licence })));
+const Lmu = lazy(() => import("./pages/Lmu").then((m) => ({ default: m.Lmu })));
+const Reports = lazy(() => import("./pages/Reports").then((m) => ({ default: m.Reports })));
+const ResultsPage = lazy(() => import("./pages/Results").then((m) => ({ default: m.ResultsPage })));
+const StandingsPage = lazy(() => import("./pages/Standings").then((m) => ({ default: m.StandingsPage })));
+const StatsPage = lazy(() => import("./pages/Stats").then((m) => ({ default: m.StatsPage })));
 
 // Area pilota: separata dalla gestione. Il pilota vede solo i propri dati e quelli pubblici.
 const PAGES = [
@@ -70,6 +81,7 @@ export default function PilotaApp() {
         <UpdateBanner />
         {err && <p className="alert">{err}</p>}
         <ErrorBoundary key={page} onHome={() => go("home")}>
+        <Suspense fallback={<PageLoading />}>
         {page === "settings" && <Settings roleLabel="Pilota" />}
         {page === "home" && <Home {...ctx} />}
         {page === "calendar" && <CalendarPage {...ctx} />}
@@ -82,6 +94,7 @@ export default function PilotaApp() {
         {page === "reports" && <Reports {...ctx} />}
         {page === "lmu" && <Lmu {...ctx} />}
         {page === "hall" && <Hall {...ctx} />}
+        </Suspense>
         </ErrorBoundary>
       </main>
       </div>
