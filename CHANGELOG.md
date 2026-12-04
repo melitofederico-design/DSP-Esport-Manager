@@ -4,6 +4,15 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.47.0 – 04/12/2026
+- **Risultati – PNG della gara giusta**: se carichi i PNG di un'altra gara (ad esempio Australia mentre sei su Giappone), l'app se ne accorge dal titolo del PNG. Puoi andare alla gara giusta portandoti dietro i PNG, annullare o usarli comunque.
+- **Risultati – togli un PNG**: ogni PNG caricato ha il pulsante "Togli questo PNG", se ne hai caricato uno di troppo.
+- **Risultati – punti al 75% o al 50%**: in "Classifica calcolata" scegli 100%, 75% o 50% per tutta la sessione, ad esempio per una gara accorciata. I punti tengono i decimali (12,5) in tutte le classifiche. Bonus pole e giro veloce si riducono allo stesso modo. I punti tolti dai giudici restano interi.
+- **Registro operazioni – annulla una modifica**: gli amministratori possono annullare una singola operazione, cioè una modifica, una cancellazione o un inserimento. Se nel frattempo qualcuno ha cambiato di nuovo gli stessi dati, l'app lo dice e non annulla.
+- **Twitch – gioco della diretta**: a ogni gioco dell'app (per ora F1) si può collegare il gioco di Twitch. Prima della gara la diretta prende in automatico il titolo e anche il gioco giusto. Dalla pagina Twitch si può anche cercare un gioco e impostarlo subito.
+- **Race Control – segnalazioni dal modulo**: risolto il problema che dal 24/11 bloccava l'arrivo delle nuove segnalazioni. Una risposta modificata nel modulo dopo l'importazione bloccava tutte le altre. Le segnalazioni mancanti, comprese quelle dell'Australia, sono state recuperate. Le righe "ROUND …" messe a mano nel foglio non danno più avvisi.
+- **Race Control – avviso privato su Discord**: quando arriva una segnalazione, il bot DSP può scrivere in privato ai piloti coinvolti. Il messaggio indica gara, sessione, giro, curva e codice per rispondere, e non dice mai chi ha segnalato. L'amministratore lo accende in Race Control, quando il bot è pronto. Nella scheda del pilota c'è il nuovo campo "ID utente Discord".
+
 ### 0.46.5 – 03/12/2026
 - **Lettura dei PNG dei risultati**: ora legge anche gli screenshot presi dalla diretta Twitch. Prima, se la scritta "PTI." in alto a destra si leggeva male, l'app non trovava la tabella e riempiva le righe con lettere senza senso. Adesso trova la tabella e legge piloti, scuderie, griglia, soste, distacchi e punti.
 
