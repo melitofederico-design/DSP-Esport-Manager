@@ -164,6 +164,12 @@ function sessionKindOf(s: string): string {
   return s ? "other" : "race";
 }
 
+// ID scritto a mano dal pilota nella risposta: "RP003", "rp 3", "RP-03" → "RP-0003"
+function normRef(s: string): string {
+  const m = /^rp\W*0*(\d{1,4})$/i.exec(s.trim());
+  return m ? `RP-${m[1].padStart(4, "0")}` : s.trim();
+}
+
 type NewReport = Record<string, unknown> & { import_key: string };
 type NewDefense = Record<string, unknown> & { import_key: string; _idSegnalazione: string; _idSegnalazioneRaw: string };
 
@@ -202,9 +208,17 @@ async function sync(db: ReturnType<typeof createClient>) {
   };
 
   // segnalazioni già note (da run precedenti), per collegare le risposte
-  const { data: existing } = await db.from("incident_reports").select("id, code, external_id, import_key");
+  const { data: existing } = await db.from("incident_reports").select("id, code, external_id, import_key, status, version, form_version");
   const knownKeys = new Set<string>((existing ?? []).map((r: { import_key: string | null }) => r.import_key ?? "").filter(Boolean));
   const edited: string[] = [];
+  // Segnalazioni modificate nel modulo dopo l'importazione (migrazione 0053): si aggiornano da sole
+  // se nell'app nessuno le ha toccate (stessa versione scritta dal modulo, ancora aperte, senza decisioni).
+  const { data: decided } = await db.from("decisions").select("report_id").not("report_id", "is", null);
+  const hasDecision = new Set<string>((decided ?? []).map((d: { report_id: string }) => d.report_id));
+  type Existing = { id: string; status: string; version: number; form_version: number | null };
+  const byExtRow = new Map<string, Existing>();
+  for (const r of existing ?? []) if (r.external_id) byExtRow.set(String(r.external_id).toLowerCase(), r as Existing);
+  const updates: { row: Existing; rawExtId: string; fields: Record<string, unknown> }[] = [];
   const byExternal = new Map<string, string>(), byCode = new Map<string, string>();
   for (const r of existing ?? []) {
     if (r.external_id) byExternal.set(String(r.external_id).toLowerCase(), r.id as string);
@@ -244,7 +258,7 @@ async function sync(db: ReturnType<typeof createClient>) {
         const extId = rawExtId ? `${cat.code}:${rawExtId}` : null;
 
         if (isDefense) {
-          const rawRefId = cell(row, map, "idSegnalazione");
+          const rawRefId = normRef(cell(row, map, "idSegnalazione"));
           const refId = rawRefId ? `${cat.code}:${rawRefId}`.toLowerCase() : "";
           const names = cell(row, map, "involved");
           newDefenses.push({
@@ -267,13 +281,25 @@ async function sync(db: ReturnType<typeof createClient>) {
         const infr = cell(row, map, "infrazione");
         if (infr) descParts.push(`Tipo di infrazione segnalato dal pilota: ${infr}`);
 
+        const fields = {
+          event_id: ev.id, session_kind: sessionKindOf(cell(row, map, "sessione")),
+          involved_names: names || null, involved_driver_ids: [...new Set(involved)],
+          lap: cell(row, map, "giro") || null, corner: cell(row, map, "curva") || null,
+          description: descParts.filter(Boolean).join("\n\n") || null, media_urls: media,
+          import_key: key, ...(date ? { submitted_at: date } : {}),
+        };
+
         if (extId) {
           if (seenExternal.has(extId)) { report.push(`${cat.code} riga ${i + 2}: ID GENERATO "${rawExtId}" già usato in un'altra riga di questo foglio, riga saltata`); return; }
           seenExternal.add(extId);
           // Risposta già importata e poi modificata nel foglio (cambia l'impronta, non l'ID): non si
           // reimporta. Prima una sola riga così faceva fallire l'inserimento di TUTTE le nuove segnalazioni.
           if (byExternal.has(extId.toLowerCase())) {
-            if (!knownKeys.has(key)) edited.push(rawExtId);
+            if (!knownKeys.has(key)) {
+              const ex = byExtRow.get(extId.toLowerCase());
+              if (ex && ex.status === "open" && ex.version === (ex.form_version ?? 1) && !hasDecision.has(ex.id)) updates.push({ row: ex, rawExtId, fields });
+              else edited.push(rawExtId);
+            }
             return;
           }
         }
@@ -283,20 +309,23 @@ async function sync(db: ReturnType<typeof createClient>) {
         // affidabile (controllato riga per riga sui dati reali il 23/11/2026). Non si inventa un
         // responsabile: reporter_name/reporter_driver_id restano vuoti finché DSP non decide come
         // identificarlo (es. domanda in più nel modulo, o indirizzo email raccolto da Google Forms).
-        newReports.push({
-          event_id: ev.id, code: null, external_id: extId, session_kind: sessionKindOf(cell(row, map, "sessione")),
-          reporter_name: null, reporter_driver_id: null, involved_names: names || null, involved_driver_ids: [...new Set(involved)],
-          lap: cell(row, map, "giro") || null, corner: cell(row, map, "curva") || null,
-          description: descParts.filter(Boolean).join("\n\n") || null, media_urls: media,
-          source: "import", import_key: key, ...(date ? { submitted_at: date } : {}),
-        });
+        newReports.push({ ...fields, code: null, external_id: extId, reporter_name: null, reporter_driver_id: null, source: "import" });
       });
     } catch (e) {
       report.push(`${cat.code}: ${(e as Error).message}`);
     }
   }
 
-  if (edited.length) report.push(`segnalazioni modificate nel modulo dopo l'importazione (le modifiche non vengono riportate, correggile a mano in Race Control): ${edited.join(", ")}`);
+  // Aggiornamento solo se la versione è ancora quella letta (nessuno l'ha cambiata nel frattempo);
+  // il database alza la versione di 1, form_version la segue.
+  const updated: string[] = [];
+  for (const u of updates) {
+    const { data: ok, error } = await db.from("incident_reports").update({ ...u.fields, form_version: u.row.version + 1 })
+      .eq("id", u.row.id).eq("version", u.row.version).select("id");
+    if (error || !ok?.length) edited.push(u.rawExtId); else updated.push(u.rawExtId);
+  }
+  if (updated.length) report.push(`segnalazioni aggiornate con le modifiche fatte nel modulo: ${updated.join(", ")}`);
+  if (edited.length) report.push(`segnalazioni modificate nel modulo ma già lavorate nell'app (modifiche, decisioni o chiuse): non aggiornate, controllale a mano in Race Control: ${edited.join(", ")}`);
 
   let addedR = 0, addedD = 0;
   if (newReports.length) {
