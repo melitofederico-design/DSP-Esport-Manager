@@ -15,6 +15,8 @@ import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
 import Modal from "../components/Modal";
 import { HowTo } from "../components/PhoneFold";
+import { checkGp, eventForGp, gpLabel, type GpCheck } from "../lib/gpMatch";
+import { fmtPts, POINTS_FACTORS } from "../lib/points";
 
 const ROLES = [
   { value: "official", label: "Pilota ufficiale" },
@@ -47,6 +49,7 @@ export default function Results() {
   const cat = cats.rows.some((c) => c.id === categoryId) ? categoryId : (cats.rows[0]?.id as string | undefined) ?? "";
   const events = useRows("events", "starts_on", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat).eq("kind", "race"), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
   const drivers = useRows("drivers", "nickname");
+  const circuits = useRows("circuits", "name");
   const teams = useRows("teams", "name", (q) => q.eq("game_id", gid), gid, !!gid);
   const aliases = useRows("driver_aliases", "alias");
   const entries = useRows("entries", "race_number", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
@@ -69,6 +72,12 @@ export default function Results() {
   const [ocr, setOcr] = useState<{ done: number; total: number; file: number; files: number } | null>(null);
   const [reads, setReads] = useState<PngRead[]>([]);        // PNG letti per questa sessione (uno o due)
   useEffect(() => { setReads([]); }, [eventId, kind]);
+  // PNG di un altro GP: non si caricano finché non si sceglie cosa fare
+  const [wrongGp, setWrongGp] = useState<{ reads: PngRead[]; failed: string[]; add: boolean; check: Exclude<GpCheck, { ok: true }>; target: Row | null } | null>(null);
+  useEffect(() => { setWrongGp(null); }, [eventId, kind]);
+  // "Vai alla gara giusta": i PNG letti passano alla gara scelta appena è caricata
+  const [carry, setCarry] = useState<{ eventId: string; reads: PngRead[]; failed: string[] } | null>(null);
+  const [loadedKey, setLoadedKey] = useState("");
   // Discord: quando il risultato diventa ufficiale si pubblicano risultato e classifiche
   const [channels, setChannels] = useState<Channel[]>([]);
   const [autoDiscord, setAutoDiscord] = useState(true);
@@ -86,11 +95,13 @@ export default function Results() {
 
   const load = useCallback(async () => {
     setMsg(null);
+    setLoadedKey("");
+    const key = `${eventId}:${kind}`;
     if (!eventId) { setSession(null); setLines([]); setClassif([]); setAdjs([]); return; }
     const { data: ss } = await supabase.from("sessions").select("*").eq("event_id", eventId).eq("kind", kind).maybeSingle();
     setSession(ss ?? null);
     setMeta(ss ?? {});
-    if (!ss) { setLines([]); setClassif([]); setAdjs([]); return; }
+    if (!ss) { setLines([]); setClassif([]); setAdjs([]); setLoadedKey(key); return; }
     const [{ data: rs }, { data: cl }] = await Promise.all([
       supabase.from("results").select("*").eq("session_id", ss.id).order("finish_order"),
       supabase.rpc("session_classification", { p_session: ss.id }),
@@ -106,6 +117,7 @@ export default function Results() {
       const { data: ad } = await supabase.from("result_adjustments").select("*").in("result_id", res.map((r) => r.id)).order("created_at");
       setAdjs((ad ?? []) as Row[]);
     } else setAdjs([]);
+    setLoadedKey(key);
   }, [eventId, kind]);
   useEffect(() => { void load(); }, [load]);
 
@@ -142,8 +154,7 @@ export default function Results() {
   async function importPngs(files: File[], add: boolean) {
     if (!event || !files.length) return;
     setMsg(null);
-    let ss = session;
-    if (!ss) { ss = await createSession(false); if (!ss) return; }
+    setWrongGp(null);
     const done: PngRead[] = add ? [...reads] : [];
     const failed: string[] = [];
     for (let k = 0; k < files.length; k++) {
@@ -157,9 +168,61 @@ export default function Results() {
       }
     }
     setOcr(null);
-    setReads(done);
     if (!done.length) { setMsg({ ok: false, text: `Lettura del PNG non riuscita. ${failed.join(" ")}` }); return; }
+    // il GP scritto nel PNG deve essere quello della gara scelta (Australia non va in Giappone)
+    const check = checkGp(done.map((x) => x.read.gp ?? null), eventText(event));
+    if (!check.ok) {
+      const target = check.reason === "other_event" ? eventForGp(check.png, events.rows.filter((e) => e.id !== event.id), eventText) : null;
+      setWrongGp({ reads: done, failed, add, check, target });
+      return;
+    }
+    await acceptReads(done, failed, add);
+  }
+
+  // Titolo, circuito e paese della gara: servono a riconoscere il GP
+  function eventText(e: Row): string {
+    const c = circuits.rows.find((x) => x.id === e.circuit_id);
+    return [e.title, c?.name, c?.country].filter(Boolean).join(" ");
+  }
+
+  async function acceptReads(done: PngRead[], failed: string[], add: boolean) {
+    setWrongGp(null);
+    if (!session) { const ss = await createSession(false); if (!ss) return; }
+    setReads(done);
     applyReads(done, failed, add);
+  }
+
+  function dropWrongGp() {
+    if (!wrongGp) return;
+    const keep = new Set(reads.map((x) => x.url));
+    wrongGp.reads.forEach((x) => { if (!keep.has(x.url)) URL.revokeObjectURL(x.url); });
+    setWrongGp(null);
+  }
+
+  function goToRightEvent() {
+    if (!wrongGp?.target) return;
+    const fresh = wrongGp.reads.filter((x) => !reads.some((r) => r.url === x.url));
+    setCarry({ eventId: String(wrongGp.target.id), reads: fresh, failed: wrongGp.failed });
+    setWrongGp(null);
+    setEventId(String(wrongGp.target.id));
+  }
+  useEffect(() => {
+    if (!carry || carry.eventId !== eventId || loadedKey !== `${eventId}:${kind}`) return;
+    const c = carry;
+    setCarry(null);
+    void acceptReads(c.reads, c.failed, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carry, eventId, kind, loadedKey]);
+
+  // Toglie un PNG caricato per sbaglio: la tabella si ricalcola con gli altri,
+  // oppure torna com'era salvata se non ne resta nessuno
+  function removeRead(i: number) {
+    const gone = reads[i];
+    const rest = reads.filter((_, k) => k !== i);
+    URL.revokeObjectURL(gone.url);
+    setReads(rest);
+    if (rest.length) applyReads(rest, [], false);
+    else void load().then(() => setMsg({ ok: true, text: `Tolto ${gone.name}: la tabella è tornata com'era salvata.` }));
   }
 
   function applyReads(all: PngRead[], failed: string[], added: boolean) {
@@ -195,7 +258,8 @@ export default function Results() {
       `Letto ${all.length === 1 ? "il PNG" : `${all.length} PNG`}: ${r.rows.filter((x) => !x.missing).length} piloti.`,
       unknown ? `${unknown} da scegliere a mano (evidenziati).` : "Tutti i piloti riconosciuti.",
       r.kind && r.kind !== kind ? `Attenzione: il PNG sembra una ${r.kind === "sprint" ? "Sprint" : "Gara"}, ma hai selezionato ${kind === "sprint" ? "la Sprint" : "la Gara"}.` : "",
-      r.series && catCode && r.series !== catCode.toUpperCase() ? `Attenzione: il PNG è di ${r.series.replace("F", "Formula ")}, ma hai selezionato la categoria ${catCode}.` : "",
+      // il gioco F1 scrive "FORMULA 1" anche quando si corre la F2 DSP: si avvisa solo se il PNG dice F2/F3
+      r.series && r.series !== "F1" && catCode && r.series !== catCode.toUpperCase() ? `Attenzione: il PNG è di ${r.series.replace("F", "Formula ")}, ma hai selezionato la categoria ${catCode}.` : "",
       ...rolesSummary(out),
       ...r.notes,
       skipped.length ? `Ignorate righe senza pilota (${skipped.join(", ")}).` : "",
@@ -293,6 +357,17 @@ export default function Results() {
     if (v && autoDiscord && (resultChannels.length || standingsChannels.length)) await publishOfficial(session.id as string);
   }
 
+  // Punti ridotti per tutta la sessione (gara accorciata ecc.): 100%, 75% o 50%, con i decimali
+  async function setFactor(f: number) {
+    if (!session || Number(session.points_factor ?? 1) === f) return;
+    const label = POINTS_FACTORS.find((x) => x.value === f)?.label ?? `${f * 100}%`;
+    if (!window.confirm(`${label} per tutti i piloti di questa ${kind === "sprint" ? "Sprint" : "Gara"}? I punti in classifica cambiano subito.`)) return;
+    const r = await supabase.from("sessions").update({ points_factor: f }).eq("id", session.id).select("id");
+    if (r.error) return setMsg({ ok: false, text: r.error.message });
+    await load();
+    setMsg({ ok: true, text: f === 1 ? "Punti pieni ripristinati." : `${label} applicato: i punti (anche pole e giro veloce) sono ridotti, con i decimali. Le penalità in punti dei giudici restano intere.` });
+  }
+
   async function publishOfficial(sessionId: string) {
     const catRow = cats.rows.find((c) => c.id === cat);
     const ctx = { seasonId: s.seasonId, categoryId: cat, catCode: (catRow?.code as string) ?? "", sessionId,
@@ -373,6 +448,21 @@ export default function Results() {
       </div>
 
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
+      {wrongGp && event && (
+        <div className="card" role="alert" style={{ borderColor: "var(--danger, #d33)" }}>
+          <p className="alert" style={{ marginTop: 0 }}>
+            {wrongGp.check.reason === "other_event"
+              ? `Questi PNG sono del GP ${gpLabel(wrongGp.check.png)}, ma hai scelto ${event.title}. Non è stato caricato niente.`
+              : `I PNG sono di gare diverse (${wrongGp.check.pngs.map(gpLabel).join(" e ")}): carica solo quelli della stessa gara. Non è stato caricato niente.`}
+          </p>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            {wrongGp.target && <button className="btn primary" onClick={goToRightEvent}>Vai a {String(wrongGp.target.title)} (round {String(wrongGp.target.round_number ?? "?")}) e usa questi PNG</button>}
+            <button className="btn" onClick={dropWrongGp}>Annulla</button>
+            <button className="btn" onClick={() => void acceptReads(wrongGp.reads, wrongGp.failed, wrongGp.add)}>Usa comunque per {event.title}</button>
+          </div>
+          <p className="small-note">«Usa comunque» solo se il nome della gara letto dal PNG è sbagliato.</p>
+        </div>
+      )}
 
       {event && canEdit && (
         <div className="card">
@@ -410,7 +500,15 @@ export default function Results() {
       {reads.length > 0 && session && (
         <details className="card" open>
           <summary style={{ cursor: "pointer" }}>{reads.length === 1 ? "Immagine caricata (per il controllo)" : `Immagini caricate (${reads.length}) (per il controllo)`}</summary>
-          {reads.map((x) => <img key={x.url} src={x.url} alt={`PNG del risultato: ${x.name}`} style={{ width: "100%", marginTop: 10, borderRadius: 8 }} />)}
+          {reads.map((x, i) => (
+            <div key={x.url} style={{ marginTop: 10 }}>
+              <div className="row" style={{ gap: 8, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                <span className="small-note" style={{ wordBreak: "break-all" }}>{x.name}{x.read.gp ? ` · GP ${gpLabel(x.read.gp)}` : ""}</span>
+                <button className="btn" disabled={!!ocr} onClick={() => removeRead(i)} title="Toglie questa immagine e rilegge la tabella con le altre">Togli questo PNG</button>
+              </div>
+              <img src={x.url} alt={`PNG del risultato: ${x.name}`} style={{ width: "100%", marginTop: 6, borderRadius: 8 }} />
+            </div>
+          ))}
         </details>
       )}
 
@@ -548,9 +646,20 @@ export default function Results() {
           </section>
 
           <section className="crud">
-            <div className="row between"><h3>Classifica calcolata <span className="muted count">{classif.length} piloti</span></h3></div>
+            <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
+              <h3>Classifica calcolata <span className="muted count">{classif.length} piloti</span></h3>
+              <div className="pills" role="group" aria-label="Punti della sessione">
+                {POINTS_FACTORS.map((f) => (
+                  <button key={f.value} className={Number(session.points_factor ?? 1) === f.value ? "active" : ""} disabled={!canEdit}
+                    title={f.value === 1 ? "Punti normali" : `Tutti i piloti prendono il ${f.value * 100}% dei punti`} onClick={() => void setFactor(f.value)}>
+                    {f.value === 1 ? "Punti pieni" : `${f.value * 100}%`}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {Number(session.points_factor ?? 1) !== 1 && <p className="small-note">Questa sessione assegna il {Number(session.points_factor) * 100}% dei punti a tutti (anche pole e giro veloce).</p>}
             {mismatch.length > 0 && (
-              <div className="warn"><strong>Punti diversi dal PNG:</strong><ul>{mismatch.map((m) => <li key={m.result_id}>{driverName(m.driver_id)}: calcolati {m.points}, nel PNG {m.png_points}</li>)}</ul></div>
+              <div className="warn"><strong>Punti diversi dal PNG:</strong><ul>{mismatch.map((m) => <li key={m.result_id}>{driverName(m.driver_id)}: calcolati {fmtPts(m.points)}, nel PNG {m.png_points}</li>)}</ul></div>
             )}
             <div className="card table-wrap">
               <table>
@@ -563,7 +672,7 @@ export default function Results() {
                       <td>{ROLES.find((r) => r.value === c.role)?.label}</td>
                       <td>{STATUSES.find((x) => x.value === c.status)?.label}</td>
                       <td>{[c.penalty_seconds ? `+${c.penalty_seconds} s` : "", c.adjustment_points ? `${c.adjustment_points > 0 ? "+" : ""}${c.adjustment_points} pt` : ""].filter(Boolean).join(" · ") || "—"}</td>
-                      <td><strong>{c.points}</strong>{c.bonus_points ? <span className="muted"> (+{c.bonus_points} bonus)</span> : null}</td>
+                      <td><strong>{fmtPts(c.points)}</strong>{Number(c.bonus_points) ? <span className="muted"> (+{fmtPts(c.bonus_points)} bonus)</span> : null}</td>
                     </tr>
                   ))}
                 </tbody>

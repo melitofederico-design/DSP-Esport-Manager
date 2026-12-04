@@ -7,6 +7,90 @@ import { supabase } from "../lib/supabase";
 import Modal, { ConfirmModal } from "../components/Modal";
 import { fillTitle, openLink, twitch, type RaceInfo } from "../lib/twitch";
 
+type TwGame = { id: string; name: string };
+
+// Gioco (categoria Twitch) della diretta: ricerca, cambio immediato e gioco da usare per ogni gioco dell'app
+function TwitchGame({ connected, onMsg }: { connected: boolean; onMsg: (m: { ok: boolean; text: string }) => void }) {
+  const { profile, can } = useAuth();
+  const isAdmin = profile?.role === "admin";
+  const [games, setGames] = useState<Row[]>([]);
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<TwGame[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const loadGames = useCallback(async () => {
+    const { data } = await supabase.from("games").select("id, name, active, twitch_game_id, twitch_game_name").order("sort_order");
+    setGames((data ?? []) as Row[]);
+  }, []);
+  useEffect(() => { void loadGames(); }, [loadGames]);
+
+  async function search() {
+    setBusy(true);
+    try { setFound((await twitch<{ games: TwGame[] }>("search_games", { query: q })).games); }
+    catch (e) { onMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+    setBusy(false);
+  }
+  async function setNow(g: TwGame) {
+    setBusy(true);
+    try { await twitch("set_game", { game_id: g.id }); onMsg({ ok: true, text: `Gioco della diretta impostato: ${g.name}.` }); }
+    catch (e) { onMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+    setBusy(false);
+  }
+  async function useFor(gameId: string, g: TwGame | null) {
+    const { error } = await supabase.from("games").update({ twitch_game_id: g?.id ?? null, twitch_game_name: g?.name ?? null }).eq("id", gameId);
+    if (error) return onMsg({ ok: false, text: error.message });
+    onMsg({ ok: true, text: g ? `Le dirette delle gare di ${games.find((x) => x.id === gameId)?.name} useranno il gioco «${g.name}».` : "Gioco automatico tolto." });
+    void loadGames();
+  }
+
+  return (
+    <section className="crud">
+      <div className="row between"><h3>Gioco della diretta</h3></div>
+      <div className="card">
+        <p className="small-note" style={{ marginTop: 0 }}>
+          Prima di ogni gara, insieme al titolo, la diretta prende da sola il gioco scelto qui sotto per quel gioco dell'app.
+          Puoi anche cercarlo e cambiarlo subito a mano.
+        </p>
+        <ul style={{ margin: "6px 0 12px", paddingLeft: 18 }}>
+          {games.filter((g) => g.active).map((g) => (
+            <li key={g.id}>
+              <strong>{g.name}</strong> → {g.twitch_game_name ? <>«{g.twitch_game_name}»{isAdmin && <> <button className="link tap" onClick={() => void useFor(g.id, null)}>togli</button></>}</> : <span className="muted">nessun gioco automatico</span>}
+            </li>
+          ))}
+        </ul>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+          <label style={{ flex: "1 1 220px", margin: 0 }}>Cerca un gioco su Twitch
+            <input value={q} placeholder="es. F1 25, Le Mans Ultimate" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void search(); }} />
+          </label>
+          <button className="btn" disabled={busy || q.trim().length < 2} onClick={() => void search()}>Cerca</button>
+        </div>
+        {found && found.length === 0 && <p className="muted">Nessun gioco trovato.</p>}
+        {found && found.length > 0 && (
+          <div className="table-wrap" style={{ marginTop: 10 }}>
+            <table>
+              <tbody>
+                {found.map((g) => (
+                  <tr key={g.id}>
+                    <td><strong>{g.name}</strong></td>
+                    <td style={{ textAlign: "right" }}>
+                      <div className="row" style={{ gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                        {can("calendar", "update") && connected && <button className="btn small" disabled={busy} onClick={() => void setNow(g)}>Imposta adesso</button>}
+                        {isAdmin && games.filter((x) => x.active).map((x) => (
+                          <button key={x.id} className="btn small" onClick={() => void useFor(x.id, g)}>Usa per {x.name}</button>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!connected && <p className="small-note">Per cambiare il gioco serve l'account Twitch collegato (sezione qui sotto).</p>}
+      </div>
+    </section>
+  );
+}
+
 const PLACEHOLDERS = "{campionato} {categoria} {nome_categoria} {round} {gp} {circuito} {data}";
 
 export default function Twitch() {
@@ -78,7 +162,10 @@ export default function Twitch() {
     if (!next || !s) return;
     const title = fillTitle(s.title_template, next);
     setBusy(true);
-    try { await twitch("set_title", { title, event_id: next.event_id }); setMsg({ ok: true, text: `Titolo della diretta impostato: ${title}` }); void load(); }
+    try {
+      const r = await twitch<{ game?: string | null }>("set_title", { title, event_id: next.event_id });
+      setMsg({ ok: true, text: `Titolo della diretta impostato: ${title}${r?.game ? ` · gioco: ${r.game}` : ""}` }); void load();
+    }
     catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
     setBusy(false);
   }
@@ -105,12 +192,14 @@ export default function Twitch() {
                   : "Titolo automatico non attivo."}
               </p>
               {can("calendar", "update") && s?.connected_login && (
-                <button className="btn small" disabled={busy || !preview} onClick={() => void titleNow()}>Imposta il titolo adesso</button>
+                <button className="btn small" disabled={busy || !preview} onClick={() => void titleNow()}>Imposta titolo e gioco adesso</button>
               )}
             </>
           ) : <p className="muted">Nessuna gara in programma.</p>}
         </div>
       </div>
+
+      {can("calendar", "view") && <TwitchGame connected={!!s?.connected_login} onMsg={setMsg} />}
 
       {isAdmin && s && (
         <section className="crud">

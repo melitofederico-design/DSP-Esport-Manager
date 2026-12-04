@@ -95,12 +95,12 @@ describe("nameStart", () => {
 describe("parseTitle", () => {
   const h = findHeader(words)!;
   it("Gara e Formula 1; il pulsante 'Direttore di gara' non conta", () => {
-    expect(parseTitle(words, h)).toEqual({ kind: "race", series: "F1" });
+    expect(parseTitle(words, h)).toEqual({ kind: "race", series: "F1", gp: "AZE" });
     expect(parseTitle([...side, ...header], h).kind).toBeNull();
   });
   it("Sprint", () => {
     const sprint = [W("FORMULA", 56, 103, 422, 151), W("2", 435, 104, 472, 150), W("SPRINT", 483, 159, 563, 178), ...header];
-    expect(parseTitle(sprint, h)).toEqual({ kind: "sprint", series: "F2" });
+    expect(parseTitle(sprint, h)).toEqual({ kind: "sprint", series: "F2", gp: null });
   });
 });
 

@@ -202,7 +202,9 @@ async function sync(db: ReturnType<typeof createClient>) {
   };
 
   // segnalazioni già note (da run precedenti), per collegare le risposte
-  const { data: existing } = await db.from("incident_reports").select("id, code, external_id");
+  const { data: existing } = await db.from("incident_reports").select("id, code, external_id, import_key");
+  const knownKeys = new Set<string>((existing ?? []).map((r: { import_key: string | null }) => r.import_key ?? "").filter(Boolean));
+  const edited: string[] = [];
   const byExternal = new Map<string, string>(), byCode = new Map<string, string>();
   for (const r of existing ?? []) {
     if (r.external_id) byExternal.set(String(r.external_id).toLowerCase(), r.id as string);
@@ -229,6 +231,8 @@ async function sync(db: ReturnType<typeof createClient>) {
       found += data.length;
 
       data.forEach((row, i) => {
+        // righe di separazione messe a mano nel foglio ("ROUND 8 - AUSTRALIA" nella prima colonna): non sono risposte
+        if (/^round\b/i.test(cell(row, map, "timestamp"))) return;
         const key = rowKey(row);
         const tipo = cell(row, map, "tipo").toLowerCase();
         const isDefense = /rispost/i.test(tipo);
@@ -253,7 +257,7 @@ async function sync(db: ReturnType<typeof createClient>) {
 
         const rnd = parseInt(cell(row, map, "round").replace(/\D/g, ""), 10);
         const ev = (events ?? []).find((e: { round_number: number | null }) => e.round_number === rnd);
-        if (!ev) { report.push(`${cat.code} riga ${i + 2}: round "${cell(row, map, "round")}" non trovato per la stagione attiva`); return; }
+        if (!ev) { report.push(`${cat.code} riga ${i + 2} (${cell(row, map, "timestamp") || "senza data"}): round "${cell(row, map, "round")}" non trovato per la stagione attiva`); return; }
 
         const names = cell(row, map, "involved");
         const involved = names.split(/[,;/\n]+| e /).map((x) => findDriver(x.trim())).filter((x): x is string => !!x);
@@ -266,6 +270,12 @@ async function sync(db: ReturnType<typeof createClient>) {
         if (extId) {
           if (seenExternal.has(extId)) { report.push(`${cat.code} riga ${i + 2}: ID GENERATO "${rawExtId}" già usato in un'altra riga di questo foglio, riga saltata`); return; }
           seenExternal.add(extId);
+          // Risposta già importata e poi modificata nel foglio (cambia l'impronta, non l'ID): non si
+          // reimporta. Prima una sola riga così faceva fallire l'inserimento di TUTTE le nuove segnalazioni.
+          if (byExternal.has(extId.toLowerCase())) {
+            if (!knownKeys.has(key)) edited.push(rawExtId);
+            return;
+          }
         }
 
         // Il modulo non ha una domanda dedicata a "chi sta segnalando": "PILOTI COINVOLTI" a volte
@@ -286,16 +296,15 @@ async function sync(db: ReturnType<typeof createClient>) {
     }
   }
 
+  if (edited.length) report.push(`segnalazioni modificate nel modulo dopo l'importazione (le modifiche non vengono riportate, correggile a mano in Race Control): ${edited.join(", ")}`);
+
   let addedR = 0, addedD = 0;
   if (newReports.length) {
-    const { data: ins, error } = await db.from("incident_reports").upsert(newReports, { onConflict: "import_key", ignoreDuplicates: true }).select("id, code, external_id");
-    if (error) report.push(`inserimento segnalazioni: ${error.message}`);
-    else {
-      addedR = ins?.length ?? 0;
-      for (const r of ins ?? []) {
-        if (r.external_id) byExternal.set(String(r.external_id).toLowerCase(), r.id as string);
-        if (r.code) byCode.set(String(r.code).toLowerCase(), r.id as string);
-      }
+    const ins = await insertAll(db, "incident_reports", newReports, "id, code, external_id", report, "segnalazione");
+    addedR = ins.length;
+    for (const r of ins) {
+      if (r.external_id) byExternal.set(String(r.external_id).toLowerCase(), r.id as string);
+      if (r.code) byCode.set(String(r.code).toLowerCase(), r.id as string);
     }
   }
 
@@ -307,16 +316,86 @@ async function sync(db: ReturnType<typeof createClient>) {
       const { _idSegnalazione, _idSegnalazioneRaw, ...rest } = d;
       resolved.push({ ...rest, report_id: rep, import_key: d.import_key } as NewDefense);
     }
-    if (resolved.length) {
-      const { data: ins, error } = await db.from("report_defenses").upsert(resolved, { onConflict: "import_key", ignoreDuplicates: true }).select("id");
-      if (error) report.push(`inserimento risposte: ${error.message}`);
-      else addedD = ins?.length ?? 0;
-    }
+    if (resolved.length) addedD = (await insertAll(db, "report_defenses", resolved, "id", report, "risposta")).length;
   }
+
+  if (st.discord_dm) await sendDms(db, report);
 
   report.unshift(`${found} risposte lette, ${addedR} nuove segnalazioni, ${addedD} nuove difese`);
   await finish(db, report);
   return { ok: true, report };
+}
+
+// ---------------------------------------------------------------------------
+// 7) Messaggio privato su Discord ai piloti segnalati (migrazione 0052)
+//    Il bot DSP scrive ai piloti coinvolti (ID utente Discord nella scheda pilota) che c'è una
+//    segnalazione su di loro. Mai chi ha segnalato, mai la descrizione: solo gara, sessione, giro,
+//    curva e codice per rispondere. Solo segnalazioni aperte degli ultimi 3 giorni, una volta sola.
+// ---------------------------------------------------------------------------
+const SESSION_LABEL: Record<string, string> = { race: "gara", sprint: "sprint", qualifying: "qualifica", other: "sessione" };
+// deno-lint-ignore no-explicit-any
+async function sendDms(db: any, report: string[]) {
+  const token = Deno.env.get("DISCORD_BOT_TOKEN");
+  if (!token) { report.push("messaggi Discord accesi ma manca il secret DISCORD_BOT_TOKEN"); return; }
+  const since = new Date(Date.now() - 3 * 86400_000).toISOString();
+  const { data: reps } = await db.from("incident_reports")
+    .select("id, code, external_id, event_id, session_kind, lap, corner, involved_driver_ids")
+    .is("discord_dm_at", null).eq("status", "open").gte("created_at", since).order("created_at").limit(30);
+  if (!reps?.length) return;
+  const ids = [...new Set(reps.flatMap((r: { involved_driver_ids: string[] | null }) => r.involved_driver_ids ?? []))];
+  const { data: drv } = ids.length ? await db.from("drivers").select("id, discord_user_id").in("id", ids) : { data: [] };
+  const discordOf = new Map<string, string>((drv ?? []).filter((d: { discord_user_id: string | null }) => d.discord_user_id)
+    .map((d: { id: string; discord_user_id: string }) => [d.id, d.discord_user_id]));
+  const auth = { Authorization: `Bot ${token}`, "Content-Type": "application/json" };
+  let sent = 0, noId = 0, failed = 0;
+  for (const r of reps) {
+    const { data: ev } = await db.from("events").select("title, round_number, category_id").eq("id", r.event_id).maybeSingle();
+    const { data: cat } = ev?.category_id ? await db.from("categories").select("code").eq("id", ev.category_id).maybeSingle() : { data: null };
+    const ref = r.external_id ? String(r.external_id).replace(/^[^:]*:/, "") : (r.code ?? "");
+    const where = [SESSION_LABEL[r.session_kind] ?? "gara", r.lap ? `giro ${r.lap}` : "", r.corner ? `curva ${r.corner}` : ""].filter(Boolean).join(", ");
+    const content = [
+      `**DSP Race Control – ${cat?.code ?? ""} Round ${ev?.round_number ?? "?"} ${ev?.title ?? ""}**`.replace(/\s+/g, " "),
+      `Sei indicato tra i piloti coinvolti in una segnalazione (${where}).${ref ? ` Codice: **${ref}**.` : ""}`,
+      `Se vuoi dare la tua versione compila il modulo segnalazioni scegliendo "Risposta"${ref ? " e indicando questo codice" : ""}. La decisione spetta ai giudici.`,
+      "_Messaggio automatico: non rispondere qui._",
+    ].join("\n");
+    const out: string[] = [];
+    let retryLater = false;
+    for (const did of new Set<string>(r.involved_driver_ids ?? [])) {
+      const uid = discordOf.get(did);
+      if (!uid) { noId++; out.push("senza ID Discord"); continue; }
+      try {
+        const ch = await fetch("https://discord.com/api/v10/users/@me/channels", { method: "POST", headers: auth, body: JSON.stringify({ recipient_id: uid }) });
+        if (ch.status === 429) { retryLater = true; break; }
+        const chan = await ch.json().catch(() => ({}));
+        if (!ch.ok || !chan.id) throw new Error(`Discord ${ch.status}`);
+        const m = await fetch(`https://discord.com/api/v10/channels/${chan.id}/messages`, { method: "POST", headers: auth, body: JSON.stringify({ content, allowed_mentions: { parse: [] } }) });
+        if (m.status === 429) { retryLater = true; break; }
+        // 50007 = il pilota non accetta messaggi privati (impostazioni privacy o non è nel server)
+        if (!m.ok) { const e = await m.json().catch(() => ({})); throw new Error(e?.code === 50007 ? "messaggi privati chiusi" : `Discord ${m.status}`); }
+        sent++; out.push("inviato");
+      } catch (e) { failed++; out.push((e as Error).message); }
+    }
+    if (retryLater) { report.push("Discord: troppi messaggi, si riprova al prossimo controllo"); break; }
+    await db.from("incident_reports").update({ discord_dm_at: new Date().toISOString(), discord_dm_result: out.join(", ") || "nessun pilota riconosciuto" }).eq("id", r.id);
+  }
+  if (sent || noId || failed) report.push(`Discord: ${sent} messaggi privati inviati${noId ? `, ${noId} piloti senza ID Discord` : ""}${failed ? `, ${failed} non consegnati` : ""}`);
+}
+
+// Inserisce tutte le righe insieme; se il database ne rifiuta una, le inserisce una per una,
+// così una riga sbagliata non blocca le altre (e nel resoconto si vede quale).
+// deno-lint-ignore no-explicit-any
+async function insertAll(db: any, table: string, rows: Record<string, unknown>[], cols: string,
+  report: string[], what: string): Promise<Record<string, unknown>[]> {
+  const { data, error } = await db.from(table).upsert(rows, { onConflict: "import_key", ignoreDuplicates: true }).select(cols);
+  if (!error) return (data ?? []) as Record<string, unknown>[];
+  const out: Record<string, unknown>[] = [];
+  for (const r of rows) {
+    const one = await db.from(table).upsert([r], { onConflict: "import_key", ignoreDuplicates: true }).select(cols);
+    if (one.error) report.push(`${what} ${String(r.external_id ?? r.author_name ?? r.import_key)} non inserita: ${one.error.message}`);
+    else out.push(...((one.data ?? []) as Record<string, unknown>[]));
+  }
+  return out;
 }
 
 async function finish(db: ReturnType<typeof createClient>, report: string[]) {

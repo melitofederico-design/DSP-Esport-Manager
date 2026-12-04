@@ -2,6 +2,7 @@ import { useState } from "react";
 import DriverTag from "../../components/DriverTag";
 import { useCall, type J } from "../api";
 import { type Ctx, Pos, useSeasonCategory } from "../shared";
+import { fmtPts } from "../../lib/points";
 
 // ------------------------------------------------------------------ Classifiche
 export function StandingsPage(ctx: Ctx) {
@@ -32,7 +33,7 @@ export function StandingsPage(ctx: Ctx) {
                     <td><DriverTag name={r.nickname} color={t?.color} /></td>
                     <td>{r.race_number ?? ""}</td>
                     <td>{t ? <span className="team-mark"><span className="team-bar" style={{ background: t.color ?? "#666" }} />{t.name}</span> : ""}</td>
-                    <td>{r.wins}</td><td>{r.starts}</td><td><strong>{r.points}</strong></td>
+                    <td>{r.wins}</td><td>{r.starts}</td><td><strong>{fmtPts(r.points)}</strong></td>
                   </tr>
                 );
               })}
@@ -43,7 +44,7 @@ export function StandingsPage(ctx: Ctx) {
             <thead><tr><th>Pos.</th><th>Team</th><th>Punti</th></tr></thead>
             <tbody>
               {(tms.data ?? []).map((r: J) => (
-                <tr key={r.team_id}><td><Pos p={r.rank_position} /></td><td><DriverTag name={r.name} color={r.color} /></td><td><strong>{r.points}</strong></td></tr>
+                <tr key={r.team_id}><td><Pos p={r.rank_position} /></td><td><DriverTag name={r.name} color={r.color} /></td><td><strong>{fmtPts(r.points)}</strong></td></tr>
               ))}
             </tbody>
           </table>

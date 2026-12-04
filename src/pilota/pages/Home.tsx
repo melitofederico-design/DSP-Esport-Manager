@@ -3,6 +3,7 @@ import TwitchStatus from "../../components/TwitchStatus";
 import { itDate } from "../../lib/options";
 import { fmtDateTime, useCall, type J } from "../api";
 import { type Ctx } from "../shared";
+import { fmtPts } from "../../lib/points";
 
 // Il mio campionato: posizione, punti e distacco dal primo per una categoria della stagione
 function MyStanding({ entry, meId, go }: { entry: J; meId: string; go: Ctx["go"] }) {
@@ -16,7 +17,7 @@ function MyStanding({ entry, meId, go }: { entry: J; meId: string; go: Ctx["go"]
       <span className="muted small">{entry.category_code} · {entry.season}</span>
       <strong className="licence-big">{mine?.rank_position ? `${mine.rank_position}°` : "—"}<small> in classifica</small></strong>
       <span className="muted small">
-        {mine ? `${mine.points} punti · ${mine.wins ?? 0} vittorie` : "Ancora nessun punto"}
+        {mine ? `${fmtPts(mine.points)} punti · ${mine.wins ?? 0} vittorie` : "Ancora nessun punto"}
         {gap !== null && gap > 0 ? ` · ${gap} dal primo` : gap === 0 ? " · sei in testa" : ""}
       </span>
       <button className="btn small" onClick={() => go("standings")}>Classifiche</button>

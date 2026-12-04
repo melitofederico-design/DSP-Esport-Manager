@@ -1,7 +1,7 @@
 // Funzione server "twitch" (DSP Live TV).
 // - "tick": chiamata dal database ogni 2 minuti (con il codice interno x-dsp-cron):
-//   stato della diretta, avviso su Discord, video registrato nel calendario, titolo automatico.
-// - azioni dall'app (utente collegato): refresh, set_title, device_start, device_poll, disconnect.
+//   stato della diretta, avviso su Discord, video registrato nel calendario, titolo e gioco automatici.
+// - azioni dall'app (utente collegato): refresh, set_title, search_games, set_game, device_start, device_poll, disconnect.
 // Le chiavi di Twitch (TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET) sono "secrets" della funzione:
 // non arrivano mai all'app.
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -100,11 +100,28 @@ const fill = (tpl: string, e: Record<string, unknown>) =>
      .replaceAll("{data}", e.starts_on ? String(e.starts_on).split("-").reverse().join("/") : "")
      .replace(/\s+/g, " ").trim().slice(0, 140);
 
-async function setTitle(db: Db, title: string) {
+// Titolo e/o gioco (categoria Twitch) della diretta
+async function setChannel(db: Db, info: { title?: string; game_id?: string | null }) {
+  const body: Record<string, string> = {};
+  if (info.title) body.title = info.title;
+  if (info.game_id) body.game_id = info.game_id;
+  if (!Object.keys(body).length) return;
   const token = await userToken(db);
   const { data: p } = await db.from("twitch_private").select("broadcaster_id").eq("id", 1).single();
   if (!p?.broadcaster_id) throw new Fail("Canale non ancora riconosciuto: ricollegate l'account Twitch.");
-  await helix(`channels?broadcaster_id=${p.broadcaster_id}`, token, { method: "PATCH", body: JSON.stringify({ title }) });
+  await helix(`channels?broadcaster_id=${p.broadcaster_id}`, token, { method: "PATCH", body: JSON.stringify(body) });
+}
+
+// Gioco dell'app di una gara (evento → stagione → campionato → gioco) con la sua categoria Twitch
+async function gameOfEvent(db: Db, eventId: string): Promise<{ id: string; name: string } | null> {
+  const { data: ev } = await db.from("events").select("season_id").eq("id", eventId).maybeSingle();
+  if (!ev?.season_id) return null;
+  const { data: se } = await db.from("seasons").select("championship_id").eq("id", ev.season_id).maybeSingle();
+  if (!se?.championship_id) return null;
+  const { data: ch } = await db.from("championships").select("game_id").eq("id", se.championship_id).maybeSingle();
+  if (!ch?.game_id) return null;
+  const { data: g } = await db.from("games").select("twitch_game_id, twitch_game_name").eq("id", ch.game_id).maybeSingle();
+  return g?.twitch_game_id ? { id: String(g.twitch_game_id), name: String(g.twitch_game_name ?? "") } : null;
 }
 
 // ---------------------------------------------------------------- controllo periodico
@@ -158,7 +175,9 @@ async function tick(db: Db) {
       const { data: c } = await db.rpc("twitch_title_candidate");
       const ev = (c ?? [])[0];
       if (ev) {
-        await setTitle(db, fill(s.title_template, ev));
+        // insieme al titolo anche il gioco della diretta, se il gioco dell'app ha la sua categoria Twitch
+        const game = await gameOfEvent(db, ev.event_id).catch(() => null);
+        await setChannel(db, { title: fill(s.title_template, ev), game_id: game?.id });
         await db.from("events").update({ twitch_title_set_at: new Date().toISOString() }).eq("id", ev.event_id);
       }
     } catch (e) { errors.push(`Titolo: ${(e as Error).message}`); }
@@ -205,9 +224,26 @@ Deno.serve(async (req) => {
       if (!(await can("calendar", "update"))) return json(403, { error: "Serve il permesso Calendario → Modifica" });
       const title = String(body?.title ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
       if (!title) return json(400, { error: "Titolo vuoto" });
-      await setTitle(db, title);
+      const game = body?.event_id ? await gameOfEvent(db, String(body.event_id)).catch(() => null) : null;
+      await setChannel(db, { title, game_id: game?.id });
       if (body?.event_id) await db.from("events").update({ twitch_title_set_at: new Date().toISOString() }).eq("id", body.event_id);
-      return json(200, { ok: true, title });
+      return json(200, { ok: true, title, game: game?.name ?? null });
+    }
+    // Ricerca delle categorie (giochi) di Twitch per nome
+    if (action === "search_games") {
+      if (!(await can("calendar", "view"))) return json(403, { error: "Permesso mancante" });
+      const q = String(body?.query ?? "").trim().slice(0, 60);
+      if (q.length < 2) return json(200, { games: [] });
+      const r = await helix(`search/categories?query=${encodeURIComponent(q)}&first=10`, await appToken(db));
+      return json(200, { games: (r?.data ?? []).map((g: { id: string; name: string }) => ({ id: g.id, name: g.name })) });
+    }
+    // Cambia subito il gioco della diretta
+    if (action === "set_game") {
+      if (!(await can("calendar", "update"))) return json(403, { error: "Serve il permesso Calendario → Modifica" });
+      const id = String(body?.game_id ?? "").trim();
+      if (!/^\d{1,20}$/.test(id)) return json(400, { error: "Gioco non valido" });
+      await setChannel(db, { game_id: id });
+      return json(200, { ok: true });
     }
     if (!isAdmin) return json(403, { error: "Solo gli amministratori" });
 

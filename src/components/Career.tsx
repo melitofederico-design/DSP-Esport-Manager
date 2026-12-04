@@ -6,6 +6,7 @@ import ZoomImage from "./ZoomImage";
 import { renderTablesPng } from "../lib/discord";
 import { saveBytes, savedText, type Table } from "../lib/exporter";
 import { itDate } from "../lib/options";
+import { fmtPts } from "../lib/points";
 import { supabase } from "../lib/supabase";
 import { BOARDS, careerTables, compareCareers, compareTable, leaderboard, minutesText, MIN_RACES_FOR_AVERAGES, pct, seasonText,
   type CareerRow, type DriverCareer, type TeamCareer } from "../lib/career";
@@ -139,7 +140,7 @@ function DriverCareerCard({ c, go, discord }: { c: DriverCareer; go?: (page: str
         <Tile label="Podi" value={t.podiums} />
         <Tile label="Pole" value={t.poles} />
         <Tile label="Giri veloci" value={t.fastest_laps} />
-        <Tile label="Punti" value={t.points} />
+        <Tile label="Punti" value={fmtPts(t.points)} />
       </div>
 
       <div className="home-cols">
@@ -189,7 +190,7 @@ function DriverCareerCard({ c, go, discord }: { c: DriverCareer; go?: (page: str
                 <tr key={`${s.season_id}-${s.category_id}`}>
                   <td data-label="Stagione">{s.season}</td><td data-label="Cat.">{s.category}</td>
                   <td data-label="Team">{s.team ? <DriverTag name={s.team} color={s.team_color ?? undefined} /> : "—"}</td>
-                  <td data-label="Pos.">{s.position ? `${s.position}°` : "—"}</td><td data-label="Punti">{s.points}</td><td data-label="Gare">{s.races}</td><td data-label="Vitt.">{s.wins}</td><td data-label="Podi">{s.podiums}</td>
+                  <td data-label="Pos.">{s.position ? `${s.position}°` : "—"}</td><td data-label="Punti">{fmtPts(s.points)}</td><td data-label="Gare">{s.races}</td><td data-label="Vitt.">{s.wins}</td><td data-label="Podi">{s.podiums}</td>
                 </tr>
               ))}
             </tbody>
@@ -241,7 +242,7 @@ function TeamCareerCard({ t, onDriver }: { t: TeamCareer; onDriver: (id: string)
         <Tile label="Titoli piloti" value={dt.length} />
         <Tile label="Vittorie (dal 2026)" value={t.totals.wins} />
         <Tile label="Podi" value={t.totals.podiums} />
-        <Tile label="Punti" value={t.totals.points} />
+        <Tile label="Punti" value={fmtPts(t.totals.points)} />
       </div>
       <div className="home-cols">
         <div className="card">
@@ -261,7 +262,7 @@ function TeamCareerCard({ t, onDriver }: { t: TeamCareer; onDriver: (id: string)
           {t.drivers.map((d) => (
             <div key={d.driver_id} className="news-row" style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
               <button className="link" style={{ flex: 1, textAlign: "left" }} onClick={() => onDriver(d.driver_id)}>{d.nickname}</button>
-              <span className="muted small">{d.races} gare · {d.wins} vitt.</span><strong>{d.points}</strong>
+              <span className="muted small">{d.races} gare · {d.wins} vitt.</span><strong>{fmtPts(d.points)}</strong>
             </div>
           ))}
         </div>
@@ -270,7 +271,7 @@ function TeamCareerCard({ t, onDriver }: { t: TeamCareer; onDriver: (id: string)
         <div className="card table-wrap crud-cards" style={{ marginTop: 16 }}>
           <table>
             <thead><tr><th>Stagione</th><th>Cat.</th><th>Pos.</th><th>Punti</th><th>Vitt.</th><th>Podi</th></tr></thead>
-            <tbody>{t.seasons.map((s, i) => <tr key={i}><td>{s.season}</td><td>{s.category}</td><td>{s.position ? `${s.position}°` : "—"}</td><td>{s.points}</td><td>{s.wins}</td><td>{s.podiums}</td></tr>)}</tbody>
+            <tbody>{t.seasons.map((s, i) => <tr key={i}><td>{s.season}</td><td>{s.category}</td><td>{s.position ? `${s.position}°` : "—"}</td><td>{fmtPts(s.points)}</td><td>{s.wins}</td><td>{s.podiums}</td></tr>)}</tbody>
           </table>
         </div>
       )}

@@ -2,6 +2,7 @@
 // il riconoscimento del testo (Tesseract) gira dentro l'app, nessuna immagine viene inviata fuori.
 import type { Worker } from "tesseract.js";   // la libreria si carica solo alla prima lettura di un PNG
 import { assignPositions, cellBoxes, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, QUALI_NAME_FROM, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
+import { gpOfTitle } from "./gpMatch";
 
 type Box = [number, number, number, number]; // x0, y0, x1, y1 in pixel del modello
 type Layout = {
@@ -38,6 +39,7 @@ export type OcrResult = {
   format: "game" | "dsp"; // schermata del gioco o vecchio PNG DSP
   kind: "race" | "sprint" | "qualifying" | null;   // "qualifying": schermata di fine qualifiche (serve solo per la pole)
   series: string | null;   // "F1", "F2"... se scritto nel titolo
+  gp?: string | null;      // Gran Premio letto nel titolo (chiave di gpMatch: "AUS", "JPN"...), se riconosciuto
   rows: OcrRow[];
   pole: { name: string; time: string } | null;
   fastestLap: { name: string; time: string } | null;
@@ -157,8 +159,9 @@ export async function readResultImage(file: File, onProgress?: (done: number, to
 async function readQualifying(img: HTMLImageElement, w: Worker, words: Word[], qh: QualiHeader,
   onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
   const { ys, pitch } = findRows(words, qh, img.naturalHeight);
-  const series = (/FORMULA\s*([123])\b/i.exec(words.filter((x) => x.y1 < qh.pos.y0).map((x) => x.t).join(" ")) ?? [])[1];
-  const base: OcrResult = { format: "game", kind: "qualifying", series: series ? `F${series}` : null, rows: [], pole: null, fastestLap: null, driverOfTheRace: null };
+  const titleText = words.filter((x) => x.y1 < qh.pos.y0).map((x) => x.t).join(" ");
+  const series = (/FORMULA\s*([123])\b/i.exec(titleText) ?? [])[1];
+  const base: OcrResult = { format: "game", kind: "qualifying", series: series ? `F${series}` : null, gp: gpOfTitle(titleText), rows: [], pole: null, fastestLap: null, driverOfTheRace: null };
   if (!ys.length) return base;
   const b = qualiCellBoxes(qh, ys[0], pitch);
   b.drv[0] = nameStart(qh, pitch, (x) => columnMax(img, x, ys[0] - pitch * 0.3, ys[0] + pitch * 0.3), QUALI_NAME_FROM);
@@ -295,11 +298,11 @@ async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd
     best: best[i],
     fastest: maxP > area * 0.01 && purple[i] === maxP,
   })));
-  const { kind, series } = parseTitle(words, hd);
+  const { kind, series, gp } = parseTitle(words, hd);
   const fl = rows.find((r) => r.fastest);
   const pole = rows.find((r) => r.grid === "1");
   return {
-    format: "game", kind, series, rows,
+    format: "game", kind, series, gp, rows,
     pole: pole ? { name: pole.driver, time: "" } : null,           // nella schermata non c'è il tempo della pole
     fastestLap: fl ? { name: fl.driver, time: fl.best ?? "" } : null,
     driverOfTheRace: null,
@@ -374,6 +377,7 @@ async function readDspLayout(img: HTMLImageElement, w: Worker, onProgress?: (don
     format: "dsp",
     kind: /SPRINT/i.test(title) ? "sprint" : /RACE/i.test(title) ? "race" : null,
     series: null,
+    gp: gpOfTitle(title),
     rows,
     pole: pole ? { name: pole[1].trim(), time: pole[2] } : null,
     fastestLap: fl ? { name: fl[1].trim(), time: fl[2] } : null,

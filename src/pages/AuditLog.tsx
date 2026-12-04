@@ -4,8 +4,10 @@ import { MODULES } from "../lib/permissions";
 import { supabase } from "../lib/supabase";
 import type { Row } from "../components/CrudPage";
 import PhoneFold, { HowTo } from "../components/PhoneFold";
+import { useAuth } from "../lib/auth";
 
-// Registro operazioni: chi ha fatto cosa e quando (sola lettura, non modificabile).
+// Registro operazioni: chi ha fatto cosa e quando (il registro non si modifica).
+// Gli amministratori possono annullare un'operazione: i dati tornano come prima (funzione dsp.undo_audit).
 const PAGE = 200;
 const OPS: Record<string, { label: string; cls: string }> = {
   INSERT: { label: "Creato", cls: "on" },
@@ -23,7 +25,38 @@ function changes(r: Row): { k: string; from: unknown; to: unknown }[] {
   return diff.map((k) => ({ k, from: o[k], to: n[k] }));
 }
 
+// Si possono annullare le operazioni su righe di dati, tranne utenti e permessi
+const undoable = (r: Row) => !!r.table_name && !!OPS[r.operation as string] && r.module !== "users"
+  && !["audit_log", "profiles", "permissions", "judge_categories"].includes(String(r.table_name));
+
+function UndoBox({ r, onDone }: { r: Row; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
+  const what = r.operation === "INSERT" ? "la riga creata verrà eliminata" : r.operation === "DELETE" ? "la riga eliminata verrà ripristinata" : "i campi cambiati torneranno come prima";
+  async function undo() {
+    if (!window.confirm(`Annullare questa operazione? ${what[0].toUpperCase()}${what.slice(1)}.`)) return;
+    setBusy(true);
+    const { data, error } = await supabase.rpc("undo_audit", { p_id: r.id, p_reason: reason.trim() || null });
+    setBusy(false);
+    if (error) { setRes({ ok: false, text: error.message }); return; }
+    setRes({ ok: true, text: String(data ?? "Operazione annullata.") });
+    onDone();
+  }
+  return (
+    <div className="row" style={{ gap: 8, alignItems: "end", flexWrap: "wrap", marginTop: 10 }}>
+      <label style={{ flex: "1 1 220px", margin: 0 }}>Motivo dell'annullamento (facoltativo)
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="es. modifica fatta per sbaglio" />
+      </label>
+      <button className="btn danger" disabled={busy} onClick={() => void undo()}>{busy ? "Annullo…" : "Annulla questa operazione"}</button>
+      {res && <p className={res.ok ? "ok" : "alert"} style={{ flexBasis: "100%", margin: 0 }}>{res.text}</p>}
+    </div>
+  );
+}
+
 function AuditList() {
+  const { profile } = useAuth();
+  const isAdmin = profile?.role === "admin";
   const [rows, setRows] = useState<Row[]>([]);
   const [limit, setLimit] = useState(PAGE);
   const [more, setMore] = useState(false);
@@ -60,7 +93,11 @@ function AuditList() {
   return (
     <>
       <h2>Registro operazioni</h2>
-      <HowTo>Elenco di tutto ciò che viene creato, modificato o eliminato nell'app, con chi l'ha fatto e quando. È di sola lettura: nessuno può modificarlo o cancellarlo. Clicca una riga per vedere cosa è cambiato.</HowTo>
+      <HowTo>
+        Elenco di tutto ciò che viene creato, modificato o eliminato nell'app, con chi l'ha fatto e quando. Il registro non si può modificare né cancellare. Clicca una riga per vedere cosa è cambiato.
+        Gli amministratori, aprendo una riga, possono annullare quell'operazione: i dati tornano come prima. Se dopo ci sono state altre modifiche alla stessa riga, si annullano prima quelle più recenti.
+        Anche l'annullamento finisce nel registro.
+      </HowTo>
       <PhoneFold label={activeFilters ? `Filtri (${activeFilters} attivi)` : "Filtri e ricerca"}>
       <div className="filters">
         <label>Modulo
@@ -118,6 +155,7 @@ function AuditList() {
                               {changes(r).length === 0 && <tr><td colSpan={3} className="muted">Nessun dettaglio registrato.</td></tr>}
                             </tbody>
                           </table>
+                          {isAdmin && undoable(r) && <UndoBox r={r} onDone={() => void load()} />}
                         </td>
                       </tr>
                     )}
