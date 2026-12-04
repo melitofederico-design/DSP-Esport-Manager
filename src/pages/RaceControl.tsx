@@ -30,7 +30,8 @@ function deadline(raceDate: string, days: number): Date {
 const fmt = (d: Date) => d.toLocaleString("it-IT", { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export default function RaceControl() {
-  const { can, categoryAllowed } = useAuth();
+  const { can, categoryAllowed, profile } = useAuth();
+  const isAdmin = profile?.role === "admin";
   const { game } = useGame();
   const s = useSeasons();
   const champId = s.season?.championship_id as string | undefined;
@@ -71,6 +72,11 @@ export default function RaceControl() {
   useEffect(() => {
     void supabase.from("segnalazioni_settings").select("*").eq("id", 1).maybeSingle().then(({ data }) => setSegSettings(data as Row | null));
   }, [tick]);
+  async function setDiscordDm(on: boolean) {
+    const { error } = await supabase.from("segnalazioni_settings").update({ discord_dm: on }).eq("id", 1);
+    if (error) setMsg({ ok: false, text: error.message });
+    else { setSegSettings((s) => (s ? { ...s, discord_dm: on } : s)); setMsg({ ok: true, text: on ? "Messaggi privati su Discord attivati" : "Messaggi privati su Discord spenti" }); }
+  }
   async function syncSegnalazioni() {
     setSegSyncing(true); setMsg(null);
     try {
@@ -222,6 +228,12 @@ export default function RaceControl() {
       {catRow?.report_sheet_id && (
         <p className="small-note">Modulo {catRow.code}: {segSettings?.auto_import === false ? "importazione automatica spenta" : segSettings?.last_import_at ? `ultimo controllo ${new Date(segSettings.last_import_at as string).toLocaleString("it-IT")}` : "attivo, primo controllo in corso"}.
           {segSettings?.last_import_result ? ` Ultimo esito: ${segSettings.last_import_result}` : ""}</p>
+      )}
+      {isAdmin && segSettings && (
+        <label className="check small-note">
+          <input type="checkbox" checked={!!segSettings.discord_dm} onChange={(e) => void setDiscordDm(e.target.checked)} />{" "}
+          Avvisa in privato su Discord i piloti segnalati (serve il bot DSP e l'ID utente Discord nella scheda del pilota; non dice mai chi ha segnalato)
+        </label>
       )}
 
       {mode === "import" && (

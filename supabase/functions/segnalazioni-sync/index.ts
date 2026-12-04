@@ -319,9 +319,67 @@ async function sync(db: ReturnType<typeof createClient>) {
     if (resolved.length) addedD = (await insertAll(db, "report_defenses", resolved, "id", report, "risposta")).length;
   }
 
+  if (st.discord_dm) await sendDms(db, report);
+
   report.unshift(`${found} risposte lette, ${addedR} nuove segnalazioni, ${addedD} nuove difese`);
   await finish(db, report);
   return { ok: true, report };
+}
+
+// ---------------------------------------------------------------------------
+// 7) Messaggio privato su Discord ai piloti segnalati (migrazione 0052)
+//    Il bot DSP scrive ai piloti coinvolti (ID utente Discord nella scheda pilota) che c'è una
+//    segnalazione su di loro. Mai chi ha segnalato, mai la descrizione: solo gara, sessione, giro,
+//    curva e codice per rispondere. Solo segnalazioni aperte degli ultimi 3 giorni, una volta sola.
+// ---------------------------------------------------------------------------
+const SESSION_LABEL: Record<string, string> = { race: "gara", sprint: "sprint", qualifying: "qualifica", other: "sessione" };
+// deno-lint-ignore no-explicit-any
+async function sendDms(db: any, report: string[]) {
+  const token = Deno.env.get("DISCORD_BOT_TOKEN");
+  if (!token) { report.push("messaggi Discord accesi ma manca il secret DISCORD_BOT_TOKEN"); return; }
+  const since = new Date(Date.now() - 3 * 86400_000).toISOString();
+  const { data: reps } = await db.from("incident_reports")
+    .select("id, code, external_id, event_id, session_kind, lap, corner, involved_driver_ids")
+    .is("discord_dm_at", null).eq("status", "open").gte("created_at", since).order("created_at").limit(30);
+  if (!reps?.length) return;
+  const ids = [...new Set(reps.flatMap((r: { involved_driver_ids: string[] | null }) => r.involved_driver_ids ?? []))];
+  const { data: drv } = ids.length ? await db.from("drivers").select("id, discord_user_id").in("id", ids) : { data: [] };
+  const discordOf = new Map<string, string>((drv ?? []).filter((d: { discord_user_id: string | null }) => d.discord_user_id)
+    .map((d: { id: string; discord_user_id: string }) => [d.id, d.discord_user_id]));
+  const auth = { Authorization: `Bot ${token}`, "Content-Type": "application/json" };
+  let sent = 0, noId = 0, failed = 0;
+  for (const r of reps) {
+    const { data: ev } = await db.from("events").select("title, round_number, category_id").eq("id", r.event_id).maybeSingle();
+    const { data: cat } = ev?.category_id ? await db.from("categories").select("code").eq("id", ev.category_id).maybeSingle() : { data: null };
+    const ref = r.external_id ? String(r.external_id).replace(/^[^:]*:/, "") : (r.code ?? "");
+    const where = [SESSION_LABEL[r.session_kind] ?? "gara", r.lap ? `giro ${r.lap}` : "", r.corner ? `curva ${r.corner}` : ""].filter(Boolean).join(", ");
+    const content = [
+      `**DSP Race Control – ${cat?.code ?? ""} Round ${ev?.round_number ?? "?"} ${ev?.title ?? ""}**`.replace(/\s+/g, " "),
+      `Sei indicato tra i piloti coinvolti in una segnalazione (${where}).${ref ? ` Codice: **${ref}**.` : ""}`,
+      `Se vuoi dare la tua versione compila il modulo segnalazioni scegliendo "Risposta"${ref ? " e indicando questo codice" : ""}. La decisione spetta ai giudici.`,
+      "_Messaggio automatico: non rispondere qui._",
+    ].join("\n");
+    const out: string[] = [];
+    let retryLater = false;
+    for (const did of new Set<string>(r.involved_driver_ids ?? [])) {
+      const uid = discordOf.get(did);
+      if (!uid) { noId++; out.push("senza ID Discord"); continue; }
+      try {
+        const ch = await fetch("https://discord.com/api/v10/users/@me/channels", { method: "POST", headers: auth, body: JSON.stringify({ recipient_id: uid }) });
+        if (ch.status === 429) { retryLater = true; break; }
+        const chan = await ch.json().catch(() => ({}));
+        if (!ch.ok || !chan.id) throw new Error(`Discord ${ch.status}`);
+        const m = await fetch(`https://discord.com/api/v10/channels/${chan.id}/messages`, { method: "POST", headers: auth, body: JSON.stringify({ content, allowed_mentions: { parse: [] } }) });
+        if (m.status === 429) { retryLater = true; break; }
+        // 50007 = il pilota non accetta messaggi privati (impostazioni privacy o non è nel server)
+        if (!m.ok) { const e = await m.json().catch(() => ({})); throw new Error(e?.code === 50007 ? "messaggi privati chiusi" : `Discord ${m.status}`); }
+        sent++; out.push("inviato");
+      } catch (e) { failed++; out.push((e as Error).message); }
+    }
+    if (retryLater) { report.push("Discord: troppi messaggi, si riprova al prossimo controllo"); break; }
+    await db.from("incident_reports").update({ discord_dm_at: new Date().toISOString(), discord_dm_result: out.join(", ") || "nessun pilota riconosciuto" }).eq("id", r.id);
+  }
+  if (sent || noId || failed) report.push(`Discord: ${sent} messaggi privati inviati${noId ? `, ${noId} piloti senza ID Discord` : ""}${failed ? `, ${failed} non consegnati` : ""}`);
 }
 
 // Inserisce tutte le righe insieme; se il database ne rifiuta una, le inserisce una per una,

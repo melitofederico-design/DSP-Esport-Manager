@@ -153,6 +153,7 @@ export default function Drivers({ registry = false }: { registry?: boolean }) {
             { key: "platform", label: "Piattaforma", type: "select", options: PLATFORMS },
             { key: "licence_points", label: "Punti patente (PP)", type: "number", help: "Cambiarlo qui crea una rettifica nella pagina Patenti a punti" },
             { key: "discord_username", label: "Utente Discord" },
+            { key: "discord_user_id", label: "ID utente Discord", help: "Il numero lungo (17-20 cifre): su Discord, Impostazioni → Avanzate → Modalità sviluppatore, poi tasto destro sul pilota → Copia ID utente. Serve per i messaggi privati di Race Control." },
             { key: "registration_ref", label: "N. registrazione modulo" },
             { key: "registered_nickname", label: "Nickname scritto nel modulo" },
             { key: "active", label: "Attivo", type: "checkbox" },
