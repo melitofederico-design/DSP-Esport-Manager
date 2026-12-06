@@ -241,6 +241,17 @@ mod tests {
     }
 
     #[test]
+    fn indirizzo_aggiornamento() {
+        assert!(update_url_allowed("https://abc.supabase.co/storage/v1/object/sign/aggiornamenti/x.exe?token=a.b-c"));
+        assert!(!update_url_allowed("https://evil.com/x.supabase.co/storage/v1/object/sign/aggiornamenti/x.exe"));
+        assert!(!update_url_allowed("https://abc.supabase.co.evil.com/storage/v1/object/sign/aggiornamenti/x.exe"));
+        assert!(!update_url_allowed("https://evil@abc.supabase.co/storage/v1/object/sign/aggiornamenti/x.exe"));
+        assert!(!update_url_allowed("http://abc.supabase.co/storage/v1/object/sign/aggiornamenti/x.exe"));
+        assert!(!update_url_allowed("https://abc.supabase.co/storage/v1/object/sign/altro/x.exe"));
+        assert!(!update_url_allowed("https://abc.supabase.co/storage/v1/object/sign/aggiornamenti/x'.exe"));
+    }
+
+    #[test]
     fn tipo_del_file() {
         assert_eq!(mime_of(std::path::Path::new("a/Gara.PNG")), "image/png");
         assert_eq!(mime_of(std::path::Path::new("Classifica.pdf")), "application/pdf");
@@ -258,14 +269,25 @@ fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+// L'indirizzo deve essere proprio dello spazio "aggiornamenti" di Supabase: il server (la parte prima
+// della prima "/") deve finire con ".supabase.co". Prima bastava che la scritta comparisse in un punto
+// qualsiasi dell'indirizzo (es. https://altro-sito.com/x.supabase.co/storage/...).
+fn update_url_allowed(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let Some((host, path)) = rest.split_once('/') else { return false };
+    let host_ok = host.ends_with(".supabase.co")
+        && host.len() > ".supabase.co".len()
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.');
+    host_ok
+        && path.starts_with("storage/v1/object/sign/aggiornamenti/")
+        && url.chars().all(|c| c.is_ascii_alphanumeric() || "-._~:/?#[]@!&()*+,;=%".contains(c))
+}
+
 // Aggiornamento: scarica il nuovo installer (link temporaneo dello spazio privato DSP su Supabase),
 // lo apre e chiude l'app. Accetta solo indirizzi dello spazio "aggiornamenti".
 #[tauri::command]
 fn install_update(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    let allowed = url.starts_with("https://")
-        && url.contains(".supabase.co/storage/v1/object/sign/aggiornamenti/")
-        && url.chars().all(|c| c.is_ascii_alphanumeric() || "-._~:/?#[]@!&()*+,;=%".contains(c));
-    if !allowed {
+    if !update_url_allowed(&url) {
         return Err("Indirizzo dell'aggiornamento non valido".into());
     }
     #[cfg(windows)]

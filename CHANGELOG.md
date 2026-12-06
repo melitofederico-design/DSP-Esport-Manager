@@ -4,6 +4,9 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.47.1 – 06/12/2026
+- **Sicurezza degli aggiornamenti su Windows**: l'app installa un aggiornamento solo se arriva davvero dallo spazio aggiornamenti di DSP. Il controllo ora è più severo. Nell'uso non cambia nulla.
+
 ### 0.47.0 – 04/12/2026
 - **Risultati – PNG della gara giusta**: se carichi i PNG di un'altra gara (ad esempio Australia mentre sei su Giappone), l'app se ne accorge dal titolo del PNG. Puoi andare alla gara giusta portandoti dietro i PNG, annullare o usarli comunque.
 - **Risultati – togli un PNG**: ogni PNG caricato ha il pulsante "Togli questo PNG", se ne hai caricato uno di troppo.
