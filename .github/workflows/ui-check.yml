@@ -38,10 +38,12 @@ jobs:
           for i in $(seq 1 60); do curl -sf http://localhost:1420/ > /dev/null && break; sleep 1; done
           node scripts/ui-check/check-pages.cjs ui-check-out http://localhost:1420/
       - name: Screenshot
+        # copia di servizio: se lo spazio gratuito di GitHub è pieno non blocca il controllo né il rilascio
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: controllo-pagine
           path: ui-check-out
-          retention-days: 14
+          retention-days: 5
           if-no-files-found: ignore

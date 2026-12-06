@@ -43,9 +43,13 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
 
       - name: Salva l'installer
+        # copia di servizio: se lo spazio gratuito di GitHub è pieno non blocca il controllo né il rilascio
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: DSP-eSport-Manager-installer
+          # copia di servizio: il file vero resta nella Release. Pochi giorni, per non riempire lo spazio gratuito di GitHub
+          retention-days: 3
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
 
