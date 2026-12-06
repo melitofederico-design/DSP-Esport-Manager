@@ -117,6 +117,8 @@ jobs:
           ls -la "$OUT"
 
       - name: Salva l'APK
+        # copia di servizio: se lo spazio gratuito di GitHub è pieno non blocca il controllo né il rilascio
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: DSP-eSport-Manager-android

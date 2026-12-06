@@ -43,6 +43,8 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
 
       - name: Salva l'installer
+        # copia di servizio: se lo spazio gratuito di GitHub è pieno non blocca il controllo né il rilascio
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: DSP-eSport-Manager-installer

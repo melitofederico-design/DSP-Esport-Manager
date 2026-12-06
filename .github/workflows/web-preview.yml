@@ -38,7 +38,9 @@ jobs:
           git config user.name "github-actions" && git config user.email "actions@github.com"
           git add . && git commit -q -m "Anteprima web da ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" anteprima
-      - uses: actions/upload-artifact@v4
+      # copia di servizio: se lo spazio gratuito di GitHub è pieno non blocca il resto
+      - continue-on-error: true
+        uses: actions/upload-artifact@v4
         with:
           name: dsp-anteprima
           path: dist-preview/DSP-anteprima.html
