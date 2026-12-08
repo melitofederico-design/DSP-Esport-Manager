@@ -51,15 +51,15 @@ export const fmtDay = (d: string) => new Intl.DateTimeFormat("it-IT", { timeZone
 export const safe = (s: string | null | undefined) => String(s ?? "").replace(/[*_`~|>@#]/g, "").slice(0, 40);
 
 export type EventInfo = { id: string; title: string; round_number: number | null; starts_on: string; start_time: string | null; code: string };
-export function buildMessage(ev: EventInfo, queue: QueueRow[], closed: boolean) {
+export type WeekItem = { ev: EventInfo; queue: QueueRow[]; closed: boolean };
+
+// Righe della fila di una gara (testo dell'embed)
+function queueText(queue: QueueRow[], closed: boolean): string {
   const abs = queue.filter((q) => q.kind === "absent").sort((a, b) => a.pos - b.pos);
   const off = queue.filter((q) => q.kind === "offer").sort((a, b) => a.pos - b.pos);
-  const head = `**${safe(ev.code)} · Round ${ev.round_number ?? "?"} – ${safe(ev.title)}** · ${fmtDay(ev.starts_on)}${ev.start_time ? ` ${String(ev.start_time).slice(0, 5)}` : ""}`;
-  const lines: string[] = [head];
-  lines.push(closed
-    ? "_Indisponibilità chiuse: per correzioni scrivete allo staff._"
-    : "Assenza entro le 20:00 del giorno di gara. **Chi segna prima l'assenza viene sostituito per primo**; i sostituti sono abbinati in ordine di arrivo.");
-  lines.push("", `**ASSENTI** (in ordine di segnalazione) · ${abs.length}`);
+  const lines: string[] = [];
+  if (closed) lines.push("_Indisponibilità chiuse: per correzioni scrivete allo staff._", "");
+  lines.push(`**ASSENTI** (in ordine di segnalazione) · ${abs.length}`);
   if (!abs.length) lines.push("_nessuno_");
   for (const a of abs) {
     lines.push(`${a.pos}. ${safe(a.nickname)}${a.team_name ? ` – ${safe(a.team_name)}` : ""} · ${fmtAt(a.at)}${a.in_time === false ? " (in ritardo)" : ""}` +
@@ -71,16 +71,72 @@ export function buildMessage(ev: EventInfo, queue: QueueRow[], closed: boolean) 
     lines.push(`${o.pos}. ${safe(o.nickname)} (${o.role === "wild_card" ? "wild card" : "sostituto"}) · ${fmtAt(o.at)}` +
       ` → ${o.paired_nickname ? `al posto di **${safe(o.paired_nickname)}**` : "in riserva"}`);
   }
-  let content = lines.join("\n");
-  if (content.length > 1950) content = content.slice(0, 1900) + "\n… (elenco completo nell'app)";
-  const components = closed ? [] : [{
-    type: 1,
-    components: [
-      { type: 2, style: 4, label: "Non ci sono", custom_id: `dsp:abs:${ev.id}` },
-      { type: 2, style: 3, label: "Posso sostituire", custom_id: `dsp:off:${ev.id}` },
-      { type: 2, style: 2, label: "Annulla la mia scelta", custom_id: `dsp:out:${ev.id}` },
-    ],
-  }];
-  return { content, components, allowed_mentions: { parse: [] } };
+  let t = lines.join("\n");
+  if (t.length > 3900) t = t.slice(0, 3850) + "\n… (elenco completo nell'app)";
+  return t;
 }
 
+const COLORS: Record<string, number> = { F1: 0xe10600, F2: 0x0090d0 };
+
+// Un messaggio per tutta la settimana di gare: un riquadro (embed) e una fila di pulsanti per ogni gara
+export function buildWeekMessage(items: WeekItem[]) {
+  const sorted = [...items].sort((a, b) => a.ev.starts_on.localeCompare(b.ev.starts_on) || a.ev.code.localeCompare(b.ev.code)).slice(0, 5);
+  const allClosed = sorted.every((i) => i.closed);
+  const content = allClosed
+    ? "**Indisponibilità della settimana** · chiuse"
+    : "**Indisponibilità della settimana** · assenza entro le 20:00 del giorno di gara.\n" +
+      "**Chi segna prima l'assenza viene sostituito per primo**; sostituti e wild card sono abbinati in ordine di arrivo. Usa i pulsanti della tua categoria.";
+  const embeds = sorted.map((i) => ({
+    title: `${safe(i.ev.code)} · Round ${i.ev.round_number ?? "?"} – ${safe(i.ev.title)} · ${fmtDay(i.ev.starts_on)}${i.ev.start_time ? ` ${String(i.ev.start_time).slice(0, 5)}` : ""}`.slice(0, 250),
+    description: queueText(i.queue, i.closed),
+    color: COLORS[i.ev.code] ?? 0x5865f2,
+  }));
+  // limite totale di Discord: 6000 caratteri negli embed
+  let total = embeds.reduce((n, e) => n + e.title.length + e.description.length, 0);
+  for (const e of embeds) {
+    if (total <= 5800) break;
+    const cut = Math.min(e.description.length - 200, total - 5800);
+    if (cut > 0) { e.description = e.description.slice(0, e.description.length - cut - 40) + "\n… (elenco completo nell'app)"; total -= cut; }
+  }
+  const components = sorted.filter((i) => !i.closed).map((i) => {
+    const c = safe(i.ev.code) || `R${i.ev.round_number ?? "?"}`;
+    return {
+      type: 1,
+      components: [
+        { type: 2, style: 4, label: `${c} · Non ci sono`, custom_id: `dsp:abs:${i.ev.id}` },
+        { type: 2, style: 3, label: `${c} · Posso sostituire`, custom_id: `dsp:off:${i.ev.id}` },
+        { type: 2, style: 2, label: `${c} · Annulla la mia scelta`, custom_id: `dsp:out:${i.ev.id}` },
+      ],
+    };
+  });
+  return { content, embeds, components, allowed_mentions: { parse: [] } };
+}
+
+// ---------------------------------------------------------------- quando pubblicare
+// Regola DSP (08/12/2026): un messaggio per settimana di gare (lunedì-domenica), pubblicato alle 00:01
+// (ora italiana) del giorno dopo l'ultima gara della settimana precedente. Dopo una pausa (nessuna gara
+// nelle 2 settimane prima): alle 00:01 di "daysBefore" giorni prima della prima gara della settimana.
+export type Race = { id: string; starts_on: string; status: string };
+export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10);
+export const mondayOf = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
+
+export function publishAt(races: Race[], weekMonday: string, daysBefore: number): string {
+  const prev = races.filter((r) => r.status !== "cancelled" && r.starts_on < weekMonday).map((r) => r.starts_on).sort().pop();
+  if (prev && prev >= addDays(weekMonday, -14)) return `${addDays(prev, 1)} 00:01`;
+  const first = races.filter((r) => r.status !== "cancelled" && mondayOf(r.starts_on) === weekMonday).map((r) => r.starts_on).sort()[0] ?? weekMonday;
+  return `${addDays(first, -daysBefore)} 00:01`;
+}
+
+// Gare da pubblicare adesso, raggruppate per settimana. nowRome = "AAAA-MM-GG HH:MM" (ora italiana)
+export function planPosts(races: Race[], posted: Set<string>, nowRome: string, daysBefore: number): string[][] {
+  const today = nowRome.slice(0, 10);
+  const weeks = new Map<string, string[]>();
+  for (const r of races) {
+    if (r.status !== "scheduled" || r.starts_on < today || posted.has(r.id)) continue;
+    const w = mondayOf(r.starts_on);
+    weeks.set(w, [...(weeks.get(w) ?? []), r.id]);
+  }
+  const out: string[][] = [];
+  for (const [w, ids] of [...weeks.entries()].sort()) if (nowRome >= publishAt(races, w, daysBefore)) out.push(ids);
+  return out;
+}

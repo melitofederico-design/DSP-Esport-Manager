@@ -2,13 +2,14 @@
 // - Discord la chiama a ogni clic sui pulsanti del messaggio di una gara ("Interactions Endpoint URL"
 //   dell'applicazione Discord). Ogni richiesta è firmata da Discord: si controlla la firma con la chiave
 //   pubblica (secret DISCORD_PUBLIC_KEY) e si scarta tutto il resto.
-// - Ogni 10 minuti dal database (x-dsp-cron): pubblica il messaggio delle gare in arrivo, lo aggiorna,
-//   e lo chiude (senza pulsanti) dopo la gara.
-// - Dall'app (utente collegato): "refresh" (riscrive il messaggio di una gara dopo una correzione dello
-//   staff) e "post" (pubblica subito il messaggio di una gara).
+// - Ogni 10 minuti e alle 00:01 dal database (x-dsp-cron): pubblica UN messaggio per settimana di gare
+//   (F1 e F2 insieme) alle 00:01 del giorno dopo l'ultima gara della settimana prima (migrazione 0055),
+//   lo aggiorna e chiude (senza pulsanti) le gare passate.
+// - Dall'app (utente collegato): "refresh" (riscrive il messaggio dopo una correzione dello staff)
+//   e "post" (pubblica subito il messaggio della settimana della gara).
 // Il bot scrive con il token DISCORD_BOT_TOKEN (secret). Nei messaggi solo nickname e team.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { buildMessage, type EventInfo, type QueueRow, ROME, safe, similarity, verifyDiscord } from "./logic.ts";
+import { addDays, buildWeekMessage, mondayOf, type EventInfo, planPosts, type QueueRow, type Race, ROME, safe, similarity, verifyDiscord, type WeekItem } from "./logic.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -61,37 +62,62 @@ async function discord(path: string, init: RequestInit = {}) {
   return body;
 }
 
-// Riscrive il messaggio pubblicato di una gara (se c'è)
-async function refreshPost(db: Db, eventId: string, close = false): Promise<string | null> {
+const romeNow = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: ROME, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })
+    .formatToParts(new Date()).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour === "24" ? "00" : p.hour}:${p.minute}`;
+};
+
+// Contenuto del messaggio settimanale con le gare indicate (chiusa = gara già passata)
+async function weekItems(db: Db, eventIds: string[]): Promise<WeekItem[]> {
+  const today = romeNow().slice(0, 10);
+  const out: WeekItem[] = [];
+  for (const id of eventIds) {
+    const ev = await eventInfo(db, id);
+    if (ev) out.push({ ev, queue: await queueOf(db, id), closed: ev.starts_on < today });
+  }
+  return out;
+}
+
+// Riscrive il messaggio (settimanale) in cui si trova la gara, se è stato pubblicato
+async function refreshPost(db: Db, eventId: string): Promise<string | null> {
   const { data: post } = await db.from("discord_race_posts").select("*").eq("event_id", eventId).maybeSingle();
   if (!post?.message_id) return null;
-  const ev = await eventInfo(db, eventId);
-  if (!ev) return null;
+  const { data: rows } = await db.from("discord_race_posts").select("event_id").eq("message_id", post.message_id);
+  const ids = (rows ?? []).map((r: { event_id: string }) => r.event_id);
   try {
-    const closed = close || post.closed;
-    await discord(`/channels/${post.channel_id}/messages/${post.message_id}`, { method: "PATCH", body: JSON.stringify(buildMessage(ev, await queueOf(db, eventId), closed)) });
-    await db.from("discord_race_posts").update({ refreshed_at: new Date().toISOString(), closed, last_error: null }).eq("event_id", eventId);
+    const items = await weekItems(db, ids);
+    if (!items.length) return null;
+    await discord(`/channels/${post.channel_id}/messages/${post.message_id}`, { method: "PATCH", body: JSON.stringify(buildWeekMessage(items)) });
+    for (const i of items) {
+      await db.from("discord_race_posts").update({ refreshed_at: new Date().toISOString(), closed: i.closed, last_error: null }).eq("event_id", i.ev.id);
+    }
     return null;
   } catch (e) {
     const m = (e as Error).message;
-    await db.from("discord_race_posts").update({ last_error: m }).eq("event_id", eventId);
+    await db.from("discord_race_posts").update({ last_error: m }).eq("message_id", post.message_id);
     return m;
   }
 }
 
-async function postEvent(db: Db, channelId: string, eventId: string): Promise<string> {
-  const ev = await eventInfo(db, eventId);
-  if (!ev) throw new Error("gara non trovata");
-  const msg = await discord(`/channels/${channelId}/messages`, { method: "POST", body: JSON.stringify(buildMessage(ev, await queueOf(db, eventId), false)) });
-  await db.from("discord_race_posts").upsert({ event_id: eventId, channel_id: channelId, message_id: msg.id, posted_at: new Date().toISOString(), closed: false, last_error: null });
-  return `${ev.code} R${ev.round_number ?? "?"}`;
+// Pubblica un messaggio con le gare indicate (la stessa settimana)
+async function postWeek(db: Db, channelId: string, eventIds: string[]): Promise<string> {
+  const items = await weekItems(db, eventIds);
+  if (!items.length) throw new Error("gara non trovata");
+  const msg = await discord(`/channels/${channelId}/messages`, { method: "POST", body: JSON.stringify(buildWeekMessage(items)) });
+  const now = new Date().toISOString();
+  await db.from("discord_race_posts").upsert(items.map((i) => ({ event_id: i.ev.id, channel_id: channelId, message_id: msg.id, posted_at: now, closed: i.closed, last_error: null })));
+  return items.map((i) => `${i.ev.code} R${i.ev.round_number ?? "?"}`).join(" + ");
+}
+
+// Gare (non annullate) dal mese prima a tre settimane dopo: servono per sapere quando pubblicare
+async function racesAround(db: Db, today: string): Promise<Race[]> {
+  const { data } = await db.from("events").select("id, starts_on, status").eq("kind", "race").neq("status", "cancelled")
+    .gte("starts_on", addDays(today, -35)).lte("starts_on", addDays(today, 21));
+  return (data ?? []) as Race[];
 }
 
 // ---------------------------------------------------------------- controllo periodico
-const romeToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: ROME }).format(new Date());
-const romeHour = () => Number(new Intl.DateTimeFormat("en-GB", { timeZone: ROME, hour: "2-digit", hour12: false }).format(new Date()));
-const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10);
-
 async function tick(db: Db) {
   const { data: st } = await db.from("availability_settings").select("*").eq("id", 1).single();
   const out: string[] = [];
@@ -99,23 +125,19 @@ async function tick(db: Db) {
     await db.from("availability_settings").update({ last_run_at: new Date().toISOString(), last_result: "spento (attivalo e indica il canale)" }).eq("id", 1);
     return { skipped: true };
   }
-  const today = romeToday(), hour = romeHour();
-  // gare da pubblicare: dal giorno (gara − anticipo) all'ora scelta, fino al giorno di gara
-  const { data: events } = await db.from("events").select("id, starts_on").eq("kind", "race").eq("status", "scheduled")
-    .gte("starts_on", today).lte("starts_on", addDays(today, st.days_before));
+  const now = romeNow(), today = now.slice(0, 10);
   const { data: posts } = await db.from("discord_race_posts").select("event_id");
-  const posted = new Set((posts ?? []).map((p: { event_id: string }) => p.event_id));
-  for (const e of events ?? []) {
-    if (posted.has(e.id)) continue;
-    const from = addDays(e.starts_on, -st.days_before);
-    if (today < from || (today === from && hour < st.post_hour)) continue;
-    try { out.push(`pubblicata ${await postEvent(db, st.channel_id, e.id)}`); } catch (err) { out.push(`errore: ${(err as Error).message}`); }
+  const posted = new Set<string>((posts ?? []).map((p: { event_id: string }) => p.event_id));
+  for (const ids of planPosts(await racesAround(db, today), posted, now, st.days_before)) {
+    try { out.push(`pubblicata ${await postWeek(db, st.channel_id, ids)}`); } catch (err) { out.push(`errore: ${(err as Error).message}`); }
   }
-  // messaggi aperti: aggiornati; dopo il giorno di gara chiusi (senza pulsanti)
-  const { data: open } = await db.from("discord_race_posts").select("event_id").eq("closed", false);
+  // messaggi aperti: aggiornati (le gare passate si chiudono, senza pulsanti); uno per messaggio
+  const { data: open } = await db.from("discord_race_posts").select("event_id, message_id").eq("closed", false).not("message_id", "is", null);
+  const seen = new Set<string>();
   for (const p of open ?? []) {
-    const { data: e } = await db.from("events").select("starts_on").eq("id", p.event_id).maybeSingle();
-    const err = await refreshPost(db, p.event_id, !e || e.starts_on < today);
+    if (seen.has(p.message_id)) continue;
+    seen.add(p.message_id);
+    const err = await refreshPost(db, p.event_id);
     if (err) out.push(`aggiornamento non riuscito: ${err}`);
   }
   await db.from("availability_settings").update({ last_run_at: new Date().toISOString(), last_result: out.join(" · ") || "nessuna novità" }).eq("id", 1);
@@ -242,7 +264,16 @@ Deno.serve(async (req) => {
         const err = await refreshPost(db, eventId);
         return json(200, { ok: !err, error: err, already: true });
       }
-      return json(200, { ok: true, posted: await postEvent(db, st.channel_id, eventId) });
+      // pubblica insieme le gare della stessa settimana non ancora pubblicate
+      const { data: ev } = await db.from("events").select("starts_on").eq("id", eventId).maybeSingle();
+      if (!ev) return json(404, { error: "Gara non trovata" });
+      const { data: postedRows } = await db.from("discord_race_posts").select("event_id");
+      const done = new Set<string>((postedRows ?? []).map((p: { event_id: string }) => p.event_id));
+      const today = romeNow().slice(0, 10), w = mondayOf(ev.starts_on);
+      const week = (await racesAround(db, ev.starts_on))
+        .filter((r) => r.status === "scheduled" && r.starts_on >= today && mondayOf(r.starts_on) === w && !done.has(r.id)).map((r) => r.id);
+      if (!week.includes(eventId)) week.push(eventId);
+      return json(200, { ok: true, posted: await postWeek(db, st.channel_id, week) });
     }
     return json(400, { error: "Azione sconosciuta" });
   } catch (e) {

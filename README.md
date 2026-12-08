@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.48.0** (08/12/2026)
+**Versione attuale: 0.48.1** (08/12/2026)
 
 ---
 
@@ -122,7 +122,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 | `twitch` | Controllo della diretta (chiamata dal database ogni 2 minuti), avviso su Discord, video nel calendario, titolo della diretta. Richiede i secrets `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` |
 | `registrazione` | Registrazione di un pilota: crea l'account (senza accesso) e la richiesta che lo staff approva in Anagrafica iscritti |
 | `race-control-ai` | Suggerimento IA in Race Control: raccoglie segnalazione, difese, immagini, precedenti e patente, chiama Groq (con la riserva Google Gemini, entrambi gratuiti) e restituisce una proposta di decisione. Richiede il secret `GEMINI_API_KEY` |
-| `discord-bot` | Assenze e sostituti su Discord: pubblica per ogni gara il messaggio con i pulsanti "Non ci sono", "Posso sostituire", "Annulla la mia scelta" e lo tiene aggiornato (chiamata dal database ogni 10 minuti e da Discord a ogni clic). Richiede i secrets `DISCORD_BOT_TOKEN` e `DISCORD_PUBLIC_KEY` |
+| `discord-bot` | Assenze e sostituti su Discord: pubblica un messaggio per settimana di gare (F1 e F2 insieme, alle 00:01 del giorno dopo l'ultima gara della settimana prima) con i pulsanti "Non ci sono", "Posso sostituire", "Annulla la mia scelta" e lo tiene aggiornato (chiamata dal database ogni 10 minuti e da Discord a ogni clic). Richiede i secrets `DISCORD_BOT_TOKEN` e `DISCORD_PUBLIC_KEY` |
 | `segnalazioni-sync` | Legge ogni 10 minuti le risposte del modulo Google delle segnalazioni e le trasforma in segnalazioni/difese vere in Race Control. Richiede il secret `GOOGLE_SHEETS_SERVICE_ACCOUNT` |
 
 ## Collegare un canale Discord

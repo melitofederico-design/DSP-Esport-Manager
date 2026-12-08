@@ -1,6 +1,6 @@
-// Prove della funzione discord-bot: deno test supabase/functions/discord-bot/logic.test.ts
+// Prove della funzione discord-bot: deno test supabase/functions/discord-bot/logic_test.ts
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
-import { buildMessage, type QueueRow, safe, verifyDiscord } from "./logic.ts";
+import { buildWeekMessage, mondayOf, planPosts, publishAt, type QueueRow, type Race, safe, verifyDiscord } from "./logic.ts";
 
 const hex = (b: Uint8Array) => Array.from(b).map((x) => x.toString(16).padStart(2, "0")).join("");
 
@@ -22,33 +22,77 @@ Deno.test("firma di Discord: valida, alterata, vecchia, chiave sbagliata", async
   assert(!(await verifyDiscord(pub, "zz", ts, body)));
 });
 
-const ev = { id: "11111111-1111-1111-1111-111111111111", title: "Abu Dhabi", round_number: 9, starts_on: "2026-12-14", start_time: "21:30:00", code: "F1" };
+const f1 = { id: "11111111-1111-1111-1111-111111111111", title: "Japan", round_number: 10, starts_on: "2026-12-14", start_time: "21:30:00", code: "F1" };
+const f2 = { id: "22222222-2222-2222-2222-222222222222", title: "Japan", round_number: 10, starts_on: "2026-12-16", start_time: null, code: "F2" };
 const row = (p: Partial<QueueRow>): QueueRow => ({ kind: "absent", pos: 1, driver_id: "d", nickname: "X", team_name: null, role: "official",
   at: "2026-12-10T20:14:07Z", in_time: true, paired_driver_id: null, paired_nickname: null, ...p });
 
-Deno.test("messaggio della gara: fila, abbinamenti, pulsanti", () => {
-  const m = buildMessage(ev, [
-    row({ pos: 1, nickname: "PilotaA", team_name: "Red Bull", paired_nickname: "WildX" }),
-    row({ pos: 2, nickname: "PilotaB", team_name: "Ferrari", at: "2026-12-11T08:02:51Z" }),
-    row({ kind: "offer", pos: 1, nickname: "WildX", role: "wild_card", paired_nickname: "PilotaA", in_time: null }),
-  ], false);
-  assertStringIncludes(m.content, "**F1 · Round 9 – Abu Dhabi**");
-  assertStringIncludes(m.content, "1. PilotaA – Red Bull · 10/12 21:14:07 → sostituito da **WildX**");
-  assertStringIncludes(m.content, "2. PilotaB – Ferrari · 11/12 09:02:51 → cerca sostituto");
-  assertStringIncludes(m.content, "1. WildX (wild card)");
-  assertEquals(m.components[0].components.map((c) => c.custom_id), [`dsp:abs:${ev.id}`, `dsp:off:${ev.id}`, `dsp:out:${ev.id}`]);
+Deno.test("messaggio della settimana: un riquadro e i pulsanti per ogni categoria", () => {
+  const m = buildWeekMessage([
+    { ev: f2, queue: [], closed: false },
+    { ev: f1, queue: [
+      row({ pos: 1, nickname: "PilotaA", team_name: "Red Bull", paired_nickname: "WildX" }),
+      row({ pos: 2, nickname: "PilotaB", team_name: "Ferrari", at: "2026-12-11T08:02:51Z" }),
+      row({ kind: "offer", pos: 1, nickname: "WildX", role: "wild_card", paired_nickname: "PilotaA", in_time: null }),
+    ], closed: false },
+  ]);
+  assertStringIncludes(m.content, "Chi segna prima l'assenza viene sostituito per primo");
+  assertEquals(m.embeds.length, 2);
+  assertStringIncludes(m.embeds[0].title, "F1 · Round 10 – Japan");          // in ordine di data
+  assertStringIncludes(m.embeds[0].description, "1. PilotaA – Red Bull · 10/12 21:14:07 → sostituito da **WildX**");
+  assertStringIncludes(m.embeds[0].description, "2. PilotaB – Ferrari · 11/12 09:02:51 → cerca sostituto");
+  assertStringIncludes(m.embeds[0].description, "1. WildX (wild card)");
+  assertStringIncludes(m.embeds[1].description, "_nessuno_");
+  assertEquals(m.components.map((r) => r.components[0].label), ["F1 · Non ci sono", "F2 · Non ci sono"]);
+  assertEquals(m.components[0].components.map((c) => c.custom_id), [`dsp:abs:${f1.id}`, `dsp:off:${f1.id}`, `dsp:out:${f1.id}`]);
   assertEquals(m.allowed_mentions, { parse: [] });
 });
 
-Deno.test("messaggio chiuso: senza pulsanti; nickname senza menzioni né formattazione", () => {
-  const m = buildMessage(ev, [row({ nickname: "@everyone **x**", in_time: false })], true);
-  assertEquals(m.components.length, 0);
-  assert(!m.content.includes("@everyone"));
-  assertStringIncludes(m.content, "(in ritardo)");
+Deno.test("gara passata: riquadro chiuso, senza i suoi pulsanti; nickname senza menzioni", () => {
+  const m = buildWeekMessage([{ ev: f1, queue: [row({ nickname: "@everyone **x**", in_time: false })], closed: true }, { ev: f2, queue: [], closed: false }]);
+  assertEquals(m.components.length, 1);
+  assertStringIncludes(m.components[0].components[0].label, "F2");
+  assert(!m.embeds[0].description.includes("@everyone"));
+  assertStringIncludes(m.embeds[0].description, "(in ritardo)");
   assertEquals(safe("a_b*c`d@e"), "abcde");
+  assertEquals(buildWeekMessage([{ ev: f1, queue: [], closed: true }]).components.length, 0);
 });
 
-Deno.test("messaggio lungo: resta sotto il limite di Discord", () => {
+Deno.test("messaggio lungo: resta sotto i limiti di Discord", () => {
   const many = Array.from({ length: 80 }, (_, i) => row({ pos: i + 1, nickname: `Pilota${i}NomeLungo`, team_name: "Scuderia Molto Lunga" }));
-  assert(buildMessage(ev, many, false).content.length <= 2000);
+  const m = buildWeekMessage([{ ev: f1, queue: many, closed: false }, { ev: f2, queue: many, closed: false }]);
+  const total = m.embeds.reduce((n, e) => n + e.title.length + e.description.length, 0);
+  assert(total <= 6000, `totale ${total}`);
+  assert(m.embeds.every((e) => e.description.length <= 4096));
+});
+
+// Calendario: F2 mer 09/12, F1 lun 14/12, F2 mer 16/12 (settimana precedente: F1 lun 30/11, F2 mer 02/12, F1 lun 07/12)
+const races: Race[] = [
+  { id: "f1-30", starts_on: "2026-11-30", status: "completed" },
+  { id: "f2-02", starts_on: "2026-12-02", status: "completed" },
+  { id: "f1-07", starts_on: "2026-12-07", status: "completed" },
+  { id: "f2-09", starts_on: "2026-12-09", status: "scheduled" },
+  { id: "f1-14", starts_on: "2026-12-14", status: "scheduled" },
+  { id: "f2-16", starts_on: "2026-12-16", status: "scheduled" },
+];
+
+Deno.test("quando pubblicare: 00:01 del giorno dopo l'ultima gara della settimana prima", () => {
+  assertEquals(mondayOf("2026-12-16"), "2026-12-14");
+  assertEquals(mondayOf("2026-12-14"), "2026-12-14");
+  assertEquals(mondayOf("2026-12-13"), "2026-12-07");
+  assertEquals(publishAt(races, "2026-12-14", 5), "2026-12-10 00:01");
+  const skip = new Set(["f2-09"]);
+  assertEquals(planPosts(races, skip, "2026-12-09 23:59", 5), []);
+  assertEquals(planPosts(races, skip, "2026-12-10 00:01", 5), [["f1-14", "f2-16"]]);   // insieme, un solo messaggio
+  assertEquals(planPosts(races, new Set([...skip, "f1-14", "f2-16"]), "2026-12-12 10:00", 5), []);
+});
+
+Deno.test("dopo una pausa: giorni prima della prima gara della settimana", () => {
+  const afterBreak: Race[] = [{ id: "a", starts_on: "2026-11-02", status: "completed" }, { id: "b", starts_on: "2027-01-11", status: "scheduled" }];
+  assertEquals(publishAt(afterBreak, "2027-01-11", 5), "2027-01-06 00:01");
+  assertEquals(planPosts(afterBreak, new Set(), "2027-01-06 00:00", 5), []);
+  assertEquals(planPosts(afterBreak, new Set(), "2027-01-06 00:01", 5), [["b"]]);
+  // una gara annullata non conta come "ultima gara"
+  const cancelled: Race[] = [...races.slice(0, 3), { id: "x", starts_on: "2026-12-09", status: "cancelled" }, races[4]];
+  assertEquals(publishAt(cancelled, "2026-12-14", 5), "2026-12-08 00:01");
 });
