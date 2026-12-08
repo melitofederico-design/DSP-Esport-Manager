@@ -123,6 +123,7 @@ function mergeRaceReads(reads: OcrResult[]): MergedRead {
 export type Line = {
   id?: string; version?: number; driver_id: string; team_id: string; role: string;
   gap_text: string; grid: string; pits: string; game_penalty: string; png_points: string; notes: string;
+  laps?: string;      // giri scritti a mano (ritirati o correzioni); vuoto = calcolati dai giri della gara
   read?: string;      // nome letto nel PNG, se non riconosciuto con sicurezza
 };
 

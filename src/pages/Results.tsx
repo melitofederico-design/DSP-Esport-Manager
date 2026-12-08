@@ -111,6 +111,7 @@ export default function Results() {
       id: r.id, version: r.version, driver_id: r.driver_id, team_id: r.team_id ?? "", role: r.role,
       gap_text: r.gap_text ?? "", grid: r.grid?.toString() ?? "", pits: r.pits?.toString() ?? "",
       game_penalty: r.game_penalty ?? "", png_points: r.png_points?.toString() ?? "", notes: r.notes ?? "",
+      laps: r.laps_done?.toString() ?? "",
     })));
     setClassif((cl ?? []) as Row[]);
     if (res.length) {
@@ -344,6 +345,7 @@ export default function Results() {
         pole_driver_id: meta.pole_driver_id || null, pole_time: meta.pole_time || null,
         fastest_lap_driver_id: meta.fastest_lap_driver_id || null, fastest_lap_time: meta.fastest_lap_time || null,
         driver_of_the_race_id: meta.driver_of_the_race_id || null, winner_time: meta.winner_time || null, notes: meta.notes || null,
+        total_laps: num(String(meta.total_laps ?? "")),
       }).eq("id", session.id).eq("version", session.version).select("id");
       if (sm.error) throw new Error(sm.error.message);
       if (!sm.data?.length) throw new Error("Il risultato è stato modificato da un altro utente: ricarica la pagina.");
@@ -363,6 +365,7 @@ export default function Results() {
           session_id: session.id, finish_order: i + 1, driver_id: l.driver_id, team_id: l.team_id || null, role: l.role,
           status: g?.status ?? "classified", gap_ms: g?.gapMs ?? null, laps_behind: g?.lapsBehind ?? 0, gap_text: l.gap_text || null,
           grid: num(l.grid), pits: num(l.pits), game_penalty: l.game_penalty || null, png_points: num(l.png_points), notes: l.notes || null,
+          laps_done: num(l.laps ?? ""),
         };
         const r = l.id ? await supabase.from("results").update(row).eq("id", l.id) : await supabase.from("results").insert(row);
         if (r.error) throw new Error(`Riga ${i + 1} (${driverName(l.driver_id)}): ${r.error.message}`);
@@ -589,7 +592,7 @@ export default function Results() {
             {warnings.length > 0 && <div className="warn"><strong>Avvisi (non bloccanti):</strong><ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>}
             <div className="card table-wrap edit-table">
               <table>
-                <thead><tr><th>#</th><th>Pilota</th><th>Team</th><th>Titolo</th><th>Distacco</th><th>Griglia</th><th>Pit</th><th>Pen. gioco</th><th>Punti PNG</th><th></th></tr></thead>
+                <thead><tr><th>#</th><th>Pilota</th><th>Team</th><th>Titolo</th><th>Distacco</th><th>Griglia</th><th>Pit</th><th>Pen. gioco</th><th>Punti PNG</th><th title="Giri completati: vuoto = calcolati dai giri della gara (scrivili per i ritirati)">Giri</th><th></th></tr></thead>
                 <tbody>
                   {lines.map((l, i) => (
                     <tr key={l.id ?? `n${i}`}>
@@ -625,6 +628,9 @@ export default function Results() {
                       <td><input className="in-num" value={l.pits} disabled={!canEdit} onChange={(e) => setLine(i, { pits: e.target.value })} /></td>
                       <td><input className="in-pen" value={l.game_penalty} disabled={!canEdit} placeholder="+5 Sec" onChange={(e) => setLine(i, { game_penalty: e.target.value })} /></td>
                       <td><input className="in-num" value={l.png_points} disabled={!canEdit} onChange={(e) => setLine(i, { png_points: e.target.value })} /></td>
+                      <td><input className="in-num" value={l.laps ?? ""} disabled={!canEdit} aria-label="Giri completati"
+                        placeholder={(() => { const g = parseGap(l.gap_text, i === 0); const t = num(String(meta.total_laps ?? "")); return t && (g?.status ?? "classified") === "classified" ? String(Math.max(t - (g?.lapsBehind ?? 0), 0)) : ""; })()}
+                        onChange={(e) => setLine(i, { laps: e.target.value })} /></td>
                       <td className="actions">
                         {canEdit && <>
                           <button className="btn small" aria-label="Sposta su" onClick={() => move(i, -1)}>↑</button>
@@ -640,7 +646,7 @@ export default function Results() {
           </section>
 
           <section className="crud">
-            <div className="row between"><h3>Pole, giro veloce, pilota del giorno</h3>
+            <div className="row between"><h3>Pole, giro veloce, pilota del giorno, giri</h3>
               {canEdit && <button className="btn small" onClick={() => setMetaOpen(true)}>Modifica</button>}</div>
             <div className="card form-card">
               <dl className="kv meta-kv">
@@ -648,10 +654,11 @@ export default function Results() {
                 {kind === "race" && <><dt>Giro veloce</dt><dd>{meta.fastest_lap_driver_id ? driverName(meta.fastest_lap_driver_id) : "—"}{meta.fastest_lap_time ? ` · ${meta.fastest_lap_time}` : ""}</dd></>}
                 <dt>Driver of the Race</dt><dd>{meta.driver_of_the_race_id ? driverName(meta.driver_of_the_race_id) : "—"}</dd>
                 <dt>Tempo del vincitore</dt><dd>{meta.winner_time || "—"}</dd>
+                <dt>Giri della gara</dt><dd>{meta.total_laps || <span className="muted">non indicati (servono per le statistiche dei giri)</span>}</dd>
               </dl>
             </div>
             {metaOpen && (
-              <Modal kicker="Modifica" title="Pole, giro veloce, pilota del giorno" busy={busy} onClose={() => setMetaOpen(false)}
+              <Modal kicker="Modifica" title="Pole, giro veloce, pilota del giorno, giri" busy={busy} onClose={() => setMetaOpen(false)}
                 footer={<>
                   <button className="btn" disabled={busy} onClick={() => setMetaOpen(false)}>Chiudi</button>
                   <button className="btn primary" disabled={busy} onClick={() => void save().then(() => setMetaOpen(false))}>{busy ? "Salvataggio…" : "Salva risultato"}</button>
@@ -680,6 +687,8 @@ export default function Results() {
                 </select>
               </label>
               <label>Tempo del vincitore<input value={meta.winner_time ?? ""} disabled={!canEdit} onChange={(e) => setMeta({ ...meta, winner_time: e.target.value })} /></label>
+              <label>Giri della gara<input type="number" min={1} max={500} inputMode="numeric" value={meta.total_laps ?? ""} disabled={!canEdit} onChange={(e) => setMeta({ ...meta, total_laps: e.target.value })} />
+                <span className="field-hint">Servono per i giri completati nelle statistiche. Ogni pilota: giri della gara meno i giri di ritardo; per i ritirati scrivili nella colonna "Giri".</span></label>
             </div>
                 {msg && !msg.ok && <p className="alert">{msg.text}</p>}
               </Modal>
