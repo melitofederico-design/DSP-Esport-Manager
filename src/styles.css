@@ -1332,3 +1332,9 @@ tr.audit-row.is-open td { background: var(--surface-2); }
 .choice.danger.on { background: var(--danger-bg); border-color: var(--danger); color: var(--danger-text); }
 .choice:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .lmu-crews .crew > .badge { align-self: flex-start; }
+
+/* =====================================================================================
+   FASE 9 – Profilo e impostazioni
+   ===================================================================================== */
+.pw-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); font-size: var(--fs-sm); color: var(--text-3); }
+.pw-checks li.ok { color: var(--success-text); }

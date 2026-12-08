@@ -15,6 +15,8 @@ const TABS: { key: Tab; label: string; icon: string; hint: string }[] = [
   { key: "updates", label: "Aggiornamenti", icon: "update", hint: "Versione dell'app" },
 ];
 type Msg = { ok: boolean; text: string } | null;
+// nomi dei colori dell'avatar (stesso ordine di AVATAR_COLORS), per chi usa il lettore di schermo
+const COLOR_NAMES = ["arancio", "blu", "verde", "rosso", "viola", "ambra", "verde acqua", "grigio"];
 const Note = ({ m }: { m: Msg }) => (m ? <p className={m.ok ? "ok" : "alert"} style={{ margin: 0 }}>{m.text}</p> : null);
 
 // Foto scelta dall'utente: ritagliata al centro in un quadrato 192×192 e salvata come JPEG leggero
@@ -109,18 +111,19 @@ function ProfileTab({ roleLabel }: { roleLabel: string }) {
           <div className="avatar-choices">
             <span className="muted small">Oppure scegli le iniziali o un'icona, e un colore</span>
             <div className="avatar-icons">
-              <button type="button" className={initials || !avatar ? "on" : ""} aria-label="Iniziali" onClick={() => chooseInitials(color)}>
+              <button type="button" className={initials || !avatar ? "on" : ""} aria-label="Iniziali" aria-pressed={!!(initials || !avatar)} onClick={() => chooseInitials(color)}>
                 <Avatar avatar={`initials:${color}`} name={fullName} size={40} />
               </button>
               {Object.keys(AVATAR_ICONS).map((i) => (
-                <button type="button" key={i} className={preset && icon === i ? "on" : ""} aria-label={`Icona ${i}`} onClick={() => choosePreset(i, color)}>
+                <button type="button" key={i} className={preset && icon === i ? "on" : ""} aria-label={`Icona ${i}`} aria-pressed={!!(preset && icon === i)} onClick={() => choosePreset(i, color)}>
                   <Avatar avatar={`preset:${i}:${color}`} name="" size={40} />
                 </button>
               ))}
             </div>
             <div className="avatar-colors">
-              {AVATAR_COLORS.map((c) => (
-                <button type="button" key={c} className={(preset || initials) && color === c ? "on" : ""} style={{ background: c }} aria-label={`Colore ${c}`} onClick={() => chooseColor(c)} />
+              {AVATAR_COLORS.map((c, i) => (
+                <button type="button" key={c} className={(preset || initials) && color === c ? "on" : ""} style={{ background: c }} title={COLOR_NAMES[i]} aria-label={`Colore ${COLOR_NAMES[i] ?? c}`}
+                  aria-pressed={!!((preset || initials) && color === c)} onClick={() => chooseColor(c)} />
               ))}
             </div>
           </div>
@@ -167,6 +170,12 @@ function PasswordCard() {
         <label>Nuova password<input type="password" autoComplete="new-password" value={p1} onChange={(e) => setP1(e.target.value)} /></label>
         <label>Ripeti la password<input type="password" autoComplete="new-password" value={p2} onChange={(e) => setP2(e.target.value)} /></label>
       </div>
+      {p1 && (
+        <ul className="pw-checks" aria-live="polite">
+          <li className={p1.length >= 10 ? "ok" : ""}><span aria-hidden="true">{p1.length >= 10 ? "✓" : "○"}</span> {`Almeno 10 caratteri (${p1.length})`}</li>
+          <li className={p2 && p1 === p2 ? "ok" : ""}><span aria-hidden="true">{p2 && p1 === p2 ? "✓" : "○"}</span> Le due password coincidono</li>
+        </ul>
+      )}
       <div className="set-actions"><Note m={msg} /><button className="btn primary" disabled={busy || !p1}>Cambia password</button></div>
     </form>
   );
