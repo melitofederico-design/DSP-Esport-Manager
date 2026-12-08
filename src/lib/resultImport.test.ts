@@ -335,7 +335,7 @@ describe("mergeReads: controlli incrociati", () => {
   });
 });
 
-describe("giro veloce: vale solo entro i primi N e da classificato", () => {
+describe("giro veloce: punto bonus solo entro i primi N e da classificato, altrimenti a nessuno", () => {
   type R = import("./ocr").OcrResult;
   const read = (rows: OcrRow[]): R => ({ format: "game", kind: "race", series: "F2", rows, pole: null, fastestLap: null, driverOfTheRace: null });
   const g = (pos: number, best: string, extra: Partial<OcrRow> = {}): OcrRow => row({ pos, driver: `P${pos}`, gap: pos === 1 ? "40:00,000" : `+${pos},000`, best, ...extra });
@@ -347,26 +347,28 @@ describe("giro veloce: vale solo entro i primi N e da classificato", () => {
     expect(fastestLapEligible(3, "DNF", 10)).toBe(false);
     expect(fastestLapEligible(15, "+15,000", null)).toBe(true);
   });
-  it("giro in viola entro i primi 10: resta quello", () => {
+  it("giro in viola entro i primi 10: suo, nessun avviso", () => {
     const r = rows.map((x) => (x.pos === 4 ? { ...x, best: "1:19,000", fastest: true } : x));
     const m = mergeReads([read(r)], { fastestTopN: 10 });
     expect(m.fastestLap).toEqual({ name: "P4", time: "1:19,000" });
     expect(m.info).toEqual([]);
   });
-  it("giro in viola dall'11° in poi: va al più veloce tra i primi 10", () => {
+  it("giro in viola dall'11° in poi: resta suo (è chi l'ha fatto), il punto non va a nessuno", () => {
     const r = rows.map((x) => (x.pos === 11 ? { ...x, best: "1:19,000", fastest: true } : x.pos === 6 ? { ...x, best: "1:19,500" } : x));
     const m = mergeReads([read(r)], { fastestTopN: 10 });
-    expect(m.fastestLap).toEqual({ name: "P6", time: "1:19,500" });
-    expect(m.info?.[0]).toMatch(/Giro più veloce assoluto di P11 \(arrivato 11°\): non vale \(solo entro i primi 10\), il giro veloce va a P6/);
+    expect(m.fastestLap).toEqual({ name: "P11", time: "1:19,000" });
+    expect(m.info).toEqual(["Giro più veloce di P11 (arrivato 11°): fuori dai primi 10, il punto bonus non va a nessuno."]);
   });
-  it("giro in viola di un ritirato: non vale", () => {
+  it("giro in viola di un ritirato: il punto non va a nessuno", () => {
     const r = rows.map((x) => (x.pos === 12 ? { ...x, gap: "DNF", best: "1:19,000", fastest: true } : x));
     const m = mergeReads([read(r)], { fastestTopN: 10 });
-    expect(m.fastestLap?.name).toBe("P1");
+    expect(m.fastestLap?.name).toBe("P12");
     expect(m.info?.[0]).toMatch(/P12 \(ritirato\)/);
   });
-  it("senza regola della stagione: come prima", () => {
-    const r = rows.map((x) => (x.pos === 11 ? { ...x, best: "1:19,000", fastest: true } : x));
-    expect(mergeReads([read(r)]).fastestLap?.name).toBe("P11");
+  it("senza il viola (lettura dell'IA): il giro migliore più basso di tutta la classifica", () => {
+    const r = rows.map((x) => (x.pos === 11 ? { ...x, best: "1:19,000" } : x));
+    const m = mergeReads([read(r)], { fastestTopN: 10 });
+    expect(m.fastestLap?.name).toBe("P11");
+    expect(m.info?.[0]).toMatch(/il punto bonus non va a nessuno/);
   });
 });
