@@ -31,7 +31,7 @@ export default function ConsistencyChecks() {
   const extra = Array.from(new Set((rows ?? []).map((r) => r.check_key as string))).filter((k) => !keys.includes(k));
   return (
     <div>
-      <h2>Controlli di coerenza dati</h2>
+      <h3>Controlli di coerenza dati</h3>
       <p className="small-note">L'app ricalcola da sola somme e totali e segnala le discrepanze. Le segnalazioni sono solo un avviso: non cambiano nessun dato.</p>
       <div className="row" style={{ alignItems: "center", marginBottom: 12 }}>
         <button className="btn small" onClick={() => void run()}>Ricontrolla</button>

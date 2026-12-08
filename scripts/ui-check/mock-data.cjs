@@ -28,7 +28,7 @@ function makeData(who) {
     scoring_rules: [{ id: 'sr1', season_id: 's1', session_kind: 'race', points: PTS, pole_points: 1, fastest_lap_points: 1, fastest_lap_top_n: 10 }],
     licence_movements: [], appeals: [], regulations: [{ id: 'reg1', title: 'Regolamento sportivo DSP F1 26', version: '1.3', championship_id: 'c1', body: 'Art. 1 …', created_at: '2026-08-01' }],
     announcements: [{ id: 'an1', number: 12, title: 'Cambio orario Gran Premio di Monaco', body: 'La gara è anticipata alle 21:00.', season_id: 's1', created_at: '2026-10-10', published_at: '2026-10-10' }],
-    audit_log: Array.from({ length: 30 }, (_, i) => ({ id: i, at: '2026-11-2' + (i % 9) + 'T10:00:00Z', table_name: 'results', action: 'update', row_id: 'r' + i, user_id: 'u1', module: 'results', diff: { points: [10, 12] } })),
+    audit_log: Array.from({ length: 30 }, (_, i) => ({ id: i, at: '2026-11-2' + (i % 9) + 'T10:00:00Z', table_name: 'results', operation: ['UPDATE', 'INSERT', 'DELETE'][i % 3], row_id: 'r' + i, user_id: 'u1', actor_email: i % 4 ? 'admin@test.local' : null, reason: i % 5 ? null : 'Correzione dopo il ricorso', module: 'results', diff: { points: [10, 12] } })),
     health_acks: [{ key: 'verdicts', level: 'bad', until: '2099-12-31T10:00:00Z', note: 'decise su Discord', acked_name: 'Amministratore Prova', acked_at: '2026-12-01T10:00:00Z' }],
     lmu_events: [], lmu_crews: [], lmu_stints: [], lmu_online_races: [], availability: [], discord_channels: [], app_releases: [],
   };

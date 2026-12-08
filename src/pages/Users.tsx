@@ -171,8 +171,8 @@ export default function Users() {
               <tr key={u.id}>
                 <td>{u.display_name || "—"}</td>
                 <td>{accountLabel(u.email)}</td>
-                <td><span className={`badge ${u.role}`}>{u.role === "admin" ? "Admin" : "Guest"}</span></td>
-                <td><span className={`badge ${u.active ? "on" : "off"}`}>{u.active ? "Attivo" : "Disattivato"}</span></td>
+                <td><span className={`badge ${u.role === "admin" ? "brand" : ""}`}>{u.role === "admin" ? "Admin" : "Guest"}</span></td>
+                <td>{u.active ? <span className="badge success"><span aria-hidden="true">✓</span>Attivo</span> : <span className="badge"><span aria-hidden="true">–</span>Disattivato</span>}</td>
                 <td>{u.role === "admin" ? "Tutti" : `${perms[u.id]?.size ?? 0} assegnati`}</td>
                 <td>{u.role === "admin" ? "Tutte" : !judgeCats[u.id]?.size ? "Tutte" : cats.filter((c) => judgeCats[u.id]?.has(c.id)).map((c) => c.code).join(", ") || "—"}</td>
                 <td className="actions">

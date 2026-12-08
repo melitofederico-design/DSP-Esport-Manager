@@ -11,9 +11,9 @@ import { ConfirmModal } from "../components/Modal";
 // Gli amministratori possono annullare un'operazione: i dati tornano come prima (funzione dsp.undo_audit).
 const PAGE = 200;
 const OPS: Record<string, { label: string; cls: string }> = {
-  INSERT: { label: "Creato", cls: "on" },
-  UPDATE: { label: "Modificato", cls: "" },
-  DELETE: { label: "Eliminato", cls: "off" },
+  INSERT: { label: "Creato", cls: "success" },
+  UPDATE: { label: "Modificato", cls: "info" },
+  DELETE: { label: "Eliminato", cls: "danger" },
 };
 const moduleLabel = (k: unknown) => MODULES.find((m) => m.key === k)?.label ?? String(k ?? "—");
 const show = (v: unknown) => (v === null || v === undefined ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v));
@@ -96,7 +96,6 @@ function AuditList() {
 
   return (
     <>
-      <h2>Registro operazioni</h2>
       <HowTo>
         Elenco di tutto ciò che viene creato, modificato o eliminato nell'app, con chi l'ha fatto e quando. Il registro non si può modificare né cancellare. Clicca una riga per vedere cosa è cambiato.
         Gli amministratori, aprendo una riga, possono annullare quell'operazione: i dati tornano come prima. Se dopo ci sono state altre modifiche alla stessa riga, si annullano prima quelle più recenti.
@@ -135,13 +134,14 @@ function AuditList() {
                 const isOpen = open === id;
                 return (
                   <Fragment key={id}>
-                    <tr onClick={() => setOpen(isOpen ? null : id)} style={{ cursor: "pointer" }}>
+                    <tr onClick={() => setOpen(isOpen ? null : id)} style={{ cursor: "pointer" }} className={`audit-row${isOpen ? " is-open" : ""}`}
+                      tabIndex={0} aria-expanded={isOpen} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(isOpen ? null : id); } }}>
                       <td style={{ whiteSpace: "nowrap" }}>{new Date(r.at).toLocaleString("it-IT")}</td>
                       <td>{r.actor_email ?? "sistema"}</td>
                       <td>{moduleLabel(r.module)}</td>
-                      <td><span className={`badge ${o.cls}`}>{o.label}</span></td>
+                      <td><span className={`badge ${o.cls}`}><span aria-hidden="true">{r.operation === "INSERT" ? "+" : r.operation === "DELETE" ? "✕" : "✎"}</span>{o.label}</span></td>
                       <td className="muted">{r.table_name}</td>
-                      <td className="clip" title={r.reason ?? ""}>{r.reason ?? "—"}</td>
+                      <td title={r.reason ?? ""}><span className="clip">{r.reason ?? "—"}</span></td>
                     </tr>
                     {isOpen && (
                       <tr>
@@ -181,9 +181,10 @@ export default function AuditLog() {
   const [tab, setTab] = useState<"log" | "checks">("log");
   return (
     <div>
-      <div className="pills">
-        <button className={tab === "log" ? "active" : ""} onClick={() => setTab("log")}>Registro operazioni</button>
-        <button className={tab === "checks" ? "active" : ""} onClick={() => setTab("checks")}>Controlli di coerenza</button>
+      <h2>Registro operazioni</h2>
+      <div className="seg stats-tabs" role="tablist" aria-label="Registro operazioni">
+        <button role="tab" aria-selected={tab === "log"} className={tab === "log" ? "on" : ""} onClick={() => setTab("log")}>Operazioni</button>
+        <button role="tab" aria-selected={tab === "checks"} className={tab === "checks" ? "on" : ""} onClick={() => setTab("checks")}>Controlli di coerenza</button>
       </div>
       {tab === "log" ? <AuditList /> : <ConsistencyChecks />}
     </div>
