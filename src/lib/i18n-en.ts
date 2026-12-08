@@ -787,6 +787,9 @@ export const EN: Record<string, string> = {
   "Reclamo non più possibile: sono passate più di 48 ore dalla decisione.": "Appeal no longer possible: more than 48 hours have passed since the decision.",
   "Scrivi il motivo del reclamo.": "Write the reason for the appeal.",
   "Reclamo inviato allo staff.": "Appeal sent to the staff.",
+  // ---- aggiunte 0.51.0 (redesign)
+  "Vai al contenuto": "Skip to content",
+  "Percorso": "Breadcrumb",
   // ---- aggiunte 0.50.0 (controllo completo delle pagine)
   "Special events": "Special events",
   "Dashboard": "Dashboard",

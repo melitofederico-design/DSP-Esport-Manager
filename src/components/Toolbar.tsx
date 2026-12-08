@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import Avatar from "./Avatar";
 
 // Barra in alto: titolo della pagina a sinistra, avatar del profilo a destra con un piccolo menu.
-export default function Toolbar({ title, name, email, roleLabel, avatar, onMenu, onSettings, onSignOut }: {
+export default function Toolbar({ title, section, name, email, roleLabel, avatar, onMenu, onSettings, onSignOut }: {
   title: string;
+  section?: string;            // gruppo del menu della pagina (es. "Race Control"): percorso "Gruppo › Pagina"
   name: string;
   email?: string | null;
   roleLabel: string;
@@ -28,7 +29,10 @@ export default function Toolbar({ title, name, email, roleLabel, avatar, onMenu,
       <button className="toolbar-menu" onClick={onMenu} aria-label="Apri il menu">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
       </button>
-      <strong className="toolbar-title">{title}</strong>
+      <nav className="toolbar-title" aria-label="Percorso">
+        {section && <><span className="toolbar-section">{section}</span><span className="toolbar-sep" aria-hidden="true">›</span></>}
+        <strong aria-current="page">{title}</strong>
+      </nav>
       <div className="profile" ref={ref}>
         <button className="avatar-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} title={name}>
           <Avatar avatar={avatar} name={name || email || ""} size={38} />
