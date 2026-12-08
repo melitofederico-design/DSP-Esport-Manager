@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiToRow, applyAiAwards, applyAiRows } from "./aiCheck";
+import { aiScreenToResult, aiToRow, applyAiAwards, applyAiRows } from "./aiCheck";
 import type { OcrRow } from "./ocr";
 
 const row = (o: Partial<OcrRow>): OcrRow => ({ driver: "", wildCard: false, team: "", grid: "", pit: "", penalty: "", gap: "", points: "", bonus: "", ...o });
@@ -75,5 +75,40 @@ describe("risposta compatta e quando serve l'IA", () => {
     expect(needsAiCheck(ok, 4)).toEqual(["righe non lette"]);
     expect(needsAiCheck([{ ...ok[0] }, { ...ok[1], grid: "" }, ok[2]], 3)).toEqual(["2: numeri"]);
     expect(needsAiCheck([ok[0], { ...ok[1], gap: "+9,000", penalty: "" }, { ...ok[2], gap: "+5,000", best: "1:21,000" }], 3)).toEqual(["distacchi fuori ordine"]);
+  });
+});
+
+describe("aiScreenToResult (schermata intera letta dall'IA, prima lettura su Android)", () => {
+  it("classifica della gara: righe, categoria, GP e tipo dal titolo", () => {
+    const r = aiScreenToResult({ type: "race", title: "FORMULA 2 GRAN PREMIO D'AUSTRALIA - GARA", rows: [
+      [2, "Beta", 3, 1, "1:21,000", "+0,511", 18], [1, "Alfa", 1, 1, "1:20,495", "42:34,350", 25], [3, "Gamma", 2, 2, "1:21,100", "x1 (+3 sec.)", 15],
+    ] }, "Groq")!;
+    expect(r.kind).toBe("race");
+    expect(r.series).toBe("F2");
+    expect(r.gp).toBe("AUS");
+    expect(r.rows.map((x) => [x.pos, x.driver, x.grid, x.gap, x.penalty])).toEqual([[1, "Alfa", "1", "42:34,350", ""], [2, "Beta", "3", "+0,511", ""], [3, "Gamma", "2", "", "+3 Sec"]]);
+    expect(r.notes).toEqual([]);
+  });
+  it("caselle illeggibili: avviso con le posizioni", () => {
+    const r = aiScreenToResult({ type: "race", title: "", rows: [[1, "Alfa", null, 1, "1:20,495", "42:34,350", 25]] }, "Groq")!;
+    expect(r.notes?.[0]).toBe("Letto dall'IA (Groq), da controllare: 1: numeri.");
+  });
+  it("sprint dal titolo", () => {
+    expect(aiScreenToResult({ type: "race", title: "GRAN PREMIO DEL GIAPPONE - SPRINT", rows: [[1, "Alfa", 1, 0, "1:30,000", "20:00,000", 8]] }, "G")?.kind).toBe("sprint");
+  });
+  it("qualifiche: la pole solo se la prima riga è la 1ª posizione", () => {
+    expect(aiScreenToResult({ type: "qualifying", title: "", pole: [1, "Alfa", "1:19,876"] }, "G")?.pole).toEqual({ name: "Alfa", time: "1:19,876" });
+    expect(aiScreenToResult({ type: "qualifying", title: "", pole: [5, "Eco", "1:20,000"] }, "G")?.pole).toBeNull();
+  });
+  it("premi di fine gara", () => {
+    const r = aiScreenToResult({ type: "awards", winner: "Alfa", fastest: "Zeta", dotd: "Beta" }, "G")!;
+    expect(r.kind).toBe("awards");
+    expect(r.awards).toEqual({ winner: ["Alfa"], fastest: ["Zeta"], dotd: ["Beta"] });
+    expect(r.driverOfTheRace).toBe("Beta");
+  });
+  it("altro o risposta vuota: null (si legge sul dispositivo)", () => {
+    expect(aiScreenToResult({ type: "other" }, "G")).toBeNull();
+    expect(aiScreenToResult({ type: "race", rows: [] }, "G")).toBeNull();
+    expect(aiScreenToResult({ type: "awards", winner: "", dotd: "" }, "G")).toBeNull();
   });
 });

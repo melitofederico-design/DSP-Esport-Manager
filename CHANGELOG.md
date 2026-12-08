@@ -4,6 +4,15 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.58.0 – 08/12/2026
+
+- **Lettura dei PNG molto più veloce sul telefono**: su Android ogni schermata la legge prima l'IA
+  (Groq, o Google Gemini di riserva), che risponde in pochi secondi, invece della lettura sul telefono, che era lenta.
+  Le schermate si riconoscono da sole come prima (qualifiche, gara, premi) e restano gli stessi controlli:
+  griglia, distacchi in ordine, piloti iscritti, giro veloce solo entro i primi 10.
+- Se l'IA non risponde, i PNG si leggono sul telefono come prima e un messaggio lo dice.
+- Sul computer non cambia nulla. Con la casella "Controllo con l'IA" spenta, anche sul telefono si legge solo sul dispositivo.
+
 ### 0.57.2 – 08/12/2026
 
 - **Giro veloce secondo il regolamento DSP**: vale solo per chi arriva nei primi 10 ed è classificato.

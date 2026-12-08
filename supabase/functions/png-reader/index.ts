@@ -8,7 +8,9 @@
 // inviati per migliorare i suoi prodotti; Groq dichiara di non usarli per allenare i modelli.
 // Le immagini non vengono salvate da nessuna parte; nei log finiscono solo esiti tecnici (tempi, codici).
 //
-// Richiesta: { kind: "race" | "awards", image: "data:image/jpeg;base64,..." }
+// Richiesta: { kind: "race" | "awards" | "screen", image: "data:image/jpeg;base64,..." }
+// "screen" (dalla 0.58.0, solo Android): l'immagine intera, l'IA riconosce la schermata e la trascrive;
+// l'app la usa come prima lettura e legge sul dispositivo solo se l'IA non risponde.
 // Risposta:  { ok: true, model, data } oppure { ok: false, error } (l'app continua con il solo OCR).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -42,6 +44,21 @@ Rispondi SOLO con JSON compatto: {"rows":[[1,"Nome",1,2,"1:20,495","42:34,350",2
 VITTORIA, GIRO PIÙ VELOCE, PILOTA DEL GIORNO, MAGGIOR NUMERO DI SORPASSI, PILOTA PIÙ LEALE. In ogni riquadro c'è il nome del pilota
 (sopra la scuderia scritta in maiuscolo). Trascrivi i nomi ESATTAMENTE come sono scritti (senza simboli), "" se non si legge.
 Rispondi SOLO con JSON: {"winner":"...","fastest":"...","dotd":"...","overtakes":"...","fair":"..."}`,
+  screen: `Questa immagine è una schermata del videogioco F1 (in italiano), catturata dal telefono o dal video.
+Dimmi quale schermata è e trascrivi i dati ESATTAMENTE come sono scritti (non correggere, non calcolare, non inventare).
+- "type": "race" = classifica finale di Gara o Sprint (colonne POS., PILOTA, SCUDERIA, GRIGLIA, SOSTE, MIGLIORE, TEMPO, PTI.);
+  "qualifying" = classifica delle qualifiche; "awards" = premi di fine gara (riquadri VITTORIA, GIRO PIÙ VELOCE,
+  PILOTA DEL GIORNO...); "other" = qualsiasi altra cosa.
+- "title": il titolo della schermata scritto in alto (per esempio "FORMULA 2 GRAN PREMIO D'AUSTRALIA - GARA"), "" se non c'è.
+Se "race": "rows" con OGNI riga visibile, dall'alto in basso; ogni riga è un elenco di 7 valori
+  [pos, driver, grid, pits, best, time, points]. "driver" il nome come scritto (senza bandiera e simboli), rispettando
+  maiuscole, cifre e trattini bassi; "best" il giro migliore ("1:20,495", "" se non c'è); "time" il testo della colonna
+  TEMPO così com'è: tempo del vincitore ("42:34,350"), distacco ("+0,511"), "+1 giro", "RIT", "SQ", "NP", oppure la
+  penalità se al posto del tempo c'è la penalità ("x1 (+3 sec.)"); numeri interi per pos, grid, pits, points.
+Se "qualifying": "pole": [pos della PRIMA riga visibile, "pilota", "giro migliore"].
+Se "awards": "winner", "fastest", "dotd" (i nomi nei riquadri VITTORIA, GIRO PIÙ VELOCE, PILOTA DEL GIORNO).
+Casella che non si legge con certezza: null (numeri) o "" (testi).
+Rispondi SOLO con JSON compatto, per esempio {"type":"race","title":"...","rows":[[1,"Nome",1,2,"1:20,495","42:34,350",25]]}`,
 };
 
 // deno-lint-ignore no-explicit-any
@@ -58,7 +75,8 @@ function parseJson(text: string): Record<string, unknown> | null {
   return null;
 }
 const valid = (kind: string, v: Record<string, unknown> | null) =>
-  !!v && (kind === "race" ? Array.isArray(v.rows) && v.rows.length > 0 : typeof v.dotd === "string" || typeof v.winner === "string");
+  !!v && (kind === "screen" ? typeof v.type === "string"
+    : kind === "race" ? Array.isArray(v.rows) && v.rows.length > 0 : typeof v.dotd === "string" || typeof v.winner === "string");
 
 type Provider = { name: "groq" | "gemini"; url: string; key: string; label: string };
 

@@ -6,7 +6,8 @@
 // - il nome letto dall'IA si usa come secondo nome per abbinare il pilota (vince il più simile a un iscritto);
 // - righe che solo l'IA ha letto: si aggiungono, con avviso.
 import { cleanTime, gapBounds, gapMs, gapOutliers, okLap, okNum, okTime, parsePenalty } from "./gameTable";
-import type { OcrRow } from "./ocr";
+import { gpOfTitle } from "./gpMatch";
+import type { OcrResult, OcrRow } from "./ocr";
 
 export type AiRow = { pos?: unknown; driver?: unknown; team?: unknown; grid?: unknown; pits?: unknown; best?: unknown; time?: unknown; points?: unknown };
 export type AiAwards = { winner?: unknown; fastest?: unknown; dotd?: unknown };
@@ -107,4 +108,37 @@ export function applyAiRows(ocr: OcrRow[], aiRaw: (AiRow | AiRowCompact)[], mode
 export function applyAiAwards(aw: { winner: string[]; fastest: string[]; dotd: string[] }, ai: AiAwards) {
   const add = (lines: string[], v: unknown) => (str(v) ? [str(v), ...lines.filter((l) => l !== str(v))] : lines);
   return { winner: add(aw.winner, ai.winner), fastest: add(aw.fastest, ai.fastest), dotd: add(aw.dotd, ai.dotd) };
+}
+
+// Schermata intera letta dall'IA (prima lettura su Android): la risposta diventa una lettura come quella dell'OCR,
+// così valgono gli stessi controlli (posizioni mancanti, griglia, distacchi, giro veloce, ruoli dei piloti).
+// null = schermata non riconosciuta o risposta inutilizzabile: l'app legge allora sul dispositivo.
+export function aiScreenToResult(data: Record<string, unknown>, model: string): OcrResult | null {
+  const type = str(data.type).toLowerCase();
+  const title = str(data.title);
+  const s = /FORMULA\s*([123])\b/i.exec(title);
+  const base: OcrResult = { format: "game", kind: null, series: s ? `F${s[1]}` : null, gp: gpOfTitle(title), rows: [], pole: null, fastestLap: null, driverOfTheRace: null, notes: [] };
+  if (type === "race") {
+    const raw = Array.isArray(data.rows) ? (data.rows as (AiRow | AiRowCompact)[]) : [];
+    const byPos = new Map<number, OcrRow>();
+    raw.map(aiToRow).forEach((r) => { if (r && r.driver && !byPos.has(r.pos!)) byPos.set(r.pos!, r); });
+    const rows = [...byPos.values()].sort((a, b) => a.pos! - b.pos!);
+    if (!rows.length) return null;
+    const why = needsAiCheck(rows, rows.length);
+    const notes = why.length ? [`Letto dall'IA (${model}), da controllare: ${why.slice(0, 6).join(", ")}${why.length > 6 ? "…" : ""}.`] : [];
+    return { ...base, kind: /\bSPRINT\b/i.test(title) ? "sprint" : "race", rows, notes };
+  }
+  if (type === "qualifying") {
+    const p = Array.isArray(data.pole) ? data.pole : [];
+    const name = str(p[1]);
+    const time = str(p[2]).replace(/[^0-9:.,]/g, "");
+    return { ...base, kind: "qualifying", pole: int(p[0]) === "1" && name ? { name, time: okLap(time) ? time : "" } : null };
+  }
+  if (type === "awards") {
+    const one = (v: unknown) => (str(v) ? [str(v)] : []);
+    const awards = { winner: one(data.winner), fastest: one(data.fastest), dotd: one(data.dotd) };
+    if (!awards.winner.length && !awards.dotd.length) return null;
+    return { ...base, kind: "awards", awards, driverOfTheRace: awards.dotd[0] ?? null };
+  }
+  return null;
 }
