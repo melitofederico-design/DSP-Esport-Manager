@@ -15,7 +15,7 @@ export type Table = {
   colors?: (string | null)[];   // colore per riga
   teamCol?: number;             // colonna del team: segno colorato del team (stesso colore)
   posCol?: number;              // colonna della posizione: podio oro / argento / bronzo
-  sheet?: StandingsSheet;       // classifica gara per gara: l'immagine usa questo disegno (piloti + costruttori)
+  sheet?: StandingsSheet;       // classifica gara per gara: l'immagine usa questo disegno (solo la parte in "only")
 };
 
 // Salva i byte di un file. Restituisce null se l'utente annulla, altrimenti dove è finito il file

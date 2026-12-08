@@ -29,6 +29,7 @@ export type SheetRow = { pos: number; name: string; number?: number | null; colo
 export type StandingsSheet = {
   catCode: string; season: string; round: number | null; roundTitle: string; circuit: string; roundFlag: string | null;
   cols: SheetCol[]; drivers: SheetRow[]; teams: SheetRow[];
+  only?: "drivers" | "teams";   // immagine con una sola delle due classifiche (esportazioni)
 };
 
 // Colori delle celle (stessi della legenda)
@@ -164,8 +165,12 @@ export async function renderStandingsCanvas(sh: StandingsSheet, logo?: string): 
   const X0 = M + stripW;
   const W = X0 + tableW + M;
   const titleH = 70, headH = 56, legendH = 140;
-  const secH = (n: number) => titleH + headH + n * rowH;
-  const H = M + secH(sh.drivers.length) + 24 + secH(sh.teams.length) + legendH + M;
+  const showD = sh.only !== "teams", showT = sh.only !== "drivers";
+  // la prima classifica ha almeno l'altezza che serve alla striscia laterale (bandiera e nome del GP)
+  const minBody = 420;
+  const bodyH = (n: number, first: boolean) => Math.max(n * rowH, first ? minBody : 0);
+  const H = M + (showD ? titleH + headH + bodyH(sh.drivers.length, true) : 0) + (showD && showT ? 24 : 0)
+    + (showT ? titleH + headH + bodyH(sh.teams.length, !showD) : 0) + legendH + M;
 
   const cv = document.createElement("canvas");
   cv.width = W * scale; cv.height = H * scale;
@@ -241,47 +246,50 @@ export async function renderStandingsCanvas(sh: StandingsSheet, logo?: string): 
     });
   };
 
-  // ---- sezione piloti
-  let y = M;
-  if (catImg) { const h = 108, w = (catImg.width / catImg.height) * h; ctx.drawImage(catImg, M, y, w, h); }
-  title("CLASSIFICA", "PILOTI", y);
-  if (mark) { const h = 44, w = (mark.width / mark.height) * h; ctx.drawImage(mark, W - M - w, y + 4, w, h); }
-  header(y + titleH - 10, "PILOTA");
-  const dy = y + titleH + headH - 10;
-  rows(sh.drivers, dy, true);
-  // striscia laterale: bandiera e nome dell'appuntamento
-  const stripTop = dy, stripH = sh.drivers.length * rowH;
-  const rf = flagImg(sh.roundFlag);
-  let sy = stripTop + 8;
-  if (rf) { ctx.drawImage(rf, M + 8, sy, 100, 66); sy += 82; }
-  ctx.save();
-  ctx.translate(M + stripW / 2 - 14, stripTop + stripH - 6); ctx.rotate(-Math.PI / 2);
-  ctx.textAlign = "left"; ctx.fillStyle = COL.ink;
-  const season = sh.season.replace(/^season/i, "Stagione").toUpperCase(), rnd = sh.round ? `ROUND ${sh.round}` : "";
-  const parts: [string, string][] = [[season + " ", COL.ink], [rnd ? rnd + " " : "", COL.accent], [rnd ? `- GP ${sh.roundTitle.toUpperCase()}` : "", COL.ink]];
-  // il titolo laterale si rimpicciolisce per stare nello spazio sotto la bandiera
-  const avail = stripH - (rf ? 96 : 20);
-  let fs = 34;
-  const total = () => { ctx.font = `800 ${fs}px ${DISPLAY}`; return parts.reduce((a, [t]) => a + ctx.measureText(t).width, 0); };
-  while (total() > avail && fs > 14) fs -= 1;
-  ctx.font = `800 ${fs}px ${DISPLAY}`;
-  let tx = 0;
-  parts.forEach(([t, col]) => { ctx.fillStyle = col; ctx.fillText(t, tx, 0); tx += ctx.measureText(t).width; });
-  ctx.font = `700 20px ${FONT}`; ctx.fillStyle = COL.ink; ctx.fillText(sh.circuit, 0, 34);
-  ctx.restore();
+  // striscia laterale (a fianco della prima classifica): bandiera e nome dell'appuntamento
+  const strip = (stripTop: number, stripH: number) => {
+    const rf = flagImg(sh.roundFlag);
+    const sy = stripTop + 8;
+    if (rf) ctx.drawImage(rf, M + 8, sy, 100, 66);
+    ctx.save();
+    ctx.translate(M + stripW / 2 - 14, stripTop + stripH - 6); ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "left"; ctx.fillStyle = COL.ink;
+    const season = sh.season.replace(/^season/i, "Stagione").toUpperCase(), rnd = sh.round ? `ROUND ${sh.round}` : "";
+    const parts: [string, string][] = [[season + " ", COL.ink], [rnd ? rnd + " " : "", COL.accent], [rnd ? `- GP ${sh.roundTitle.toUpperCase()}` : "", COL.ink]];
+    // il titolo laterale si rimpicciolisce per stare nello spazio sotto la bandiera
+    const avail = stripH - (rf ? 96 : 20);
+    let fs = 34;
+    const total = () => { ctx.font = `800 ${fs}px ${DISPLAY}`; return parts.reduce((a, [t]) => a + ctx.measureText(t).width, 0); };
+    while (total() > avail && fs > 14) fs -= 1;
+    ctx.font = `800 ${fs}px ${DISPLAY}`;
+    let tx = 0;
+    parts.forEach(([t, col]) => { ctx.fillStyle = col; ctx.fillText(t, tx, 0); tx += ctx.measureText(t).width; });
+    ctx.font = `700 20px ${FONT}`; ctx.fillStyle = COL.ink; ctx.fillText(sh.circuit, 0, 34);
+    ctx.restore();
+  };
+  // una sezione: titolo, intestazione e righe; la prima ha anche logo, scritta DSP e striscia laterale
+  const section = (y: number, first: boolean, isDriver: boolean) => {
+    if (first && catImg) { const h = 108, w = (catImg.width / catImg.height) * h; ctx.drawImage(catImg, M, y, w, h); }
+    title("CLASSIFICA", isDriver ? "PILOTI" : "COSTRUTTORI", y);
+    if (first && mark) { const h = 44, w = (mark.width / mark.height) * h; ctx.drawImage(mark, W - M - w, y + 4, w, h); }
+    header(y + titleH - 10, isDriver ? "PILOTA" : "TEAM");
+    const top = y + titleH + headH - 10;
+    const list = isDriver ? sh.drivers : sh.teams;
+    rows(list, top, isDriver);
+    const h = bodyH(list.length, first);
+    if (first) strip(top, h);
+    return top + h;
+  };
 
-  // ---- sezione costruttori
-  y = dy + stripH + 24;
-  title("CLASSIFICA", "COSTRUTTORI", y);
-  header(y + titleH - 10, "TEAM");
-  const ty = y + titleH + headH - 10;
-  rows(sh.teams, ty, false);
+  let end = M;
+  if (showD) end = section(M, true, true);
+  if (showT) end = section(showD ? end + 24 : M, !showD, false);
 
   // ---- legenda
-  const ly = ty + sh.teams.length * rowH + 22;
+  const ly = end + 22;
   ctx.fillStyle = COL.ink; ctx.font = `700 26px ${DISPLAY}`; ctx.textAlign = "left"; ctx.fillText("LEGENDA:", X0 + 4, ly + 34);
   const items: { sample: SheetCell; l1: string; l2?: string }[] = [
-    { sample: { text: "PP" }, l1: "PUNTI", l2: "PATENTE" }, { sample: { text: "R" }, l1: "REPRIMENDE" },
+    ...(showD ? [{ sample: { text: "PP" }, l1: "PUNTI", l2: "PATENTE" }, { sample: { text: "R" }, l1: "REPRIMENDE" }] : []),
     { sample: { text: "25", bg: COL.p1.bg }, l1: "1°" }, { sample: { text: "18", bg: COL.p2.bg }, l1: "2°" }, { sample: { text: "15", bg: COL.p3.bg, fg: "#fff" }, l1: "3°" },
     { sample: { text: "8", bg: COL.sprint.bg }, l1: "VINCITORE", l2: "SPRINT" }, { sample: { text: "1", underline: true }, l1: "POLE", l2: "POSITION" },
     { sample: { text: "1", bg: COL.warn, dotted: true }, l1: "WARNING" }, { sample: { text: "1", fg: COL.fastest }, l1: "GIRO", l2: "VELOCE" },

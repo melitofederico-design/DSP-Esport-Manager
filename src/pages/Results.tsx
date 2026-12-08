@@ -5,7 +5,7 @@ import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { parseGap } from "../lib/gap";
 import { readResultImage } from "../lib/ocr";
-import { driverCandidates, emptyLine, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, roleFor, teamCandidates, type Line } from "../lib/resultImport";
+import { aliasesToLearn, driverCandidates, emptyLine, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, pickAward, roleFor, teamCandidates, type Line, type MergedRead } from "../lib/resultImport";
 import type { OcrResult } from "../lib/ocr";
 import { defaultMessage, listChannels, publishTable, type Channel } from "../lib/discord";
 import { CATEGORY_LOGOS } from "../lib/logos";
@@ -13,7 +13,7 @@ import { buildTable, type TableKind } from "../lib/tables";
 import { itDate, useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
-import Modal from "../components/Modal";
+import Modal, { ConfirmModal } from "../components/Modal";
 import { HowTo } from "../components/PhoneFold";
 import { checkGp, eventForGp, gpLabel, type GpCheck } from "../lib/gpMatch";
 import { fmtPts, POINTS_FACTORS } from "../lib/points";
@@ -228,17 +228,22 @@ export default function Results() {
   function applyReads(all: PngRead[], failed: string[], added: boolean) {
     const r = mergeReads(all.map((x) => x.read));
     const driverCands = driverCandidates(drivers.rows, aliases.rows);
-    // solo la schermata delle qualifiche: si aggiorna la pole e si lasciano le righe come sono
-    if (!r.rows.length && all.some((x) => x.read.kind === "qualifying")) {
+    // solo la schermata delle qualifiche e/o quella dei premi: si aggiornano pole e pilota del giorno, le righe restano come sono
+    if (!r.rows.length && all.some((x) => x.read.kind === "qualifying" || x.read.kind === "awards")) {
       const inRace = lines.filter((l) => l.driver_id);
-      const pickPole = inRace.length ? footerPicker(inRace, driverCands) : footerPicker(driverCands.map((c) => ({ ...emptyLine(), driver_id: c.value })), driverCands);
-      const id = pickPole(r.pole?.name);
-      if (id) setMeta((m) => ({ ...m, pole_driver_id: id, pole_time: r.pole?.time || m.pole_time || "" }));
-      setMsg({
-        ok: !!id && !r.notes.length,
-        text: [id ? `Pole dalle qualifiche: ${driverName(id)}${r.pole?.time ? ` in ${r.pole.time}` : ""}.` : `Pole non riconosciuta${r.pole?.name ? ` ("${r.pole.name}")` : ""}: sceglila a mano.`, ...r.notes,
-          failed.length ? `Non letti: ${failed.join(" ")}` : "", "Controlla e premi Salva risultato."].filter(Boolean).join(" "),
-      });
+      const texts: string[] = [];
+      let ok = !r.notes.length;
+      if (all.some((x) => x.read.kind === "qualifying")) {
+        const pickPole = inRace.length ? footerPicker(inRace, driverCands) : footerPicker(driverCands.map((c) => ({ ...emptyLine(), driver_id: c.value })), driverCands);
+        const id = pickPole(r.pole?.name);
+        if (id) setMeta((m) => ({ ...m, pole_driver_id: id, pole_time: r.pole?.time || m.pole_time || "" }));
+        texts.push(id ? `Pole dalle qualifiche: ${driverName(id)}${r.pole?.time ? ` in ${r.pole.time}` : ""}.` : `Pole non riconosciuta${r.pole?.name ? ` ("${r.pole.name}")` : ""}: sceglila a mano.`);
+        ok = ok && !!id;
+      }
+      const a = applyAwards(r, inRace, driverCands, meta.fastest_lap_driver_id ?? "");
+      texts.push(...a.texts);
+      ok = ok && a.ok;
+      setMsg({ ok, text: [...texts, ...r.notes, failed.length ? `Non letti: ${failed.join(" ")}` : "", "Controlla e premi Salva risultato."].filter(Boolean).join(" ") });
       return;
     }
     const { lines: out, skipped } = ocrRowsToLines(r.rows, driverCands, teamCandidates(teams.rows), (id) => roleOf(id).role);
@@ -248,10 +253,11 @@ export default function Results() {
       ...m,
       pole_driver_id: pick(r.pole?.name), pole_time: r.pole?.time ?? "",
       fastest_lap_driver_id: kind === "race" ? pick(r.fastestLap?.name) : "", fastest_lap_time: kind === "race" ? r.fastestLap?.time ?? "" : "",
-      driver_of_the_race_id: pick(r.driverOfTheRace),
+      driver_of_the_race_id: pick(r.driverOfTheRace) || m.driver_of_the_race_id || "",
       // tempo del vincitore solo se c'è la 1ª posizione
       winner_time: r.rows[0] && (r.rows[0].pos ?? 1) === 1 ? out[0]?.gap_text ?? "" : m.winner_time ?? "",
     }));
+    const aw = applyAwards(r, out, driverCands, kind === "race" ? pick(r.fastestLap?.name) : "");
     const unknown = out.filter((l) => !l.driver_id).length;
     const catCode = String(cats.rows.find((c) => c.id === cat)?.code ?? "");
     const notes = [
@@ -261,13 +267,34 @@ export default function Results() {
       // il gioco F1 scrive "FORMULA 1" anche quando si corre la F2 DSP: si avvisa solo se il PNG dice F2/F3
       r.series && r.series !== "F1" && catCode && r.series !== catCode.toUpperCase() ? `Attenzione: il PNG è di ${r.series.replace("F", "Formula ")}, ma hai selezionato la categoria ${catCode}.` : "",
       ...rolesSummary(out),
+      ...aw.texts,
       ...r.notes,
       skipped.length ? `Ignorate righe senza pilota (${skipped.join(", ")}).` : "",
       failed.length ? `Non letti: ${failed.join(" ")}` : "",
       added ? "Le correzioni fatte a mano prima di aggiungere il PNG vanno ricontrollate." : "",
       "Controlla con le immagini e poi premi Salva risultato.",
     ].filter(Boolean).join(" ");
-    setMsg({ ok: !unknown && !r.notes.length && !failed.length, text: notes });
+    setMsg({ ok: !unknown && !r.notes.length && !failed.length && aw.ok, text: notes });
+  }
+
+  // Schermata dei premi di fine gara: il pilota del giorno si prende da lì (resta modificabile a mano);
+  // vittoria e giro più veloce servono da controllo con la classifica. Si cerca tra i piloti della gara, se ci sono.
+  function applyAwards(r: MergedRead, ls: Line[], driverCands: ReturnType<typeof driverCandidates>, fastestNow: string): { texts: string[]; ok: boolean } {
+    if (!r.awards) return { texts: [], ok: true };
+    const inRace = new Set(ls.map((l) => l.driver_id).filter(Boolean));
+    const pool = inRace.size ? driverCands.filter((c) => inRace.has(c.value)) : driverCands;
+    const dotd = pickAward(r.awards.dotd, pool);
+    const fl = kind === "race" ? pickAward(r.awards.fastest, pool) : "";
+    const win = pickAward(r.awards.winner, pool);
+    const texts: string[] = [];
+    if (dotd) setMeta((m) => ({ ...m, driver_of_the_race_id: dotd }));
+    texts.push(dotd ? `Pilota del giorno dalla schermata dei premi: ${driverName(dotd)}.`
+      : `Pilota del giorno non riconosciuto${r.awards.dotd[0] ? ` (letto "${r.awards.dotd[0]}")` : ""}: sceglilo a mano con "Modifica" in "Pole, giro veloce, pilota del giorno".`);
+    if (fl && !fastestNow) setMeta((m) => (m.fastest_lap_driver_id ? m : { ...m, fastest_lap_driver_id: fl }));
+    if (fl && fastestNow && fl !== fastestNow) texts.push(`Attenzione: nei premi il giro più veloce è di ${driverName(fl)}, nella classifica di ${driverName(fastestNow)}. Controlla.`);
+    const first = ls.find((l) => l.driver_id)?.driver_id;
+    if (win && first && ls.length > 1 && win !== first) texts.push(`Attenzione: nei premi ha vinto ${driverName(win)}, nella classifica è primo ${driverName(first)}. La schermata dei premi è di questa gara?`);
+    return { texts, ok: !!dotd };
   }
 
   // Riepilogo dei ruoli riconosciuti in automatico (sostituti e wild card), da controllare prima di salvare
@@ -340,7 +367,14 @@ export default function Results() {
         const r = l.id ? await supabase.from("results").update(row).eq("id", l.id) : await supabase.from("results").insert(row);
         if (r.error) throw new Error(`Riga ${i + 1} (${driverName(l.driver_id)}): ${r.error.message}`);
       }
-      setMsg({ ok: true, text: "Risultato salvato. Classifica ricalcolata." });
+      // nomi del PNG scelti a mano: la prossima volta il pilota si riconosce da solo
+      const learn = aliasesToLearn(lines, drivers.rows, aliases.rows);
+      const learned: string[] = [];
+      for (const a of learn) {
+        const ins = await supabase.from("driver_aliases").insert(a);
+        if (!ins.error) learned.push(`"${a.alias}" = ${driverName(a.driver_id)}`);
+      }
+      setMsg({ ok: true, text: `Risultato salvato. Classifica ricalcolata.${learned.length ? ` Ricordati i nomi del gioco: ${learned.join(", ")}.` : ""}` });
       await load();
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -358,13 +392,18 @@ export default function Results() {
   }
 
   // Punti ridotti per tutta la sessione (gara accorciata ecc.): 100%, 75% o 50%, con i decimali
+  // La conferma è una finestra dell'app (window.confirm nell'app Windows/Android non è affidabile) e dopo il
+  // cambio si ricarica solo la classifica: le righe in modifica (PNG letti, correzioni a mano) restano come sono.
+  const [factorAsk, setFactorAsk] = useState<number | null>(null);
   async function setFactor(f: number) {
+    setFactorAsk(null);
     if (!session || Number(session.points_factor ?? 1) === f) return;
     const label = POINTS_FACTORS.find((x) => x.value === f)?.label ?? `${f * 100}%`;
-    if (!window.confirm(`${label} per tutti i piloti di questa ${kind === "sprint" ? "Sprint" : "Gara"}? I punti in classifica cambiano subito.`)) return;
-    const r = await supabase.from("sessions").update({ points_factor: f }).eq("id", session.id).select("id");
+    const r = await supabase.from("sessions").update({ points_factor: f }).eq("id", session.id).select("*").single();
     if (r.error) return setMsg({ ok: false, text: r.error.message });
-    await load();
+    setSession(r.data as Row);
+    const { data: cl } = await supabase.rpc("session_classification", { p_session: session.id });
+    setClassif((cl ?? []) as Row[]);
     setMsg({ ok: true, text: f === 1 ? "Punti pieni ripristinati." : `${label} applicato: i punti (anche pole e giro veloce) sono ridotti, con i decimali. Le penalità in punti dei giudici restano intere.` });
   }
 
@@ -475,6 +514,8 @@ export default function Results() {
                 Nel distacco va sempre il tempo, mai la penalità: se il gioco mostra la penalità al posto del tempo (x1 (+3 sec.)) il distacco si prende dall'altro PNG
                 (il tempo del gioco comprende già la penalità); se manca, aggiungi uno screenshot della stessa schermata fatto qualche secondo dopo o scrivilo a mano.
                 Per il tempo della pole aggiungi lo screenshot di fine qualifiche (con la 1ª posizione in cima): pole e tempo si prendono da lì.
+                Per il pilota del giorno aggiungi lo screenshot dei premi di fine gara (Vittoria, Giro più veloce, Pilota del giorno…): il nome si prende dal riquadro "Pilota del giorno"
+                e si può sempre cambiare a mano con "Modifica" in "Pole, giro veloce, pilota del giorno".
                 Poi controlli e premi Salva: nulla viene salvato prima.
               </HowTo>
             </div>
@@ -651,12 +692,18 @@ export default function Results() {
               <div className="pills" role="group" aria-label="Punti della sessione">
                 {POINTS_FACTORS.map((f) => (
                   <button key={f.value} className={Number(session.points_factor ?? 1) === f.value ? "active" : ""} disabled={!canEdit}
-                    title={f.value === 1 ? "Punti normali" : `Tutti i piloti prendono il ${f.value * 100}% dei punti`} onClick={() => void setFactor(f.value)}>
+                    title={f.value === 1 ? "Punti normali" : `Tutti i piloti prendono il ${f.value * 100}% dei punti`}
+                    onClick={() => { if (Number(session.points_factor ?? 1) !== f.value) setFactorAsk(f.value); }}>
                     {f.value === 1 ? "Punti pieni" : `${f.value * 100}%`}
                   </button>
                 ))}
               </div>
             </div>
+            {factorAsk !== null && (
+              <ConfirmModal title={`${POINTS_FACTORS.find((x) => x.value === factorAsk)?.label ?? ""} per tutti?`} danger={false} confirmLabel="Applica"
+                text={`Vale per tutti i piloti di questa ${kind === "sprint" ? "Sprint" : "Gara"} (anche pole e giro veloce). I punti in classifica cambiano subito.`}
+                onConfirm={() => void setFactor(factorAsk)} onClose={() => setFactorAsk(null)} />
+            )}
             {Number(session.points_factor ?? 1) !== 1 && <p className="small-note">Questa sessione assegna il {Number(session.points_factor) * 100}% dei punti a tutti (anche pole e giro veloce).</p>}
             {mismatch.length > 0 && (
               <div className="warn"><strong>Punti diversi dal PNG:</strong><ul>{mismatch.map((m) => <li key={m.result_id}>{driverName(m.driver_id)}: calcolati {fmtPts(m.points)}, nel PNG {m.png_points}</li>)}</ul></div>

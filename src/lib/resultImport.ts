@@ -10,7 +10,7 @@ import type { OcrResult, OcrRow } from "./ocr";
 // Uno o più PNG della stessa sessione (con 22 piloti la schermata del gioco ne mostra una parte:
 // servono due PNG, con alcune righe in comune). Le righe si uniscono per posizione: una posizione
 // che compare in entrambi i PNG si tiene una volta sola.
-export type MergedRead = Pick<OcrResult, "kind" | "series" | "pole" | "fastestLap" | "driverOfTheRace"> & { rows: OcrRow[]; notes: string[] };
+export type MergedRead = Pick<OcrResult, "kind" | "series" | "pole" | "fastestLap" | "driverOfTheRace" | "awards"> & { rows: OcrRow[]; notes: string[] };
 
 const lapMs = (t: string) => {
   const m = /^(\d{1,2}):(\d{2})[.,](\d{3})$/.exec(t);
@@ -45,7 +45,10 @@ function combine(a: OcrRow, b: OcrRow): { merged: OcrRow; filled: boolean } {
 }
 
 export function mergeReads(allReads: OcrResult[]): MergedRead {
-  const merged = mergeRaceReads(allReads.filter((r) => r.kind !== "qualifying"));
+  // schermata dei premi di fine gara: si tengono le righe lette, il pilota si sceglie con pickAward
+  const aw = allReads.filter((r) => r.kind === "awards" && r.awards).map((r) => r.awards!);
+  const awards = aw.length ? { winner: aw.flatMap((a) => a.winner), fastest: aw.flatMap((a) => a.fastest), dotd: aw.flatMap((a) => a.dotd) } : undefined;
+  const merged = { ...mergeRaceReads(allReads.filter((r) => r.kind !== "qualifying" && r.kind !== "awards")), awards };
   // schermata di fine qualifiche: la pole (pilota e tempo) si prende da lì, non da "chi partiva 1° in griglia"
   const quali = allReads.filter((r) => r.kind === "qualifying");
   if (!quali.length) return merged;
@@ -217,6 +220,30 @@ export function footerPicker(lines: Line[], driverCands: Candidate<string>[]): (
     const m = bestMatch(n, footCands);
     return m.score >= FOOTER_SURE ? (m.value ?? "") : "";
   };
+}
+
+// Schermata dei premi: tra le righe lette in un riquadro (nome, scuderia...) quella più simile a un pilota
+export function pickAward(lines: string[] | undefined, cands: Candidate<string>[]): string {
+  let best = "", score = 0;
+  for (const l of lines ?? []) {
+    const m = bestMatch(l, cands);
+    if (m.value && m.score > score) { best = m.value; score = m.score; }
+  }
+  return score >= FOOTER_SURE ? best : "";
+}
+
+// Nomi del gioco non riconosciuti e scelti a mano: diventano "altri nomi" del pilota, così la prossima volta
+// il PNG lo riconosce da solo (anche quando il nome nel gioco è diverso da quello su Discord o in anagrafica)
+export function aliasesToLearn(lines: Line[], drivers: Row[], aliases: Row[]): { driver_id: string; alias: string }[] {
+  const taken = new Set([...drivers.map((d) => String(d.nickname ?? "")), ...aliases.map((a) => String(a.alias ?? ""))].map((t) => t.trim().toLowerCase()));
+  const out: { driver_id: string; alias: string }[] = [];
+  for (const l of lines) {
+    const a = (l.read ?? "").replace(/\s+/g, " ").trim();
+    if (!l.driver_id || a.length < 3 || a.length > 40 || taken.has(a.toLowerCase())) continue;
+    taken.add(a.toLowerCase());
+    out.push({ driver_id: l.driver_id, alias: a });
+  }
+  return out;
 }
 
 // Avvisi (non bloccanti) sulle righe in modifica

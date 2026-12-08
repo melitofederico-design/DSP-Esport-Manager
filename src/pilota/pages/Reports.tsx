@@ -1,6 +1,6 @@
 import { type FormEvent, useMemo, useState } from "react";
+import MediaLinks from "../../components/MediaLinks";
 import { itDate } from "../../lib/options";
-import { openLink } from "../../lib/twitch";
 import Modal from "../../components/Modal";
 import { call, fmtDateTime, linesToUrls, useCall, type J } from "../api";
 import { type Ctx, Msg } from "../shared";
@@ -96,9 +96,9 @@ export function Reports(_ctx: Ctx) {
               <strong>{r.code} · {r.category_code} R{r.round} {r.event}</strong>
               <span className={`badge${r.status === "open" ? " on" : ""}`}>{REP_ST[r.status] ?? r.status}</span>
             </div>
-            <p className="muted small">{r.i_reported ? "Segnalata da me" : `Segnalato da ${r.reporter ?? "?"}`} · Coinvolti: {r.involved ?? ""} · {fmtDateTime(r.submitted_at)}{r.lap ? ` · giro ${r.lap}` : ""}{r.corner ? ` · curva ${r.corner}` : ""}</p>
+            <p className="muted small">{r.i_reported ? "Segnalata da me" : "Segnalazione anonima"} · Piloti segnalati: {r.involved ?? ""} · {fmtDateTime(r.submitted_at)}{r.lap ? ` · giro ${r.lap}` : ""}{r.corner ? ` · curva ${r.corner}` : ""}</p>
             <p className="decision-reason">{r.description}</p>
-            {(r.media_urls ?? []).map((u: string) => <button key={u} className="btn small" onClick={() => void openLink(u)}>Clip</button>)}
+            {(r.media_urls ?? []).length > 0 && <MediaLinks urls={r.media_urls} />}
             {(r.my_defenses ?? []).map((d: J, i: number) => <p key={i} className="ok-text">La mia difesa ({fmtDateTime(d.submitted_at)}): {d.text}</p>)}
             {r.i_am_involved && r.status === "open" && (
               <div className="row between" style={{ flexWrap: "wrap" }}>

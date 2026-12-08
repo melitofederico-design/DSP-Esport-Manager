@@ -1,7 +1,7 @@
 // Lettura dei PNG dei risultati DSP ("RACE RESULTS" / "SPRINT RESULTS") direttamente sul computer:
 // il riconoscimento del testo (Tesseract) gira dentro l'app, nessuna immagine viene inviata fuori.
 import type { Worker } from "tesseract.js";   // la libreria si carica solo alla prima lettura di un PNG
-import { assignPositions, cellBoxes, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, QUALI_NAME_FROM, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
+import { assignPositions, awardLines, cellBoxes, findAwardColumns, type AwardColumn, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, QUALI_NAME_FROM, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
 import { gpOfTitle } from "./gpMatch";
 
 type Box = [number, number, number, number]; // x0, y0, x1, y1 in pixel del modello
@@ -37,13 +37,15 @@ export type OcrRow = {
 };
 export type OcrResult = {
   format: "game" | "dsp"; // schermata del gioco o vecchio PNG DSP
-  kind: "race" | "sprint" | "qualifying" | null;   // "qualifying": schermata di fine qualifiche (serve solo per la pole)
+  kind: "race" | "sprint" | "qualifying" | "awards" | null;   // "qualifying": fine qualifiche (solo la pole); "awards": premi di fine gara
   series: string | null;   // "F1", "F2"... se scritto nel titolo
   gp?: string | null;      // Gran Premio letto nel titolo (chiave di gpMatch: "AUS", "JPN"...), se riconosciuto
   rows: OcrRow[];
   pole: { name: string; time: string } | null;
   fastestLap: { name: string; time: string } | null;
   driverOfTheRace: string | null;
+  // schermata dei premi: righe di testo lette in ogni riquadro (nome del pilota, scuderia...): il pilota si sceglie dopo
+  awards?: { winner: string[]; fastest: string[]; dotd: string[] };
 };
 
 let workerPromise: Promise<Worker> | null = null;
@@ -146,6 +148,9 @@ export async function readResultImage(file: File, onProgress?: (done: number, to
   await w.setParameters({ tessedit_pageseg_mode: PSM_SPARSE, tessedit_char_whitelist: "" });
   const page = await w.recognize(whole(img));
   const words: Word[] = page.data.words.map((x) => ({ t: x.text, x0: x.bbox.x0, y0: x.bbox.y0, x1: x.bbox.x1, y1: x.bbox.y1 }));
+  // schermata dei premi di fine gara (vittoria, giro più veloce, pilota del giorno...)
+  const aw = findAwardColumns(words, img.naturalWidth, img.naturalHeight);
+  if (aw) return readAwards(img, w, words, aw, onProgress);
   // schermata di fine qualifiche: solo se il titolo lo dice (per non confonderla con altre tabelle)
   const qh = findQualiHeader(words);
   if (qh && isQualifyingTitle(words, qh.pos.y0)) return readQualifying(img, w, words, qh, onProgress);
@@ -177,6 +182,26 @@ async function readQualifying(img: HTMLImageElement, w: Worker, words: Word[], q
   onProgress?.(3, 3);
   if (pos !== "" && pos !== "1") return base;   // la prima riga visibile non è la pole
   return { ...base, pole: name ? { name, time: okLap(time) ? time : "" } : null };
+}
+
+// Premi di fine gara: per ogni riquadro utile si rilegge la sua colonna da sola (più ingrandita) e si tengono
+// tutte le righe trovate; quale sia il nome del pilota lo decide il confronto con gli iscritti.
+async function readAwards(img: HTMLImageElement, w: Worker, words: Word[], cols: AwardColumn[],
+  onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
+  const out = { winner: [] as string[], fastest: [] as string[], dotd: [] as string[] };
+  const useful = cols.filter((c) => c.key === "winner" || c.key === "fastest" || c.key === "dotd");
+  await w.setParameters({ tessedit_pageseg_mode: PSM_SPARSE, tessedit_char_whitelist: "" });
+  for (let i = 0; i < useful.length; i++) {
+    const c = useful[i];
+    const top = Math.max(...c.heading.map((x) => x.y1));
+    const box: Box = [c.box[0], top, c.box[2], img.naturalHeight];
+    const r = await w.recognize(cell(img, box));
+    const crop: Word[] = r.data.words.map((x) => ({ t: x.text, x0: box[0] + x.bbox.x0 / 3, y0: box[1] + x.bbox.y0 / 3, x1: box[0] + x.bbox.x1 / 3, y1: box[1] + x.bbox.y1 / 3 }));
+    const lines = [...awardLines(crop, { ...c, heading: [] }), ...awardLines(words, c)];
+    out[c.key as keyof typeof out] = [...new Set(lines)];
+    onProgress?.(i + 1, useful.length);
+  }
+  return { format: "game", kind: "awards", series: null, gp: null, rows: [], pole: null, fastestLap: null, driverOfTheRace: out.dotd[0] ?? null, awards: out };
 }
 
 function whole(img: HTMLImageElement): HTMLCanvasElement {

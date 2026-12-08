@@ -48,7 +48,7 @@ const hex = (c?: string | null) => (c && /^#?[0-9a-f]{6}$/i.test(c) ? (c.startsW
 const tint = (c: string, k = 0.78) => { const n = parseInt(c.slice(1), 16); const m = (v: number) => Math.round(v + (255 - v) * k); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 
 async function renderTableCanvas(t0: Table, logo?: string): Promise<HTMLCanvasElement> {
-  if (t0.sheet) return renderStandingsCanvas(t0.sheet, logo);   // classifica: stesso disegno per piloti e costruttori
+  if (t0.sheet) return renderStandingsCanvas(t0.sheet, logo);   // classifica gara per gara: piloti oppure costruttori
   const t = trTable(t0);
   await loadFonts();
   const [brand, cat] = await Promise.all([loadBrand(), logo ? loadImage(logo) : Promise.resolve(null)]);
@@ -134,8 +134,9 @@ async function renderTableCanvas(t0: Table, logo?: string): Promise<HTMLCanvasEl
 const toPng = (c: HTMLCanvasElement) =>
   new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("Immagine non creata"))), "image/png"));
 
-// Piloti e costruttori escono nella stessa immagine: se ci sono entrambe le classifiche se ne disegna una sola
-const forImages = (tables: Table[]) => { let seen = false; return tables.filter((t) => { if (!t.sheet) return true; if (seen) return false; seen = true; return true; }); };
+// Ogni tabella ha la sua immagine; se piloti e costruttori sono chiesti insieme (classifica senza "only")
+// l'immagine combinata si disegna una volta sola
+const forImages = (tables: Table[]) => { let seen = false; return tables.filter((t) => { if (!t.sheet || t.sheet.only) return true; if (seen) return false; seen = true; return true; }); };
 
 export async function renderTablePng(t: Table, logo?: string): Promise<Blob> {
   return toPng(await renderTableCanvas(t, logo));

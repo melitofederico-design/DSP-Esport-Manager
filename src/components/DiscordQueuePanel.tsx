@@ -5,7 +5,7 @@ import { supabase } from "../lib/supabase";
 import AbsenceQueue, { useQueue } from "./AbsenceQueue";
 
 // Assenze e sostituti da Discord (migrazione 0054): fila per gara, richieste di collegamento
-// dei piloti che usano il bot per la prima volta, impostazioni del bot (solo amministratori).
+// dei piloti che usano il bot per la prima volta. Testo e impostazioni del bot: pagina Indisponibilità (Comunicazione).
 export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; drivers: Row[] }) {
   const { can, profile } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -15,7 +15,6 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
   const [tick, setTick] = useState(0);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [settings, setSettings] = useState<Row | null>(null);
-  const [form, setForm] = useState<Row>({});
   const [posts, setPosts] = useState<Row[]>([]);
   const [requests, setRequests] = useState<Row[]>([]);
   const [choice, setChoice] = useState<Record<string, string>>({});
@@ -32,7 +31,6 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
       can("drivers", "update") ? supabase.from("discord_link_requests").select("*").eq("status", "pending").order("requested_at") : Promise.resolve({ data: [] }),
     ]);
     setSettings((st.data ?? null) as Row | null);
-    setForm((st.data ?? {}) as Row);
     setPosts((po.data ?? []) as Row[]);
     setRequests((rq.data ?? []) as Row[]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -85,16 +83,6 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
     setMsg({ ok: true, text: String(data ?? (approve ? "Collegamento confermato." : "Richiesta rifiutata.")) });
     setTick((t) => t + 1);
     if (approve) void refreshDiscord(r.pending_event as string);
-  }
-  async function saveSettings() {
-    const days = Number(form.days_before);
-    const channel = String(form.channel_id ?? "").trim();
-    if (channel && !/^[0-9]{17,20}$/.test(channel)) return setMsg({ ok: false, text: "L'ID del canale è un numero di 17-20 cifre (tasto destro sul canale → Copia ID)." });
-    if (!(days >= 1 && days <= 14)) return setMsg({ ok: false, text: "Giorni prima: da 1 a 14." });
-    const { error } = await supabase.from("availability_settings")
-      .update({ enabled: !!form.enabled, channel_id: channel || null, days_before: days }).eq("id", 1);
-    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: "Impostazioni salvate." });
-    setTick((t) => t + 1);
   }
 
   return (
@@ -164,18 +152,8 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
       )}
 
       {isAdmin && settings && (
-        <section className="crud">
-          <div className="row between"><h3>Bot Discord delle assenze</h3></div>
-          <div className="form-grid">
-            <label><input type="checkbox" checked={!!form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> Attivo (pubblica da solo i messaggi delle gare)</label>
-            <label>ID del canale Discord<input value={(form.channel_id as string) ?? ""} placeholder="es. 123456789012345678" onChange={(e) => setForm({ ...form, channel_id: e.target.value })} /></label>
-            <label>Dopo una pausa: giorni prima della gara<input type="number" min={1} max={14} value={(form.days_before as number) ?? 5} onChange={(e) => setForm({ ...form, days_before: e.target.value })} /></label>
-          </div>
-          <p className="small-note">Un solo messaggio per settimana di gare (F1 e F2 insieme), pubblicato alle 00:01 del giorno dopo l'ultima gara della settimana precedente
-            (es. ultima gara mercoledì → giovedì 00:01). Dopo una pausa di oltre 2 settimane senza gare: alle 00:01, tanti giorni prima della prima gara quanti indicati qui.</p>
-          <div className="row"><button className="btn small primary" onClick={() => void saveSettings()}>Salva</button></div>
-          <p className="small-note">{settings.last_run_at ? `Ultimo controllo ${new Date(settings.last_run_at as string).toLocaleString("it-IT")}: ${settings.last_result ?? ""}` : "Nessun controllo ancora eseguito."}</p>
-        </section>
+        <p className="small-note">Bot {settings.enabled ? "attivo" : "spento"}. Testo del messaggio, canale e impostazioni del bot: Comunicazione → Indisponibilità.
+          {settings.last_run_at ? ` Ultimo controllo ${new Date(settings.last_run_at as string).toLocaleString("it-IT")}: ${settings.last_result ?? ""}` : ""}</p>
       )}
     </>
   );

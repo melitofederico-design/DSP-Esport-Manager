@@ -307,3 +307,14 @@ describe("plausiblePngPoints (punti letti nel PNG)", () => {
     expect(plausiblePngPoints(null, 3, "classified")).toBeNull();
   });
 });
+
+describe("altri nomi imparati dai PNG", () => {
+  it("salva solo i nomi letti e scelti a mano, nuovi e non ambigui", async () => {
+    const { aliasesToLearn, emptyLine } = await import("./resultImport");
+    const drivers = [{ id: "a", nickname: "PilotaRosso" }, { id: "b", nickname: "Blu" }];
+    const aliases = [{ id: "x", driver_id: "b", alias: "BluGT" }];
+    const L = (driver_id: string, read?: string) => ({ ...emptyLine(), driver_id, read });
+    expect(aliasesToLearn([L("a", "P.Rosso_99"), L("b", "blugt"), L("b", "Blu"), L("a"), L("", "Ignoto"), L("a", "p.rosso_99"), L("b", "xy")], drivers, aliases))
+      .toEqual([{ driver_id: "a", alias: "P.Rosso_99" }]);
+  });
+});

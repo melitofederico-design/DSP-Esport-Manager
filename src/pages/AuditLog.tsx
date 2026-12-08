@@ -5,6 +5,7 @@ import { supabase } from "../lib/supabase";
 import type { Row } from "../components/CrudPage";
 import PhoneFold, { HowTo } from "../components/PhoneFold";
 import { useAuth } from "../lib/auth";
+import { ConfirmModal } from "../components/Modal";
 
 // Registro operazioni: chi ha fatto cosa e quando (il registro non si modifica).
 // Gli amministratori possono annullare un'operazione: i dati tornano come prima (funzione dsp.undo_audit).
@@ -34,8 +35,9 @@ function UndoBox({ r, onDone }: { r: Row; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
   const what = r.operation === "INSERT" ? "la riga creata verrà eliminata" : r.operation === "DELETE" ? "la riga eliminata verrà ripristinata" : "i campi cambiati torneranno come prima";
+  const [ask, setAsk] = useState(false);
   async function undo() {
-    if (!window.confirm(`Annullare questa operazione? ${what[0].toUpperCase()}${what.slice(1)}.`)) return;
+    setAsk(false);
     setBusy(true);
     const { data, error } = await supabase.rpc("undo_audit", { p_id: r.id, p_reason: reason.trim() || null });
     setBusy(false);
@@ -48,7 +50,9 @@ function UndoBox({ r, onDone }: { r: Row; onDone: () => void }) {
       <label style={{ flex: "1 1 220px", margin: 0 }}>Motivo dell'annullamento (facoltativo)
         <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="es. modifica fatta per sbaglio" />
       </label>
-      <button className="btn danger" disabled={busy} onClick={() => void undo()}>{busy ? "Annullo…" : "Annulla questa operazione"}</button>
+      <button className="btn danger" disabled={busy} onClick={() => setAsk(true)}>{busy ? "Annullo…" : "Annulla questa operazione"}</button>
+      {ask && <ConfirmModal title="Annullare questa operazione?" text={`${what[0].toUpperCase()}${what.slice(1)}.`} confirmLabel="Annulla l'operazione"
+        onConfirm={() => void undo()} onClose={() => setAsk(false)} />}
       {res && <p className={res.ok ? "ok" : "alert"} style={{ flexBasis: "100%", margin: 0 }}>{res.text}</p>}
     </div>
   );

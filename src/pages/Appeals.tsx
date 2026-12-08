@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import MediaLinks from "../components/MediaLinks";
 import type { Row } from "../components/CrudPage";
 import { describeDecision } from "../components/DecisionForm";
 import { useAuth } from "../lib/auth";
@@ -109,7 +110,7 @@ export default function Appeals() {
           {selDec && <div className="info-box"><span className="muted small">Decisione reclamata</span><strong>{describeDecision(selDec)}</strong>{selDec.reason ? <span className="small">{selDec.reason as string}</span> : null}</div>}
           <h4 className="form-card-title" style={{ marginTop: 16 }}>Testo del reclamo</h4>
           <p style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>{sel.text as string}</p>
-          {((sel.media_urls as string[] | undefined) ?? []).map((u) => <div key={u}><code className="clip" style={{ maxWidth: "100%" }}>{u}</code></div>)}
+          <MediaLinks urls={(sel.media_urls as string[] | undefined) ?? []} />
           {canDecide && (
             <label style={{ marginTop: 14 }}>Risposta per il pilota *
               <textarea rows={3} value={response[sel.id as string] ?? ""} onChange={(e) => setResponse({ ...response, [sel.id as string]: e.target.value })} />

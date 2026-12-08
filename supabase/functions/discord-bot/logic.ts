@@ -63,7 +63,7 @@ function queueText(queue: QueueRow[], closed: boolean): string {
   lines.push(`**ASSENTI** (in ordine di segnalazione) · ${abs.length}`);
   if (!abs.length) lines.push("_nessuno_");
   for (const a of abs) {
-    lines.push(`${a.pos}. ${safe(a.nickname)}${a.team_name ? ` – ${safe(a.team_name)}` : ""} · ${fmtAt(a.at)}${a.in_time === false ? " (in ritardo)" : ""}` +
+    lines.push(`${a.pos}. ${safe(a.nickname)}${a.team_name ? ` – ${safe(a.team_name)}` : ""} · ${fmtAt(a.at)}${a.in_time === false ? " (dopo le 20:00: ingiustificata)" : ""}` +
       ` → ${a.paired_nickname ? `sostituito da **${safe(a.paired_nickname)}**` : "cerca sostituto"}`);
   }
   lines.push("", `**PRONTI A SOSTITUIRE** (in ordine di arrivo) · ${off.length}`);
@@ -79,14 +79,28 @@ function queueText(queue: QueueRow[], closed: boolean): string {
 
 const COLORS: Record<string, number> = { F1: 0xe10600, F2: 0x0090d0 };
 
+// Testi del messaggio modificabili dallo staff (Comunicazione → Indisponibilità); vuoti = testo predefinito
+export type Texts = { intro?: string | null; closed?: string | null; btn_absent?: string | null; btn_offer?: string | null; btn_cancel?: string | null };
+export const DEFAULT_TEXTS: Required<{ [K in keyof Texts]: string }> = {
+  intro: "**Indisponibilità della settimana** · assenza entro le 20:00 del giorno di gara.\n" +
+    "**Chi segna prima l'assenza viene sostituito per primo**; sostituti e wild card sono abbinati in ordine di arrivo. Usa i pulsanti della tua categoria.",
+  closed: "**Indisponibilità della settimana** · chiuse",
+  btn_absent: "Non ci sono",
+  btn_offer: "Posso sostituire",
+  btn_cancel: "Annulla la mia scelta",
+};
+const pickText = (v: string | null | undefined, d: string, max: number) => {
+  const t = String(v ?? "").trim();
+  return (t || d).slice(0, max);
+};
+
 // Un messaggio per tutta la settimana di gare: un riquadro (embed) e una fila di pulsanti per ogni gara
-export function buildWeekMessage(items: WeekItem[]) {
+export function buildWeekMessage(items: WeekItem[], texts: Texts = {}) {
   const sorted = [...items].sort((a, b) => a.ev.starts_on.localeCompare(b.ev.starts_on) || a.ev.code.localeCompare(b.ev.code)).slice(0, 5);
   const allClosed = sorted.every((i) => i.closed);
-  const content = allClosed
-    ? "**Indisponibilità della settimana** · chiuse"
-    : "**Indisponibilità della settimana** · assenza entro le 20:00 del giorno di gara.\n" +
-      "**Chi segna prima l'assenza viene sostituito per primo**; sostituti e wild card sono abbinati in ordine di arrivo. Usa i pulsanti della tua categoria.";
+  // niente @everyone/@here o menzioni: allowed_mentions è vuoto, quindi il testo non avvisa nessuno
+  const content = allClosed ? pickText(texts.closed, DEFAULT_TEXTS.closed, 1800) : pickText(texts.intro, DEFAULT_TEXTS.intro, 1800);
+  const lbl = (c: string, v: string | null | undefined, d: string) => `${c} · ${pickText(v, d, 60)}`.slice(0, 80);
   const embeds = sorted.map((i) => ({
     title: `${safe(i.ev.code)} · Round ${i.ev.round_number ?? "?"} – ${safe(i.ev.title)} · ${fmtDay(i.ev.starts_on)}${i.ev.start_time ? ` ${String(i.ev.start_time).slice(0, 5)}` : ""}`.slice(0, 250),
     description: queueText(i.queue, i.closed),
@@ -104,9 +118,9 @@ export function buildWeekMessage(items: WeekItem[]) {
     return {
       type: 1,
       components: [
-        { type: 2, style: 4, label: `${c} · Non ci sono`, custom_id: `dsp:abs:${i.ev.id}` },
-        { type: 2, style: 3, label: `${c} · Posso sostituire`, custom_id: `dsp:off:${i.ev.id}` },
-        { type: 2, style: 2, label: `${c} · Annulla la mia scelta`, custom_id: `dsp:out:${i.ev.id}` },
+        { type: 2, style: 4, label: lbl(c, texts.btn_absent, DEFAULT_TEXTS.btn_absent), custom_id: `dsp:abs:${i.ev.id}` },
+        { type: 2, style: 3, label: lbl(c, texts.btn_offer, DEFAULT_TEXTS.btn_offer), custom_id: `dsp:off:${i.ev.id}` },
+        { type: 2, style: 2, label: lbl(c, texts.btn_cancel, DEFAULT_TEXTS.btn_cancel), custom_id: `dsp:out:${i.ev.id}` },
       ],
     };
   });
