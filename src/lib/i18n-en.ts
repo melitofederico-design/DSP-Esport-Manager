@@ -787,6 +787,9 @@ export const EN: Record<string, string> = {
   "Reclamo non più possibile: sono passate più di 48 ore dalla decisione.": "Appeal no longer possible: more than 48 hours have passed since the decision.",
   "Scrivi il motivo del reclamo.": "Write the reason for the appeal.",
   "Reclamo inviato allo staff.": "Appeal sent to the staff.",
+  "Le due password coincidono": "The two passwords match",
+  // ---- aggiunte 0.55.0 (redesign: LMU)
+  "Gli special events di Le Mans Ultimate compaiono qui appena lo staff li pubblica: potrai dire se ci sei, la classe e le fasce orarie.": "Le Mans Ultimate special events appear here as soon as the staff publishes them: you can say whether you are in, your class and your time slots.",
   // ---- aggiunte 0.54.0 (redesign: Race Control)
   "IA · solo proposta": "AI · proposal only",
   "Questa è solo una proposta dell'IA: non vale come decisione finché un giudice non la registra.": "This is only an AI proposal: it is not a decision until a steward records it.",
@@ -954,7 +957,7 @@ export const EN: Record<string, string> = {
   "L'app ricalcola da sola somme e totali e segnala le discrepanze. Le segnalazioni sono solo un avviso: non cambiano nessun dato.": "The app recalculates sums and totals by itself and reports discrepancies. Reports are only a warning: they don't change any data.",
   "Ultimo controllo": "Last check",
   "Controllo in corso…": "Checking…",
-  "✓ Nessuna discrepanza: tutti i controlli sono a posto.": "✓ No discrepancy: all checks are fine.",
+  "Nessuna discrepanza: tutti i controlli sono a posto.": "No discrepancy: all checks are fine.",
   "Avvisi (non bloccanti):": "Warnings (not blocking):",
   "Ancora nessun punto.": "No points yet.",
   "Classifica completa": "Full standings",
@@ -1650,6 +1653,7 @@ export const EN: Record<string, string> = {
 export const EN_TEMPLATES: [string, string][] = [
   ["e altre {0}", "and {0} more"],
   ["tra {0} giorni", "in {0} days"],
+  ["Almeno 10 caratteri ({0})", "At least 10 characters ({0})"],
   ["(automatici: {0}% dei {1} giri della gara vera)", "(automatic: {0}% of the {1} real race laps)"],
   ["(automatici: {0}% dei {1} giri della Sprint vera)", "(automatic: {0}% of the {1} real Sprint laps)"],
   ["Vuoto = {0} giri, calcolati dal regolamento ({1}% della gara vera). Scrivili solo se la gara è stata diversa.", "Empty = {0} laps, worked out from the rules ({1}% of the real race). Write them only if the race was different."],

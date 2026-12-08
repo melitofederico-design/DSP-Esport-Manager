@@ -31,22 +31,22 @@ export default function ConsistencyChecks() {
   const extra = Array.from(new Set((rows ?? []).map((r) => r.check_key as string))).filter((k) => !keys.includes(k));
   return (
     <div>
-      <h2>Controlli di coerenza dati</h2>
+      <h3>Controlli di coerenza dati</h3>
       <p className="small-note">L'app ricalcola da sola somme e totali e segnala le discrepanze. Le segnalazioni sono solo un avviso: non cambiano nessun dato.</p>
       <div className="row" style={{ alignItems: "center", marginBottom: 12 }}>
         <button className="btn small" onClick={() => void run()}>Ricontrolla</button>
         {at && <span className="muted small">Ultimo controllo {at.toLocaleTimeString("it-IT")}</span>}
       </div>
-      {err && <div className="notice err">{err}</div>}
+      {err && <p className="alert">{err}</p>}
       {rows === null && <p className="muted">Controllo in corso…</p>}
-      {rows && !err && rows.length === 0 && <div className="notice ok" style={{ background: "#e6f6ec", color: "#1f6b3a", border: "1px solid #1f9d55", padding: 12, borderRadius: 10 }}>✓ Nessuna discrepanza: tutti i controlli sono a posto.</div>}
+      {rows && !err && rows.length === 0 && <p className="ok">Nessuna discrepanza: tutti i controlli sono a posto.</p>}
       {[...keys, ...extra].map((k) => {
         const list = (rows ?? []).filter((r) => r.check_key === k);
         if (!list.length) return null;
         const l = LABELS[k] ?? { title: k, hint: "" };
         return (
           <section key={k} className="card" style={{ marginBottom: 14 }}>
-            <h3 style={{ marginTop: 0 }}><span style={{ color: "#d69e2e" }}>⚠</span> {l.title} <span className="badge">{list.length}</span></h3>
+            <h3 style={{ marginTop: 0 }}><span style={{ color: "var(--warning)" }} aria-hidden="true">⚠</span> {l.title} <span className="badge">{list.length}</span></h3>
             {l.hint && <p className="small-note">{l.hint}</p>}
             <ul style={{ margin: 0, paddingLeft: 20 }}>{list.map((r, i) => <li key={i}>{r.detail as string}</li>)}</ul>
           </section>

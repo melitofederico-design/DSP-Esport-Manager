@@ -35,7 +35,7 @@ export function ResultsPage(ctx: Ctx) {
               <tr key={r.result_id} className={r.driver_id === myId ? "me-row" : ""}>
                 <td><Pos p={r.final_position ?? RES[r.status] ?? ""} /></td>
                 <td><DriverTag name={r.nickname} color={r.team_color} /></td>
-                <td>{r.team ? <span className="team-mark"><span className="team-bar" style={{ background: r.team_color ?? "#666" }} />{r.team}</span> : ""}</td>
+                <td>{r.team ? <span className="team-mark"><span className="team-bar" style={{ background: r.team_color ?? "var(--neutral)" }} />{r.team}</span> : ""}</td>
                 <td className="num">{r.grid ?? ""}</td>
                 <td className="num">{r.pits ?? ""}</td>
                 <td className="num gap">{r.status === "classified" ? r.gap_text ?? "" : <span className="badge">{RES[r.status]}</span>}</td>

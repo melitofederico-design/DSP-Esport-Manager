@@ -89,7 +89,7 @@ export function Home(ctx: Ctx) {
                 <tr key={i}>
                   <td data-label="Stagione">{e.championship} · {e.season}</td>
                   <td data-label="Categoria"><strong>{e.category_code}</strong> {e.category_name}</td>
-                  <td data-label="Team">{e.team ? <span className="team-mark"><span className="team-bar" style={{ background: e.team_color ?? "#666" }} />{e.team}</span> : "—"}</td>
+                  <td data-label="Team">{e.team ? <span className="team-mark"><span className="team-bar" style={{ background: e.team_color ?? "var(--neutral)" }} />{e.team}</span> : "—"}</td>
                   <td data-label="N°" className="num">{e.race_number ?? "—"}</td>
                   <td data-label="Titolo">{e.role === "wild_card" ? "Wild card" : "Pilota ufficiale"}{e.status !== "active" ? ` · ${e.status === "withdrawn" ? "Ritirato" : "Sedile vacante"}` : ""}</td>
                 </tr>

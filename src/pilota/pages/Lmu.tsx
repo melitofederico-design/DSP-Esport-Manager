@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { itDate } from "../../lib/options";
+import { dayDate, EventStatus } from "../../components/EventBits";
+import { EmptyState } from "../../components/ui";
 import { openLink } from "../../lib/twitch";
 import Modal from "../../components/Modal";
 import { call, useCall, type J } from "../api";
-import { type Ctx, STATUS_EV, Msg } from "../shared";
+import { type Ctx, Msg } from "../shared";
 
 // ------------------------------------------------------------------ Le Mans Ultimate
-const LMU_ST = [{ v: "yes", l: "Ci sono", c: "#1f9d55" }, { v: "maybe", l: "Forse", c: "#d69e2e" }, { v: "no", l: "No", c: "#c53030" }];
+// risposte: colore dei token + simbolo + testo (mai solo colore)
+const LMU_ST = [{ v: "yes", l: "Ci sono", tone: "success", i: "✓" }, { v: "maybe", l: "Forse", tone: "warning", i: "?" }, { v: "no", l: "No", tone: "danger", i: "✕" }];
 export function Lmu(_ctx: Ctx) {
   const ev = useCall<J[]>("pilota_lmu", {});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -29,15 +32,15 @@ export function Lmu(_ctx: Ctx) {
               <h3 style={{ margin: 0 }}>{e.name}</h3>
               {e.official_url && <button className="btn small" onClick={() => void openLink(e.official_url)}>Pagina ufficiale</button>}
             </div>
-            <p className="muted small">{e.race_day ? itDate(e.race_day) : `Settimana del ${itDate(e.week_start)}`}{e.duration_hours ? ` · ${Number(e.duration_hours)} ore` : ""}{e.track ? ` · ${e.track}` : ""} · {e.counts?.yes ?? 0} ci sono, {e.counts?.maybe ?? 0} forse</p>
+            <p className="muted small">{e.race_day ? dayDate(e.race_day) : `Settimana del ${itDate(e.week_start)}`}{e.duration_hours ? ` · ${Number(e.duration_hours)} ore` : ""}{e.track ? ` · ${e.track}` : ""} · {e.counts?.yes ?? 0} ci sono, {e.counts?.maybe ?? 0} forse</p>
             {e.status === "scheduled" ? (
               <div className="row between" style={{ flexWrap: "wrap" }}>
                 {(() => { const st = LMU_ST.find((x) => x.v === e.mine?.status); return st
-                  ? <span className="status-pill on" style={{ background: st.c, borderColor: st.c }}>{st.l}{e.mine?.class ? ` · ${e.mine.class}` : ""}{(e.mine?.slots ?? []).length ? ` · ${(e.mine.slots as string[]).join(", ")}` : ""}</span>
+                  ? <span className={`badge ${st.tone}`}><span aria-hidden="true">{st.i}</span>{st.l}{e.mine?.class ? ` · ${e.mine.class}` : ""}{(e.mine?.slots ?? []).length ? ` · ${(e.mine.slots as string[]).join(", ")}` : ""}</span>
                   : <span className="muted small">Non hai ancora risposto.</span>; })()}
                 <button className="btn small primary" onClick={() => { setMsg(null); setEditing({ e, status: e.mine?.status ?? "yes", class: e.mine?.class ?? "", slots: e.mine?.slots ?? [], notes: e.mine?.notes ?? "" }); }}>{e.mine ? "Modifica presenza" : "Rispondi"}</button>
               </div>
-            ) : <span className="badge">{STATUS_EV[e.status] ?? e.status}</span>}
+            ) : <EventStatus status={e.status} />}
             {(e.crews ?? []).length > 0 && (
               <div>
                 <span className="muted small">Equipaggi DSP</span>
@@ -48,7 +51,9 @@ export function Lmu(_ctx: Ctx) {
             )}
           </div>
         ))}
-        {!(ev.data ?? []).length && <p className="muted">Nessun evento in programma.</p>}
+        {ev.data !== null && !ev.data.length && (
+          <EmptyState title="Nessun evento in programma.">Gli special events di Le Mans Ultimate compaiono qui appena lo staff li pubblica: potrai dire se ci sei, la classe e le fasce orarie.</EmptyState>
+        )}
       </div>
       {editing && (
         <Modal kicker="Presenza" title={editing.e.name} onClose={() => setEditing(null)}
@@ -56,8 +61,8 @@ export function Lmu(_ctx: Ctx) {
             <button className="btn primary" onClick={() => void save(editing.e, { status: editing.status, class: editing.class || null, slots: editing.slots, notes: editing.notes || null })}>Salva</button></>}>
           <div className="row" style={{ flexWrap: "wrap", marginBottom: 16 }}>
             {LMU_ST.map((st) => (
-              <button key={st.v} className={`status-pill${editing.status === st.v ? " on" : ""}`} style={editing.status === st.v ? { background: st.c, borderColor: st.c } : { borderColor: st.c }}
-                onClick={() => setEditing({ ...editing, status: st.v })}>{st.l}</button>
+              <button key={st.v} className={`choice ${st.tone}${editing.status === st.v ? " on" : ""}`} aria-pressed={editing.status === st.v}
+                onClick={() => setEditing({ ...editing, status: st.v })}><span aria-hidden="true">{st.i}</span> {st.l}</button>
             ))}
           </div>
           {editing.status !== "no" && (

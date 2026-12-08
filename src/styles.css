@@ -1315,3 +1315,26 @@ tr.row-past td strong { color: var(--text-2); font-weight: var(--fw-medium); }
 .chev { color: var(--text-3); transition: transform var(--dur-fast) var(--ease); }
 .chev.up { transform: rotate(180deg); }
 .pill-count { opacity: .7; font-variant-numeric: tabular-nums; margin-left: 2px; }
+
+/* =====================================================================================
+   FASE 7 – Amministrazione: righe del registro apribili da tastiera
+   ===================================================================================== */
+tr.audit-row:focus-visible td { box-shadow: inset 0 0 0 2px var(--brand); outline: none; }
+tr.audit-row.is-open td { background: var(--surface-2); }
+
+/* =====================================================================================
+   FASE 8 – Le Mans Ultimate: scelte di presenza con i colori di stato
+   ===================================================================================== */
+.choice { display: inline-flex; align-items: center; gap: 6px; min-height: var(--touch); padding: 0 var(--sp-4); border-radius: var(--r-pill); border: 1.5px solid var(--border); background: var(--surface-inset); color: var(--text-2); font: inherit; font-weight: var(--fw-semibold); cursor: pointer; }
+.choice:hover { border-color: var(--border-strong); }
+.choice.success.on { background: var(--success-bg); border-color: var(--success); color: var(--success-text); }
+.choice.warning.on { background: var(--warning-bg); border-color: var(--warning); color: var(--warning-text); }
+.choice.danger.on { background: var(--danger-bg); border-color: var(--danger); color: var(--danger-text); }
+.choice:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.lmu-crews .crew > .badge { align-self: flex-start; }
+
+/* =====================================================================================
+   FASE 9 – Profilo e impostazioni
+   ===================================================================================== */
+.pw-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); font-size: var(--fs-sm); color: var(--text-3); }
+.pw-checks li.ok { color: var(--success-text); }

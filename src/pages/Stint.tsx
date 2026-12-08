@@ -217,7 +217,7 @@ export default function Stint() {
             </div>
             {res.perDriver.length > 0 && p.drivers.length > 0 && (
               <p className="small-note" style={{ marginTop: 10 }}>
-                Tempo di guida: {res.perDriver.map((d) => <span key={d.driver} style={{ marginRight: 14, color: d.over ? "#c53030" : undefined }}><b>{d.driver}</b> {fmtHms(d.sec)} ({d.stints} stint)</span>)}
+                Tempo di guida: {res.perDriver.map((d) => <span key={d.driver} style={{ marginRight: 14, color: d.over ? "var(--danger-text)" : undefined }}><b>{d.driver}</b> {fmtHms(d.sec)} ({d.stints} stint)</span>)}
               </p>
             )}
             {notes && <p className="small-note" style={{ marginTop: 8 }}>Note: {notes}</p>}
