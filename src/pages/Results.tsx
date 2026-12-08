@@ -159,16 +159,20 @@ export default function Results() {
     setWrongGp(null);
     const done: PngRead[] = add ? [...reads] : [];
     const failed: string[] = [];
-    for (let k = 0; k < files.length; k++) {
-      const f = files[k];
-      setOcr({ done: 0, total: 1, file: k + 1, files: files.length });
+    // i PNG si leggono insieme (più lettori in parallelo); l'avanzamento è la media di tutti
+    const prog = files.map(() => 0);
+    const show = () => setOcr({ done: prog.reduce((a, b) => a + b, 0), total: files.length, file: Math.min(files.length, prog.filter((x) => x >= 1).length + 1), files: files.length });
+    show();
+    const results = await Promise.all(files.map(async (f, k) => {
       try {
-        const read = await readResultImage(f, (d, t) => setOcr({ done: d, total: t, file: k + 1, files: files.length }));
-        done.push({ name: f.name, url: URL.createObjectURL(f), read });
+        return await readResultImage(f, (d, t) => { prog[k] = Math.min(0.99, d / Math.max(1, t)); show(); });
       } catch (e) {
         failed.push(`${f.name}: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    }
+        return null;
+      } finally { prog[k] = 1; show(); }
+    }));
+    // nell'ordine in cui sono stati scelti
+    results.forEach((read, k) => { if (read) done.push({ name: files[k].name, url: URL.createObjectURL(files[k]), read }); });
     setOcr(null);
     if (!done.length) { setMsg({ ok: false, text: `Lettura del PNG non riuscita. ${failed.join(" ")}` }); return; }
     // il GP scritto nel PNG deve essere quello della gara scelta (Australia non va in Giappone)

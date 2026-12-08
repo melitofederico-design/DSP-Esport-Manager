@@ -318,3 +318,19 @@ describe("altri nomi imparati dai PNG", () => {
       .toEqual([{ driver_id: "a", alias: "P.Rosso_99" }]);
   });
 });
+
+describe("mergeReads: controlli incrociati", () => {
+  type R = import("./ocr").OcrResult;
+  const read = (rows: OcrRow[]): R => ({ format: "game", kind: "race", series: "F1", rows, pole: null, fastestLap: null, driverOfTheRace: null });
+  it("preferisce la griglia leggibile e corregge quella impossibile", () => {
+    const a = read([row({ pos: 1, driver: "A", grid: "2", gap: "40:00,000" }), row({ pos: 2, driver: "B", grid: "117", gap: "+1,000" })]);
+    const b = read([row({ pos: 2, driver: "B", grid: "1", gap: "+1,000" }), row({ pos: 3, driver: "C", grid: "13", gap: "+2,000" })]);
+    const m = mergeReads([a, b]);
+    expect(m.rows.map((r) => r.grid)).toEqual(["2", "1", "3"]);
+    expect(m.notes.some((n) => n.includes("Posizione 3") && n.includes("corretto in 3"))).toBe(true);
+  });
+  it("segnala i distacchi fuori ordine", () => {
+    const m = mergeReads([read([row({ pos: 1, driver: "A", gap: "40:00,000" }), row({ pos: 2, driver: "B", gap: "+19,000" }), row({ pos: 3, driver: "C", gap: "+15,000" }), row({ pos: 4, driver: "D", gap: "+16,000" })])]);
+    expect(m.notes.some((n) => n.startsWith("Distacchi non in ordine alle posizioni 2 (+19,000)"))).toBe(true);
+  });
+});
