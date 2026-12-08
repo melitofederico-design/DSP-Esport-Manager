@@ -4,6 +4,12 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.51.0 – 08/12/2026
+- **Nuovo aspetto, primo passo**: colori, caratteri, pulsanti, campi, etichette, avvisi, tabelle e finestre ora seguono un'unica impostazione grafica, uguale in tutte le pagine (tema scuro e chiaro). Gli avvisi hanno anche un simbolo (✓, !, i), non solo il colore; i numeri di classifiche, tempi e punti sono allineati in colonna; il grassetto è più nitido.
+- **Più comodo da tastiera**: quando si apre una finestra il cursore va subito nel primo campo, il tasto Tab resta dentro la finestra ed Esc la chiude; alla chiusura si torna dove si era.
+- **Android**: l'app usa correttamente tutto lo schermo sui telefoni con notch o bordi curvi.
+- **Le Mans Ultimate**: tornano le gare online giornaliere (da una fonte di riserva che riporta il calendario del Discord ufficiale) e gli orari degli special events vengono aggiunti da soli appena pubblicati, senza mai toccare quelli già scritti dallo staff.
+
 ### 0.50.0 – 08/12/2026
 - **App in inglese, finalmente completa**: con la lingua inglese ora sono tradotte tutte le pagine, compresi menu, pulsanti, avvisi, messaggi di conferma, Salute del sistema, Indisponibilità, Stint, Le Mans Ultimate e l'area pilota (prima mancavano circa 900 frasi). Restano in italiano apposta solo i dati scritti dallo staff (nomi, decisioni, regolamenti) e i messaggi pubblicati su Discord. D'ora in poi un controllo automatico impedisce di pubblicare una versione con frasi nuove senza traduzione.
 - **Salute del sistema, "Rendi verde…"**: un amministratore può rendere verde a mano una voce gialla o rossa, ad esempio per un problema già noto o già risolto fuori dall'app. Si sceglie per quanto tempo (1, 7, 30 o 90 giorni) e si può scrivere il motivo. La voce mostra chi l'ha resa verde e fino a quando. Torna rossa da sola se nel frattempo peggiora, e il verde si può togliere in qualsiasi momento con "Togli il verde a mano".

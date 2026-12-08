@@ -6,6 +6,7 @@ import ErrorBoundary, { PageLoading } from "../components/ErrorBoundary";
 import NavGroups, { type NavGroup } from "../components/NavGroups";
 import wordmark from "../assets/dsp-logo-testo.jpg";
 import { useAuth } from "../lib/auth";
+import { ToastHost } from "../components/ui";
 import { call, type J } from "./api";
 // Ogni pagina si scarica solo quando si apre
 const Settings = lazy(() => import("../pages/Settings"));
@@ -68,6 +69,7 @@ export default function PilotaApp() {
   return (
     <div className={`app${menuOpen ? " menu-open" : ""}`}>
       <div className="menu-veil" onClick={() => setMenuOpen(false)} />
+      <ToastHost />
       <BottomBar page={page} setPage={go} onMore={() => setMenuOpen(true)}
         items={[{ key: "home", label: "Home", icon: "dashboard" }, { key: "calendar", label: "Calendario" }, { key: "standings", label: "Classifiche" }]} />
       <aside className="sidebar">
