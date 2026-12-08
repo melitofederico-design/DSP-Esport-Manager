@@ -4,6 +4,12 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.56.0 – 08/12/2026
+- **Risultati di gara, lettura dei PNG più veloce e più sicura**: ora puoi scegliere **tutti i PNG insieme** (fine qualifiche, premi di fine gara, prima e seconda schermata della gara) e vengono letti contemporaneamente: circa il doppio più veloce di prima.
+- Si riconoscono anche le schermate catturate dal **telefono** o dalla diretta: la prima schermata della gara e quella dei premi (con i titoli "contornati") prima non venivano riconosciute e riempivano la tabella di righe senza senso.
+- Una schermata che non è una classifica né i premi ora viene **scartata con un messaggio**, senza sporcare le altre.
+- **Controlli automatici sui numeri letti**: i distacchi devono crescere con la posizione (se una cifra è letta male, l'app rilegge quella casella e, se non basta, ti avvisa); le posizioni in griglia devono essere tutte diverse da 1 al numero di piloti (un "18" al posto di "8" viene corretto e segnalato). Controlla sempre gli avvisi prima di salvare.
+
 ### 0.55.1 – 08/12/2026
 - **Android, prima installazione**: nella pagina della versione 0.55.0 su GitHub mancava il file dell'app Android (l'APK). Con questa versione torna disponibile. Chi ha già l'app non doveva fare niente: l'aggiornamento arrivava comunque con "Cerca aggiornamenti".
 

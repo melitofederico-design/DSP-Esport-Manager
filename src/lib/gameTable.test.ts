@@ -219,3 +219,52 @@ describe("schermata dei premi", () => {
     expect(findAwardColumns([W("PILOTA", 640, 100), W("DEL", 720, 100), W("GIORNO", 765, 100)], 1600, 900)).toBeNull();
   });
 });
+
+describe("premi senza titoli leggibili (catture dal telefono)", () => {
+  const W = (t: string, x0: number, y0: number, w = t.length * 14, h = 22): import("./gameTable").Word => ({ t, x0, y0, x1: x0 + w, y1: y0 + h });
+  // 5 riquadri larghi 385 px al centro di un'immagine 2688×1216; si leggono solo alcune scuderie (quinto riquadro perso)
+  const words = [
+    W("ALPINE", 516, 870), W("+", 611, 871, 22), W("ALPINE", 900, 870), W("+4", 995, 871, 22),
+    W("SGUDERIA", 1200, 862), W("FERRARI", 1320, 870), W("HP", 1422, 866, 36),
+    W("SGUDERIA", 1585, 862), W("FERRARI", 1704, 870),
+    W("FERRARI", 544, 930), W("VCARB", 2095, 930),
+    W("Continua", 2191, 1160),
+  ];
+  it("trova i 5 riquadri nell'ordine del gioco", async () => {
+    const { findAwardPanels } = await import("./gameTable");
+    const p = findAwardPanels(words, 2688, 1216)!;
+    expect(p.map((c) => c.key)).toEqual(["winner", "fastest", "dotd", "overtakes", "fair"]);
+    const dotd = p[2].box;
+    // il riquadro "Pilota del giorno" va da circa 1155 a 1530 px
+    expect(dotd[0]).toBeGreaterThan(1100); expect(dotd[0]).toBeLessThan(1200);
+    expect(dotd[2]).toBeGreaterThan(1500); expect(dotd[2]).toBeLessThan(1600);
+  });
+  it("non scambia una classifica (scuderie in minuscolo) per i premi", async () => {
+    const { findAwardPanels } = await import("./gameTable");
+    const table = [W("Alpine", 1368, 700), W("McLaren", 1368, 740), W("Scuderia", 1368, 780), W("Ferrari", 1480, 780)];
+    expect(findAwardPanels(table, 2688, 1216)).toBeNull();
+    expect(findAwardPanels([W("ALPINE", 516, 870)], 2688, 1216)).toBeNull();
+  });
+});
+
+describe("controlli incrociati", () => {
+  it("trova il distacco con una cifra letta male", async () => {
+    const { gapOutliers, gapBounds } = await import("./gameTable");
+    const gaps = ["42:34,350", "+0,511", "+4,098", "+19,199", "+18,768", "+19,096", "+1 Lap", "DNF"];
+    const pos = [1, 2, 3, 4, 5, 6, 7, 8];
+    expect(gapOutliers(gaps, pos)).toEqual([3]);
+    expect(gapBounds(gaps, pos, 3, [3])).toEqual([4098, 18768]);
+    expect(gapOutliers(["+3,460", "+4,098", "+14,199"], [4, 5, 6])).toEqual([]);
+  });
+  it("corregge la griglia solo se torna completa", async () => {
+    const { fixGrid } = await import("./gameTable");
+    // 5 piloti: "15" è il 5 (unico mancante che ci finisce)
+    expect(fixGrid(["2", "1", "15", "3", "4"])).toEqual({ grids: ["2", "1", "5", "3", "4"], fixed: [2], doubtful: [] });
+    // "13" per 3 piloti: unico mancante 3
+    expect(fixGrid(["1", "2", "13"]).grids).toEqual(["1", "2", "3"]);
+    // classifica a metà (un solo PNG): non si tocca nulla
+    expect(fixGrid(["10", "3", "14", "15"])).toEqual({ grids: ["10", "3", "14", "15"], fixed: [], doubtful: [] });
+    // numero ripetuto che non si può correggere: da controllare
+    expect(fixGrid(["1", "1", "3"]).doubtful).toEqual([0, 1]);
+  });
+});

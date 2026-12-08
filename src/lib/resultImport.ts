@@ -4,7 +4,7 @@
 import type { Row } from "../components/CrudPage";
 import { parseGap } from "./gap";
 import { bestMatch, similarity, type Candidate } from "./match";
-import { okLap, okTime } from "./gameTable";
+import { fixGrid, gapOutliers, okLap, okNum, okTime } from "./gameTable";
 import type { OcrResult, OcrRow } from "./ocr";
 
 // Uno o più PNG della stessa sessione (con 22 piloti la schermata del gioco ne mostra una parte:
@@ -33,9 +33,9 @@ function combine(a: OcrRow, b: OcrRow): { merged: OcrRow; filled: boolean } {
     ...a,
     driver: a.driver || b.driver,
     team: a.team || b.team,
-    grid: pick(a.grid, b.grid, (v) => v !== ""),
-    pit: pick(a.pit, b.pit, (v) => v !== ""),
-    points: pick(a.points, b.points, (v) => v !== ""),
+    grid: pick(a.grid, b.grid, okNum),
+    pit: pick(a.pit, b.pit, okNum),
+    points: pick(a.points, b.points, okNum),
     best: pick(a.best ?? "", b.best ?? "", okLap),
     gap: pick(a.gap, b.gap, (v) => okTime(v, first)),
     penalty: a.penalty || b.penalty,
@@ -105,6 +105,16 @@ function mergeRaceReads(reads: OcrResult[]): MergedRead {
   if (missing.length) notes.push(`Mancano le posizioni ${missing.join(", ")}: carica anche l'altro PNG o completale a mano.`);
   const empty = (pos: number): OcrRow => ({ pos, missing: true, driver: "", wildCard: false, team: "", grid: "", pit: "", penalty: "", gap: "", points: "", bonus: "" });
   const rows = Array.from({ length: last }, (_, i) => byPos.get(i + 1) ?? empty(i + 1));
+  // controlli incrociati: griglia (numeri da 1 a N tutti diversi) e distacchi (crescono con la posizione)
+  const g = fixGrid(rows.map((x) => x.grid));
+  const checks: string[] = [];
+  g.fixed.forEach((i) => {
+    checks.push(`Posizione ${rows[i].pos}: in griglia letto "${rows[i].grid}", corretto in ${g.grids[i]} (era l'unico numero mancante). Controlla.`);
+    rows[i] = { ...rows[i], grid: g.grids[i] };
+  });
+  if (g.doubtful.length) checks.push(`Griglia da controllare (numero ripetuto o impossibile) alle posizioni ${g.doubtful.map((i) => rows[i].pos).join(", ")}.`);
+  const outOfOrder = gapOutliers(rows.map((x) => x.gap), rows.map((x) => x.pos!));
+  if (outOfOrder.length) checks.push(`Distacchi non in ordine alle posizioni ${outOfOrder.map((i) => `${rows[i].pos} (${rows[i].gap})`).join(", ")}: probabilmente una cifra letta male. Controlla con il PNG.`);
   // penalità al posto del distacco in tutti i PNG: il distacco non si inventa, va scritto a mano
   const noGap = rows.filter((x) => !x.missing && x.penalty && !okTime(x.gap, x.pos === 1)).map((x) => x.pos);
   if (noGap.length) notes.push(`Posizion${noGap.length > 1 ? "i" : "e"} ${noGap.join(", ")}: nel PNG al posto del distacco c'è la penalità. Scrivi il distacco a mano (quello del gioco comprende già la penalità) oppure aggiungi uno screenshot della stessa schermata fatto qualche secondo dopo.`);
@@ -113,6 +123,7 @@ function mergeRaceReads(reads: OcrResult[]): MergedRead {
   const fl = rows.filter((r) => r.fastest).sort((a, b) => lapMs(a.best ?? "") - lapMs(b.best ?? ""))[0];
   const poles = rows.filter((r) => r.grid === "1");
   if (poles.length > 1) notes.push("Più piloti risultano partiti 1° in griglia: scegli la pole a mano.");
+  notes.push(...checks);
   return {
     ...base, rows, notes,
     fastestLap: fl ? { name: fl.driver, time: fl.best ?? "" } : null,

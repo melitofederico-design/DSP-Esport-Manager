@@ -6,6 +6,7 @@
 // dal testo letto sotto di esse. Tutte le misure sono relative all'altezza di una riga.
 
 import { gpOfTitle } from "./gpMatch";
+import { parseGap } from "./gap";
 export type Word = { t: string; x0: number; y0: number; x1: number; y1: number };
 export type Box = [number, number, number, number]; // x0, y0, x1, y1
 
@@ -212,6 +213,67 @@ export function okTime(v: string, first: boolean): boolean {
   return first ? /^(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{3}$/.test(v) : /^\+(\d{1,2}:)?(\d{1,2}:)?\d{1,2}[.,]\d{3}$/.test(v);
 }
 
+// ---------------------------------------------------------------- controlli incrociati
+// Distacco in millisecondi (vincitore = 0); null per giri di ritardo, ritirati, ecc.
+export function gapMs(v: string, first: boolean): number | null {
+  if (!okTime(v, first)) return null;
+  const g = parseGap(v, first);
+  return g && g.status === "classified" && g.lapsBehind === 0 ? (g.winner ? 0 : g.gapMs) : null;
+}
+
+// I distacchi crescono con la posizione: quelli che rompono l'ordine (una cifra letta male, "+19,199"
+// tra +4,098 e +18,768) sono sospetti. Si tiene la sequenza in ordine più lunga; gli altri sono i sospetti.
+export function gapOutliers(gaps: string[], positions: number[]): number[] {
+  const idx = gaps.map((g, i) => ({ i, ms: gapMs(g, positions[i] === 1) })).filter((x) => x.ms !== null) as { i: number; ms: number }[];
+  idx.sort((a, b) => positions[a.i] - positions[b.i]);
+  const len = idx.map(() => 1), prev = idx.map(() => -1);
+  for (let j = 0; j < idx.length; j++) for (let k = 0; k < j; k++) {
+    if (idx[k].ms <= idx[j].ms && len[k] + 1 > len[j]) { len[j] = len[k] + 1; prev[j] = k; }
+  }
+  let end = len.indexOf(Math.max(0, ...len));
+  const keep = new Set<number>();
+  while (end >= 0) { keep.add(idx[end].i); end = prev[end]; }
+  return idx.filter((x) => !keep.has(x.i)).map((x) => x.i);
+}
+
+// Limiti entro cui deve stare il distacco della riga i (dai vicini in ordine)
+export function gapBounds(gaps: string[], positions: number[], i: number, bad: number[]): [number, number] {
+  let lo = 0, hi = Infinity;
+  gaps.forEach((g, j) => {
+    if (j === i || bad.includes(j)) return;
+    const ms = gapMs(g, positions[j] === 1);
+    if (ms === null) return;
+    if (positions[j] < positions[i]) lo = Math.max(lo, ms); else if (positions[j] > positions[i]) hi = Math.min(hi, ms);
+  });
+  return [lo, hi];
+}
+
+// Griglia di partenza: con tutta la classifica sono i numeri da 1 a N, tutti diversi. Un numero fuori misura
+// o ripetuto che finisce con uno dei numeri mancanti ("117" -> 17, "18" -> 8 con 17 piloti) si corregge, ma
+// solo se così la griglia torna completa (con un solo PNG la classifica può essere a metà: allora non si tocca).
+// doubtful: righe con un numero ripetuto o impossibile rimasto.
+export function fixGrid(grids: string[]): { grids: string[]; fixed: number[]; doubtful: number[] } {
+  const n = grids.length;
+  const count = new Map<string, number>();
+  grids.forEach((g) => { if (g) count.set(g, (count.get(g) ?? 0) + 1); });
+  const ok = (g: string) => /^\d{1,2}$/.test(g) && +g >= 1 && +g <= n && count.get(g) === 1;
+  const missing = Array.from({ length: n }, (_, i) => String(i + 1)).filter((g) => !count.has(g));
+  const out = [...grids], fixed: number[] = [];
+  grids.forEach((g, i) => {
+    if (!g || ok(g)) return;
+    const ends = missing.filter((m) => g.endsWith(m)).sort((a, b) => b.length - a.length);
+    if (ends.length && (ends.length === 1 || ends[0].length > ends[1].length)) {
+      out[i] = ends[0]; fixed.push(i); missing.splice(missing.indexOf(ends[0]), 1);
+    }
+  });
+  const complete = new Set(out).size === n && out.every((g) => /^\d{1,2}$/.test(g) && +g >= 1 && +g <= n);
+  const res = complete ? out : grids;
+  const c2 = new Map<string, number>();
+  res.forEach((g) => { if (g) c2.set(g, (c2.get(g) ?? 0) + 1); });
+  const doubtful = res.map((g, i) => (g && (!/^\d{1,2}$/.test(g) || +g < 1 || (c2.get(g) ?? 0) > 1) ? i : -1)).filter((i) => i >= 0);
+  return { grids: res, fixed: complete ? fixed : [], doubtful };
+}
+
 // Righe in fondo senza giro migliore né tempo validi (sfondo sotto la tabella, riga tagliata): si tolgono
 export function trimInvalidTail<T extends { best?: string; gap: string; pos?: number; penalty?: string }>(rows: T[]): T[] {
   let n = rows.length;
@@ -276,4 +338,49 @@ export function awardLines(words: Word[], col: AwardColumn): string[] {
     if (l && Math.abs(yc(w) - yc(l[0])) < (l[0].y1 - l[0].y0) * 0.6) l.push(w); else lines.push([w]);
   }
   return lines.map((l) => cleanName(l.sort((a, b) => a.x0 - b.x0).map((w) => w.t).join(" "))).filter((t) => t.length >= 2);
+}
+
+// Schermata dei premi quando i titoli non si leggono (lettere solo "contornate", catture dal telefono):
+// si riconosce dalle scuderie scritte IN MAIUSCOLO sotto i nomi, allineate su più riquadri uguali.
+// I riquadri sono sempre 5 e nello stesso ordine: vittoria, giro più veloce, pilota del giorno,
+// maggior numero di sorpassi, pilota più leale. Si usa solo se nella schermata non c'è una tabella.
+const TEAM_WORD = /^(ALPINE|FERRARI|SCUDERIA|SGUDERIA|MCLAREN|MERCEDES|MERCEDESAMG|AMG|VCARB|RACING|BULLS?|REDBULL|WILLIAMS|ATLASSIAN|ASTON|MARTIN|ARAMCO|HAAS|AUDI|SAUBER|KICK|STAKE|CADILLAC|VISA|ORACLE|REVOLUT|MONEYGRAM)$/;
+const AWARD_ORDER: AwardKey[] = ["winner", "fastest", "dotd", "overtakes", "fair"];
+export function findAwardPanels(words: Word[], imgW: number, imgH: number): AwardColumn[] | null {
+  const team = words.filter((w) => yc(w) > imgH * 0.5 && /[A-Z]{3}/.test(w.t) && w.t === w.t.toUpperCase() && TEAM_WORD.test(alpha(w.t)));
+  if (team.length < 3) return null;
+  // righe di scritte (stessa altezza); in ogni riga, gruppi di parole vicine = un riquadro
+  const byY = [...team].sort((a, b) => yc(a) - yc(b));
+  const lines: Word[][] = [];
+  for (const w of byY) {
+    const l = lines[lines.length - 1];
+    if (l && Math.abs(yc(w) - yc(l[0])) < (l[0].y1 - l[0].y0) * 0.8) l.push(w); else lines.push([w]);
+  }
+  const clustersOf = (l: Word[]) => {
+    const s = [...l].sort((a, b) => a.x0 - b.x0);
+    const h = Math.max(4, ...s.map((w) => w.y1 - w.y0));
+    const out: Word[][] = [];
+    for (const w of s) { const g = out[out.length - 1]; if (g && w.x0 - g[g.length - 1].x1 < h * 2.5) g.push(w); else out.push([w]); }
+    return out.map((g) => (g[0].x0 + g[g.length - 1].x1) / 2);
+  };
+  const best = lines.map(clustersOf).sort((a, b) => b.length - a.length)[0];
+  if (!best || best.length < 3) return null;
+  // larghezza di un riquadro: la distanza più piccola tra due gruppi (le altre ne sono multipli)
+  const diffs = best.slice(1).map((c, i) => c - best[i]);
+  const d0 = Math.min(...diffs);
+  if (d0 < imgW * 0.08 || d0 > imgW * 0.3) return null;
+  const steps = diffs.map((x) => Math.round(x / d0));
+  if (diffs.some((x, i) => Math.abs(x / steps[i] - d0) > d0 * 0.2)) return null;
+  const d = diffs.reduce((a, b) => a + b, 0) / steps.reduce((a, b) => a + b, 0);
+  // in quale riquadro sta ogni gruppo: i 5 riquadri sono al centro dello schermo
+  let k = best.map((c) => Math.round((c - (imgW / 2 - 2.5 * d)) / d - 0.5));
+  const lo = Math.min(...k), hi = Math.max(...k);
+  if (hi - lo > 4) return null;
+  if (lo < 0) k = k.map((x) => x - lo); else if (hi > 4) k = k.map((x) => x - (hi - 4));
+  const x0 = best.reduce((a, c, i) => a + c - d * (k[i] + 0.5), 0) / best.length;
+  return AWARD_ORDER.map((key, i) => ({
+    key,
+    box: [Math.max(0, x0 + d * i), imgH * 0.4, Math.min(imgW, x0 + d * (i + 1)), imgH] as Box,
+    heading: [],
+  }));
 }

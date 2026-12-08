@@ -1,7 +1,7 @@
 // Lettura dei PNG dei risultati DSP ("RACE RESULTS" / "SPRINT RESULTS") direttamente sul computer:
 // il riconoscimento del testo (Tesseract) gira dentro l'app, nessuna immagine viene inviata fuori.
 import type { Worker } from "tesseract.js";   // la libreria si carica solo alla prima lettura di un PNG
-import { assignPositions, awardLines, cellBoxes, findAwardColumns, type AwardColumn, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, QUALI_NAME_FROM, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
+import { assignPositions, awardLines, cellBoxes, findAwardColumns, findAwardPanels, gapBounds, gapMs, gapOutliers, type AwardColumn, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, QUALI_NAME_FROM, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
 import { gpOfTitle } from "./gpMatch";
 
 type Box = [number, number, number, number]; // x0, y0, x1, y1 in pixel del modello
@@ -48,20 +48,35 @@ export type OcrResult = {
   awards?: { winner: string[]; fastest: string[]; dotd: string[] };
 };
 
-let workerPromise: Promise<Worker> | null = null;
-function getWorker(): Promise<Worker> {
-  if (!workerPromise) {
-    const base = new URL("./", window.location.href).href;
-    workerPromise = import("tesseract.js").then(({ createWorker }) => createWorker("eng", 1, {
-      workerPath: base + "ocr/worker.min.js",
-      corePath: base + "ocr/",
-      langPath: base + "tessdata",
-      gzip: false,
-      workerBlobURL: false,
-      cacheMethod: "none",
-    })).catch((e) => { workerPromise = null; throw e; });
+// Più lettori di testo insieme: con più PNG ognuno ne legge uno (2-3 alla volta, secondo i processori del
+// dispositivo). Ogni lettore resta pronto per le letture successive.
+const MAX_WORKERS = Math.max(1, Math.min(3, Math.floor((globalThis.navigator?.hardwareConcurrency ?? 2) / 2)));
+const idle: Worker[] = [];
+const waiting: ((w: Worker) => void)[] = [];
+let created = 0;
+function newWorker(): Promise<Worker> {
+  const base = new URL("./", window.location.href).href;
+  return import("tesseract.js").then(({ createWorker }) => createWorker("eng", 1, {
+    workerPath: base + "ocr/worker.min.js",
+    corePath: base + "ocr/",
+    langPath: base + "tessdata",
+    gzip: false,
+    workerBlobURL: false,
+    cacheMethod: "none",
+  }));
+}
+async function takeWorker(): Promise<Worker> {
+  const w = idle.pop();
+  if (w) return w;
+  if (created < MAX_WORKERS) {
+    created++;
+    try { return await newWorker(); } catch (e) { created--; throw e; }
   }
-  return workerPromise;
+  return new Promise((resolve) => waiting.push(resolve));
+}
+function giveBack(w: Worker) {
+  const next = waiting.shift();
+  if (next) next(w); else idle.push(w);
 }
 
 function loadImage(file: File): Promise<HTMLImageElement> {
@@ -144,19 +159,48 @@ function bwCell(img: HTMLImageElement, b: Box, scale: number, pad = 10): HTMLCan
 // se non trova le intestazioni usa il vecchio PNG DSP a misure fisse.
 export async function readResultImage(file: File, onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
   const img = await loadImage(file);
-  const w = await getWorker();
+  const w = await takeWorker();
+  try {
+    return await readWith(img, w, onProgress);
+  } finally {
+    URL.revokeObjectURL(img.src);
+    giveBack(w);
+  }
+}
+
+export const NOT_RECOGNIZED = "Schermata non riconosciuta: servono la classifica delle qualifiche, quella della gara (Risultati totali) o i premi di fine gara.";
+
+async function readWith(img: HTMLImageElement, w: Worker, onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
   await w.setParameters({ tessedit_pageseg_mode: PSM_SPARSE, tessedit_char_whitelist: "" });
-  const page = await w.recognize(whole(img));
-  const words: Word[] = page.data.words.map((x) => ({ t: x.text, x0: x.bbox.x0, y0: x.bbox.y0, x1: x.bbox.x1, y1: x.bbox.y1 }));
-  // schermata dei premi di fine gara (vittoria, giro più veloce, pilota del giorno...)
-  const aw = findAwardColumns(words, img.naturalWidth, img.naturalHeight);
-  if (aw) return readAwards(img, w, words, aw, onProgress);
-  // schermata di fine qualifiche: solo se il titolo lo dice (per non confonderla con altre tabelle)
-  const qh = findQualiHeader(words);
-  if (qh && isQualifyingTitle(words, qh.pos.y0)) return readQualifying(img, w, words, qh, onProgress);
-  const hd = findHeader(words);
-  if (hd) return readGameTable(img, w, words, hd, onProgress);
-  return readDspLayout(img, w, onProgress);
+  const pageWords = async (c: HTMLCanvasElement): Promise<Word[]> =>
+    (await w.recognize(c)).data.words.map((x) => ({ t: x.text, x0: x.bbox.x0, y0: x.bbox.y0, x1: x.bbox.x1, y1: x.bbox.y1 }));
+  const W = img.naturalWidth, H = img.naturalHeight;
+  // due passate sull'immagine intera: così com'è e, se non basta, solo le scritte chiare (in bianco e nero),
+  // che nelle catture dal video o dal telefono fa leggere le intestazioni perse nella prima ("PTI.")
+  const passes = [() => pageWords(whole(img)), () => pageWords(brightOnly(img))];
+  const seen: Word[][] = [];
+  for (const pass of passes) {
+    const words = await pass();
+    seen.push(words);
+    // schermata dei premi di fine gara (vittoria, giro più veloce, pilota del giorno...)
+    const aw = findAwardColumns(words, W, H);
+    if (aw) return readAwards(img, w, words, aw, onProgress);
+    // schermata di fine qualifiche: solo se il titolo lo dice (per non confonderla con altre tabelle)
+    const qh = findQualiHeader(words);
+    if (qh && isQualifyingTitle(words, qh.pos.y0)) return readQualifying(img, w, words, qh, onProgress);
+    const hd = findHeader(words);
+    if (hd) return readGameTable(img, w, words, hd, onProgress);
+  }
+  // premi con i titoli illeggibili: si riconoscono dai riquadri con le scuderie in maiuscolo
+  for (const words of seen) {
+    const panels = findAwardPanels(words, W, H);
+    if (panels) return readAwards(img, w, words, panels, onProgress);
+  }
+  // vecchio PNG DSP (impaginazione fissa, quasi quadrato): mai su una schermata del gioco non riconosciuta,
+  // che darebbe righe senza senso
+  const ratio = H / W;
+  if (ratio > 0.62 && ratio < 0.82) return readDspLayout(img, w, onProgress);
+  throw new Error(NOT_RECOGNIZED);
 }
 
 // Fine qualifiche: pilota e tempo della prima riga (la pole). Se la prima riga visibile non è la 1ª
@@ -193,7 +237,7 @@ async function readAwards(img: HTMLImageElement, w: Worker, words: Word[], cols:
   await w.setParameters({ tessedit_pageseg_mode: PSM_SPARSE, tessedit_char_whitelist: "" });
   for (let i = 0; i < useful.length; i++) {
     const c = useful[i];
-    const top = Math.max(...c.heading.map((x) => x.y1));
+    const top = c.heading.length ? Math.max(...c.heading.map((x) => x.y1)) : c.box[1];
     const box: Box = [c.box[0], top, c.box[2], img.naturalHeight];
     const r = await w.recognize(cell(img, box));
     const crop: Word[] = r.data.words.map((x) => ({ t: x.text, x0: box[0] + x.bbox.x0 / 3, y0: box[1] + x.bbox.y0 / 3, x1: box[0] + x.bbox.x1 / 3, y1: box[1] + x.bbox.y1 / 3 }));
@@ -202,6 +246,20 @@ async function readAwards(img: HTMLImageElement, w: Worker, words: Word[], cols:
     onProgress?.(i + 1, useful.length);
   }
   return { format: "game", kind: "awards", series: null, gp: null, rows: [], pole: null, fastestLap: null, driverOfTheRace: out.dotd[0] ?? null, awards: out };
+}
+
+// Solo le scritte chiare (bianche) diventano nere su fondo bianco: il resto (sfondi, foto, colori) sparisce
+function brightOnly(img: HTMLImageElement, thr = 200): HTMLCanvasElement {
+  const c = whole(img);
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  const d = ctx.getImageData(0, 0, c.width, c.height);
+  const px = d.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const v = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2] > thr ? 0 : 255;
+    px[i] = px[i + 1] = px[i + 2] = v;
+  }
+  ctx.putImageData(d, 0, 0);
+  return c;
 }
 
 function whole(img: HTMLImageElement): HTMLCanvasElement {
@@ -304,6 +362,17 @@ async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd
     if (!pen && !okTime(gap, first) && /\+.*\+/.test(gap)) { pen = "+? Sec"; gap = ""; }
     time.push(gap); penalty.push(pen); tick();
   }
+  // distacchi fuori ordine rispetto ai vicini (una cifra letta male): si rileggono con altri ingrandimenti
+  // e si tiene la lettura che sta tra il distacco di chi precede e quello di chi segue
+  const bad = gapOutliers(time, position);
+  for (const i of bad) {
+    const [lo, hi] = gapBounds(time, position, i, bad);
+    for (const scale of [2, 4, 5, 2.5, 3.5]) {
+      const v = cleanTime(await read(w, bwCell(img, boxes[i].time, scale)), position[i] === 1);
+      const ms = gapMs(v, position[i] === 1);
+      if (ms !== null && ms >= lo && ms <= hi) { time[i] = v; break; }
+    }
+  }
   await w.setParameters({ tessedit_pageseg_mode: PSM_LINE, tessedit_char_whitelist: "" });
 
   const purple = boxes.map((b) => purpleCount(img, b.best));
@@ -349,6 +418,7 @@ async function readDspLayout(img: HTMLImageElement, w: Worker, onProgress?: (don
   // 1) testo libero: titolo, piloti, team, piè di pagina
   await w.setParameters({ tessedit_pageseg_mode: PSM_LINE, tessedit_char_whitelist: "" });
   const title = await read(w, cell(img, box(...lay.title))); tick();
+  if (!/RESULT|RISULTAT|RACE|SPRINT|GARA|ROUND|GRAND|PRIX|\bGP\b|F[123]\b/i.test(title)) throw new Error(NOT_RECOGNIZED);
   const drv: string[] = [], team: string[] = [], pen: string[] = [];
   for (let i = 0; i < lay.rows; i++) {
     drv.push(await read(w, cell(img, rowBox(i, lay.cols.drv)))); tick();
