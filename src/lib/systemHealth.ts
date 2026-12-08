@@ -2,7 +2,10 @@
 // Le soglie stanno tutte qui (progetto approvato il 02/12/2026): per cambiarle basta modificare questo file.
 
 export type Level = "ok" | "warn" | "bad" | "off";
-export type Item = { key: string; title: string; level: Level; text: string; advice?: string; at?: string | null };
+export type Item = { key: string; title: string; level: Level; text: string; advice?: string; at?: string | null; manual?: Manual };
+// Voce resa verde a mano da un amministratore (migrazione 0058, tabella dsp.health_acks)
+export type Ack = { key: string; level: "warn" | "bad"; until: string; note: string | null; acked_name: string | null; acked_at: string };
+export type Manual = { from: Level; until: string; by: string | null; note: string | null; worse: boolean };
 
 // le date arrivano dal database come stringhe ISO
 export type Health = {
@@ -186,6 +189,19 @@ export function evaluate(h: Health, now = Date.now()): Item[] {
     at: v.oldest_due });
 
   return items;
+}
+
+// Applica le voci rese verdi a mano: restano verdi fino alla scadenza, ma se nel frattempo
+// peggiorano (gialla segnata verde che diventa rossa) tornano del loro colore, con l'avviso.
+const RANK: Record<Level, number> = { off: 0, ok: 0, warn: 1, bad: 2 };
+export function applyAcks(items: Item[], acks: Ack[], now = Date.now()): Item[] {
+  const byKey = new Map(acks.filter((a) => new Date(a.until).getTime() > now).map((a) => [a.key, a]));
+  return items.map((i) => {
+    const a = byKey.get(i.key);
+    if (!a || RANK[i.level] === 0) return i;
+    const manual: Manual = { from: i.level, until: a.until, by: a.acked_name, note: a.note, worse: RANK[i.level] > RANK[a.level] };
+    return manual.worse ? { ...i, manual } : { ...i, level: "ok" as Level, manual };
+  });
 }
 
 export const summary = (items: Item[]) => {

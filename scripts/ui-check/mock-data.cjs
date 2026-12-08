@@ -29,6 +29,7 @@ function makeData(who) {
     licence_movements: [], appeals: [], regulations: [{ id: 'reg1', title: 'Regolamento sportivo DSP F1 26', version: '1.3', championship_id: 'c1', body: 'Art. 1 …', created_at: '2026-08-01' }],
     announcements: [{ id: 'an1', number: 12, title: 'Cambio orario Gran Premio di Monaco', body: 'La gara è anticipata alle 21:00.', season_id: 's1', created_at: '2026-10-10', published_at: '2026-10-10' }],
     audit_log: Array.from({ length: 30 }, (_, i) => ({ id: i, at: '2026-11-2' + (i % 9) + 'T10:00:00Z', table_name: 'results', action: 'update', row_id: 'r' + i, user_id: 'u1', module: 'results', diff: { points: [10, 12] } })),
+    health_acks: [{ key: 'verdicts', level: 'bad', until: '2099-12-31T10:00:00Z', note: 'decise su Discord', acked_name: 'Amministratore Prova', acked_at: '2026-12-01T10:00:00Z' }],
     lmu_events: [], lmu_crews: [], lmu_stints: [], lmu_online_races: [], availability: [], discord_channels: [], app_releases: [],
   };
   const standings = (cat) => entries.filter((e) => e.category_id === cat).map((e, i) => ({ listed: true, rank_position: i + 1, nickname: nick[+e.driver_id.slice(1)], driver_id: e.driver_id, race_number: e.race_number, team_id: e.team_id, wins: i ? 0 : 3, starts: 7, points: 180 - i * 12, races: Object.fromEntries(Array.from({ length: 7 }, (_, k) => [`e${cat === 'cat1' ? 0 : 1}_${k}`, PTS[(i + k) % 10]])) }));
@@ -43,6 +44,24 @@ function makeData(who) {
       totals: { races: 7, sprints: 2, wins: 0, podiums: 2, top10: 7, poles: 0, fastest_laps: 1, dotr: 0, points: 132, dnf: 0, dnp: 0, dsq: 0, avg_finish: 5.1, avg_grid: 6.0, positions_gained: 4, as_official: 7, as_wild_card: 0, as_substitute: 0, first_race: '2026-09-01' },
       seasons: [{ season: 'Season 1', season_id: 's1', category: 'F1', category_id: 'cat1', team: 'MoneyGram Haas F1 Team', team_color: '#B6BABD', races: 7, wins: 0, podiums: 2, points: 132, position: 5 }], lmu: { events: [], minutes: 0, honours: [] }, discipline: null }),
     pilota_hall_of_fame: () => ({ titles: [{ year: 2022, season_label: 'Season 1', category_code: 'F1', kind: 'driver', driver_names: ['TST Nebbia'], team_name: 'Ferrari', status: 'confirmed' }], wins: [{ name: 'TST Nebbia', total: 31 }] }),
+    // Salute del sistema: una voce gialla, una rossa e una resa verde a mano (health_acks)
+    system_health: () => {
+      const now = new Date().toISOString();
+      return {
+        checked_at: now,
+        jobs: [{ name: 'twitch-sync', schedule: '*/2 * * * *', active: true, last_run: now, last_status: 'succeeded', last_message: null, last_ok: now, runs_24h: 720, failed_24h: 3 }],
+        http: { total_24h: 40, ok_24h: 40, errors_24h: 0, errors_1h: 0, total_1h: 2, last_error: null },
+        twitch: { checked_at: now, last_error: null, is_live: false, channel_set: true },
+        segnalazioni: { auto: true, last_at: now, last_result: 'ok' }, lmu: { auto: false, last_at: null, last_result: null },
+        ai: { answers_7d: 4, suggestions_7d: 2, reserve_7d: 0, last_at: now },
+        discord: { channels: 2, posts_7d: 5, failed_7d: 0, last3_failed: false, last_error: null, last_error_at: null },
+        release: { version: '0.50.0', published: true, published_at: now, created_at: now, android: true },
+        space: { db_bytes: 60e6, files_bytes: 100e6, files_count: 80 }, quality: { warnings: 0 }, requests: { pending: 0, oldest_at: null },
+        events: { errors_24h: 0, warnings_24h: 0, recent: [] },
+        results: [{ event_id: 'e1', title: 'Gran Premio di Monaco', round: 5, category: 'F1', starts_on: '2026-11-01', missing: false, provisional: true }],
+        verdicts: { open: 12, late: 9, late_7d: 4, oldest_due: '2026-10-01T22:59:00Z' },
+      };
+    },
     pilota_lookup: () => ({ categories: cats.map((c) => ({ id: c.id, code: c.code, name: c.name })), teams }),
   };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cronEveryMinutes, evaluate, summary, type Health } from "./systemHealth";
+import { applyAcks, cronEveryMinutes, evaluate, summary, type Health } from "./systemHealth";
 
 const NOW = new Date("2026-12-02T12:00:00Z").getTime();
 const m = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -126,5 +126,32 @@ describe("salute del sistema", () => {
     const h = base(); h.quality.warnings = 3; h.discord.last3_failed = true;
     const s = summary(evaluate(h, NOW));
     expect(s).toMatchObject({ bad: 1, warn: 1, level: "bad", text: "2 cose da controllare" });
+  });
+});
+
+describe("voci rese verdi a mano", () => {
+  const now = Date.parse("2026-12-08T12:00:00Z");
+  const items = [
+    { key: "verdicts", title: "Responsi dei giudici", level: "bad" as const, text: "x" },
+    { key: "results", title: "Risultati di gara", level: "bad" as const, text: "y" },
+    { key: "http", title: "Chiamate", level: "warn" as const, text: "z" },
+  ];
+  const ack = (key: string, level: "warn" | "bad", until: string) => ({ key, level, until, note: "decise su Discord", acked_name: "Admin", acked_at: "2026-12-07T10:00:00Z" });
+  it("una voce segnata verde resta verde fino alla scadenza", () => {
+    const out = applyAcks(items, [ack("verdicts", "bad", "2026-12-15T10:00:00Z")], now);
+    expect(out[0].level).toBe("ok");
+    expect(out[0].manual).toMatchObject({ from: "bad", by: "Admin", worse: false });
+    expect(summary(out).bad).toBe(1);
+  });
+  it("dopo la scadenza torna del suo colore", () => {
+    const out = applyAcks(items, [ack("verdicts", "bad", "2026-12-08T11:59:00Z")], now);
+    expect(out[0].level).toBe("bad");
+    expect(out[0].manual).toBeUndefined();
+  });
+  it("se peggiora (da gialla a rossa) torna rossa con l'avviso", () => {
+    const out = applyAcks(items, [ack("results", "warn", "2026-12-15T10:00:00Z"), ack("http", "warn", "2026-12-15T10:00:00Z")], now);
+    expect(out[1].level).toBe("bad");
+    expect(out[1].manual?.worse).toBe(true);
+    expect(out[2].level).toBe("ok");
   });
 });
