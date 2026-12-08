@@ -4,6 +4,9 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.55.1 – 08/12/2026
+- **Android, prima installazione**: nella pagina della versione 0.55.0 su GitHub mancava il file dell'app Android (l'APK). Con questa versione torna disponibile. Chi ha già l'app non doveva fare niente: l'aggiornamento arrivava comunque con "Cerca aggiornamenti".
+
 ### 0.55.0 – 08/12/2026
 - **Registro operazioni**: ogni operazione ha colore e simbolo (+ Creato, ✎ Modificato, ✕ Eliminato). Le righe si aprono anche da tastiera e il titolo sta sopra le schede "Operazioni" e "Controlli di coerenza".
 - **Utenti e permessi**: lo stato "✓ Attivo" è verde e "– Disattivato" grigio, ben distinti dal ruolo.
