@@ -12,6 +12,7 @@ import BottomBar from "./components/BottomBar";
 import ErrorBoundary, { PageLoading } from "./components/ErrorBoundary";
 import { useGame } from "./lib/game";
 import wordmark from "./assets/dsp-logo-testo.jpg";
+import { ToastHost } from "./components/ui";
 import { accountLabel } from "./lib/username";
 
 // Ogni pagina si scarica solo quando si apre: l'avvio dell'app è più veloce.
@@ -113,6 +114,7 @@ export default function App() {
   return (
     <div className={`app${menuOpen ? " menu-open" : ""}`}>
       <div className="menu-veil" onClick={() => setMenuOpen(false)} />
+      <ToastHost />
       <BottomBar page={page} setPage={go} items={[{ key: "dashboard", label: "Home" }, ...visibleAll.filter((m) => m.key === "calendar" || m.key === "standings").map((m) => ({ key: m.key, label: m.key === "calendar" ? "Calendario" : "Classifiche" }))]} onMore={() => setMenuOpen(true)} />
       <aside className="sidebar">
         <img src={wordmark} alt="DSP eSport Community" className="side-logo" />

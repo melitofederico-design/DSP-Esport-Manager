@@ -1,0 +1,138 @@
+/* =====================================================================================
+   DSP eSport Manager – Design tokens (fonte unica di colori, testo, spazi, forme, movimento)
+   Direzione: "muretto box" – superfici grafite, un solo colore di segnale (arancio DSP)
+   riservato alle azioni principali e alla selezione; gli stati hanno colori propri e
+   sono sempre accompagnati da testo o icona (mai solo colore).
+   Le pagine usano SOLO questi nomi: niente colori, misure o arrotondamenti scritti a mano.
+   Le variabili storiche (--bg, --panel, --line, --accent…) restano come alias, così il
+   codice esistente continua a funzionare mentre le pagine passano ai nomi nuovi.
+   ===================================================================================== */
+:root {
+  /* ---- Superfici (dal fondo verso l'alto) ---- */
+  --surface-0: #0a0c10;          /* fondo dell'app */
+  --surface-1: #11141a;          /* pannelli principali */
+  --surface-2: #181c24;          /* elementi rialzati, passaggio del mouse */
+  --surface-3: #212630;          /* premuto / selezionato */
+  --surface-inset: #0d1014;      /* riquadri dentro i pannelli (card, campi) */
+  --border-subtle: #1f242d;
+  --border: #2a303b;
+  --border-strong: #3b4250;
+
+  /* ---- Testo ---- */
+  --text-1: #eceef2;             /* principale */
+  --text-2: #c3c8d1;             /* secondario */
+  --text-3: #959dab;             /* note, etichette (contrasto ≥ 4.5:1 sui pannelli) */
+  --text-disabled: #5f6673;
+  --text-strong: #ffffff;
+
+  /* ---- Colore di segnale (marchio DSP) ---- */
+  --brand: #ff6a3d;
+  --brand-hover: #ff8259;
+  --brand-press: #e8572c;
+  --on-brand: #111317;
+  --brand-soft: #2e1a12;         /* fondo tenue per selezioni */
+  --brand-text: #ffb59c;         /* testo arancio leggibile sul fondo scuro */
+
+  /* ---- Stati: fondo tenue, bordo, testo, colore pieno ---- */
+  --success: #3ecf8e; --success-bg: #0f261b; --success-line: #1f6b47; --success-text: #a8f0cd;
+  --info: #5aa9ff;    --info-bg: #0f1d30;    --info-line: #2a5a91;    --info-text: #bcdcff;
+  --warning: #f0b429; --warning-bg: #2b2410; --warning-line: #8a6a1c; --warning-text: #f5d98b;
+  --danger: #ff6b6f;  --danger-bg: #331416;  --danger-line: #8c2b2f;  --danger-text: #ffc2c4;
+  --neutral: #8a92a0; --neutral-bg: #1a1e26; --neutral-line: #2f3541; --neutral-text: #c3c8d1;
+  --live: #eb0400;               /* "in diretta" (Twitch, gara in corso) */
+
+  /* ---- Velo dietro le finestre, ombre, anello di focus ---- */
+  --veil: rgba(6, 7, 10, .78);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow-2: 0 6px 20px rgba(0, 0, 0, .35);
+  --shadow-3: 0 18px 48px rgba(0, 0, 0, .5);
+  --focus-ring: 0 0 0 2px var(--surface-1), 0 0 0 4px var(--brand);
+
+  /* ---- Caratteri ---- */
+  --font: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --fs-2xs: 11px;  /* solo maiuscoletti/etichette tecniche */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 15px;   /* testo normale */
+  --fs-lg: 17px;
+  --fs-xl: 19px;
+  --fs-2xl: 22px;
+  --fs-3xl: 26px;
+  --fs-4xl: 30px;
+  --fs-5xl: 36px;
+  --lh-tight: 1.15; --lh-normal: 1.45;
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
+  --tracking-caps: .08em;
+
+  /* ---- Spaziature (multipli di 4) ---- */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px;
+  --sp-6: 24px; --sp-7: 28px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px;
+
+  /* ---- Forme ---- */
+  --r-xs: 6px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 22px; --r-pill: 999px;
+
+  /* ---- Misure di controllo (aree di tocco) ---- */
+  --control-sm: 34px; --control-md: 40px; --control-lg: 48px; --touch: 44px;
+
+  /* ---- Movimento ---- */
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --dur-fast: .12s; --dur-med: .2s; --dur-slow: .3s;
+
+  /* ---- Livelli ---- */
+  --z-sticky: 20; --z-drawer: 30; --z-modal: 40; --z-toast: 50;
+
+  color-scheme: dark;
+
+  /* ---- Alias storici (non usarli nel codice nuovo) ---- */
+  --bg: var(--surface-0); --panel: var(--surface-1); --panel2: var(--surface-2); --line: var(--border-subtle);
+  --text: var(--text-1); --soft: var(--text-2); --muted: var(--text-3); --strong: var(--text-strong);
+  --accent: var(--brand); --accent2: var(--brand-text); --accent-bg: var(--brand-soft);
+  --accent-hover: var(--brand-hover); --on-accent: var(--on-brand);
+  --ok: var(--success); --ok-bg: var(--success-bg); --ok-text: var(--success-text);
+  --alert-bg: var(--danger-bg); --alert-text: var(--danger-text);
+  --warn-bg: var(--warning-bg); --warn-line: var(--warning-line); --warn-text: var(--warning-text);
+}
+
+/* Tema chiaro: stessi nomi, valori pensati per la luce */
+:root[data-theme="light"] {
+  --surface-0: #eef0f3;
+  --surface-1: #ffffff;
+  --surface-2: #f1f3f6;
+  --surface-3: #e4e7ec;
+  --surface-inset: #f6f7f9;
+  --border-subtle: #dfe3e9;
+  --border: #cfd4dc;
+  --border-strong: #aab1bd;
+
+  --text-1: #15171c;
+  --text-2: #3c424d;
+  --text-3: #5b6270;
+  --text-disabled: #9aa1ad;
+  --text-strong: #000000;
+
+  --brand: #ff6a3d;
+  --brand-hover: #ff8259;
+  --brand-press: #e8572c;
+  --on-brand: #111317;
+  --brand-soft: #ffe4d9;
+  --brand-text: #b3380f;
+
+  --success: #157f4f; --success-bg: #e2f6ec; --success-line: #8fd3b2; --success-text: #0f5f3b;
+  --info: #1f6fd1;    --info-bg: #e3efff;    --info-line: #9cc3f5;    --info-text: #164f96;
+  --warning: #b98a14; --warning-bg: #fff4d6; --warning-line: #e0c06a; --warning-text: #6b4e00;
+  --danger: #c2262b;  --danger-bg: #fde8e8;  --danger-line: #f0a5a7;  --danger-text: #8f1d21;
+  --neutral: #5b6270; --neutral-bg: #eef0f3; --neutral-line: #cfd4dc; --neutral-text: #3c424d;
+
+  --veil: rgba(21, 23, 28, .45);
+  --shadow-1: 0 1px 2px rgba(16, 24, 40, .08);
+  --shadow-2: 0 6px 20px rgba(16, 24, 40, .10);
+  --shadow-3: 0 18px 48px rgba(16, 24, 40, .18);
+  color-scheme: light;
+}
+
+/* Chi chiede meno movimento al sistema non vede animazioni (accessibilità) */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0s; --dur-med: 0s; --dur-slow: 0s; }
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}
