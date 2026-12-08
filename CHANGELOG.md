@@ -4,6 +4,13 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.55.0 – 08/12/2026
+- **Registro operazioni**: ogni operazione ha colore e simbolo (+ Creato, ✎ Modificato, ✕ Eliminato). Le righe si aprono anche da tastiera e il titolo sta sopra le schede "Operazioni" e "Controlli di coerenza".
+- **Utenti e permessi**: lo stato "✓ Attivo" è verde e "– Disattivato" grigio, ben distinti dal ruolo.
+- **Le Mans Ultimate (area pilota)**: le risposte "✓ Ci sono", "? Forse", "✕ No" usano i colori del tema e sono pulsanti grandi, comodi da toccare. Le date hanno il giorno della settimana e, se non ci sono eventi, la pagina spiega cosa comparirà.
+- **Impostazioni**: mentre scrivi la nuova password vedi se è lunga almeno 10 caratteri e se le due coincidono. Le scelte dell'avatar (iniziali, icone, colori) dicono quale è selezionata anche a chi usa il lettore di schermo.
+- **Controlli di coerenza**: il messaggio "nessuna discrepanza" ora si legge anche nel tema scuro (prima era chiaro su chiaro).
+
 ### 0.54.0 – 08/12/2026
 - **Calendario più chiaro**: ogni evento mostra lo stato con colore, simbolo e testo (○ In programma, ✓ Disputato, ↻ Rinviato, ✕ Annullato). La data ha anche il giorno della settimana, il prossimo evento è in evidenza in alto e nell'elenco, gli eventi passati sono attenuati. Per lo staff, una gara passata ma ancora "In programma" mostra "! Da aggiornare", accanto al pulsante "✓ Disputato".
 - **Calendario nell'area pilota**: su telefono ora è un elenco compatto (giorno grande a sinistra, gara e orario al centro, stato sotto) al posto delle schede lunghe. Lo sfondo della pagina arriva sempre in fondo allo schermo.
