@@ -41,6 +41,10 @@ function makeData(who) {
     pilota_me: () => ({ driver: { id: 'd4', nickname: 'TST Nebbia', platform: 'PC', games: ['f1'] }, entries: [{ season_id: 's1', category_id: 'cat1', season_status: 'active', team_id: 't4', race_number: 44 }], licence: [] }),
     pilota_calendar: () => events.map((e) => ({ id: e.id, category_id: e.category_id, category_code: cats.find((c) => c.id === e.category_id)?.code, round: e.round_number, title: e.title,
       starts_on: e.starts_on, ends_on: null, start_time: e.start_time, status: e.status, has_sprint: e.has_sprint, circuit: null, stream_url: null, vod_url: null })),
+    pilota_lmu: () => [
+      { id: 'l1', name: 'Bahrain 8 Ore', status: 'scheduled', race_day: '2026-12-19', week_start: '2026-12-15', duration_hours: 8, track: 'Bahrain', official_url: null, counts: { yes: 6, maybe: 2 },
+        mine: { status: 'yes', class: 'GT3', slots: ['Sab 15:00'] }, classes: ['Hypercar', 'LMP2', 'GT3'], slots: ['Sab 15:00', 'Dom 03:00'], crews: [{ name: 'DSP #1', car_number: 91, class: 'GT3', car_model: 'Porsche 911 GT3 R', slot: 'Sab 15:00', members: ['TST Nebbia', 'TST Brina'], is_mine: true }] },
+      { id: 'l2', name: 'Sebring 12 Ore', status: 'completed', race_day: '2026-11-21', week_start: '2026-11-17', duration_hours: 12, track: 'Sebring', counts: { yes: 9, maybe: 0 }, mine: null, classes: [], slots: [], crews: [] }],
     pilota_seasons: () => [{ id: 's1', name: 'Season 1', championship: 'DSP F1 26', status: 'active' }],
     driver_career: (b) => ({ driver: { id: b.p_driver, nickname: 'TST Nebbia', active: true, aliases: ['Nebbia'] }, titles: [{ kind: 'driver', category: 'F1', year: 2022, season_label: 'Season 1', team: 'Scuderia Ferrari HP', to_verify: false }], wins_history: [{ category: 'F1', year: 2022, season_label: 'Season 1', wins: 7 }], wins_history_total: 7,
       totals: { races: 7, sprints: 2, wins: 0, podiums: 2, top10: 7, poles: 0, fastest_laps: 1, dotr: 0, points: 132, dnf: 0, dnp: 0, dsq: 0, avg_finish: 5.1, avg_grid: 6.0, positions_gained: 4, as_official: 7, as_wild_card: 0, as_substitute: 0, first_race: '2026-09-01' },
