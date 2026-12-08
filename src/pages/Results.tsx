@@ -13,6 +13,7 @@ import { buildTable, type TableKind } from "../lib/tables";
 import { itDate, useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
+import { Badge } from "../components/ui";
 import Modal, { ConfirmModal } from "../components/Modal";
 import { HowTo } from "../components/PhoneFold";
 import { checkGp, eventForGp, gpLabel, type GpCheck } from "../lib/gpMatch";
@@ -64,6 +65,8 @@ export default function Results() {
   const [kind, setKind] = useState<"race" | "sprint">("race");
   const [session, setSession] = useState<Row | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
+  // com'era la tabella all'ultimo caricamento dal database: serve a sapere se ci sono modifiche non salvate
+  const [savedSnap, setSavedSnap] = useState("");
   const [meta, setMeta] = useState<Row>({});
   const [classif, setClassif] = useState<Row[]>([]);
   const [adjs, setAdjs] = useState<Row[]>([]);
@@ -110,18 +113,20 @@ export default function Results() {
     const { data: ss } = await supabase.from("sessions").select("*").eq("event_id", eventId).eq("kind", kind).maybeSingle();
     setSession(ss ?? null);
     setMeta(ss ?? {});
-    if (!ss) { setLines([]); setClassif([]); setAdjs([]); setLoadedKey(key); return; }
+    if (!ss) { setLines([]); setSavedSnap(JSON.stringify({ lines: [], meta: {} })); setClassif([]); setAdjs([]); setLoadedKey(key); return; }
     const [{ data: rs }, { data: cl }] = await Promise.all([
       supabase.from("results").select("*").eq("session_id", ss.id).order("finish_order"),
       supabase.rpc("session_classification", { p_session: ss.id }),
     ]);
     const res = (rs ?? []) as Row[];
-    setLines(res.map((r) => ({
+    const loaded: Line[] = res.map((r) => ({
       id: r.id, version: r.version, driver_id: r.driver_id, team_id: r.team_id ?? "", role: r.role,
       gap_text: r.gap_text ?? "", grid: r.grid?.toString() ?? "", pits: r.pits?.toString() ?? "",
       game_penalty: r.game_penalty ?? "", png_points: r.png_points?.toString() ?? "", notes: r.notes ?? "",
       laps: r.laps_done?.toString() ?? "",
-    })));
+    }));
+    setLines(loaded);
+    setSavedSnap(JSON.stringify({ lines: loaded, meta: ss }));
     setClassif((cl ?? []) as Row[]);
     if (res.length) {
       const { data: ad } = await supabase.from("result_adjustments").select("*").in("result_id", res.map((r) => r.id)).order("created_at");
@@ -134,6 +139,7 @@ export default function Results() {
   const driverName = (id: unknown) => drivers.rows.find((d) => d.id === id)?.nickname ?? "?";
   const team = (id: unknown) => teams.rows.find((t) => t.id === id);
   const official = session?.status === "official";
+  const dirty = !!loadedKey && !!session && JSON.stringify({ lines, meta }) !== savedSnap;
   const canEdit = official ? can("results", "approve") : can("results", session ? "update" : "create");
 
   // Avvisi (non bloccanti) sulle righe in modifica
@@ -357,9 +363,9 @@ export default function Results() {
   }
   const setLine = (i: number, patch: Partial<Line>) => setLines(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)));
 
-  async function save() {
-    if (!session) return;
-    if (lines.some((l) => !l.driver_id)) return setMsg({ ok: false, text: "Ogni riga deve avere un pilota (o eliminala)." });
+  async function save(): Promise<boolean> {
+    if (!session) return false;
+    if (lines.some((l) => !l.driver_id)) { setMsg({ ok: false, text: "Ogni riga deve avere un pilota (o eliminala)." }); return false; }
     setBusy(true);
     setMsg(null);
     try {
@@ -399,20 +405,28 @@ export default function Results() {
         const ins = await supabase.from("driver_aliases").insert(a);
         if (!ins.error) learned.push(`"${a.alias}" = ${driverName(a.driver_id)}`);
       }
-      setMsg({ ok: true, text: `Risultato salvato. Classifica ricalcolata.${learned.length ? ` Ricordati i nomi del gioco: ${learned.join(", ")}.` : ""}` });
       await load();
+      setMsg({ ok: true, text: `Risultato salvato. Classifica ricalcolata.${learned.length ? ` Ricordati i nomi del gioco: ${learned.join(", ")}.` : ""}` });
+      return true;
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
+  // Provvisorio / ufficiale: cambia solo lo stato. Le righe in modifica (PNG letti, correzioni) restano;
+  // per "Rendi ufficiale" con modifiche non salvate si salva prima (prima la tabella si ricaricava e le perdeva).
   async function setOfficial(v: boolean) {
     if (!session) return;
-    const r = await supabase.from("sessions").update({ status: v ? "official" : "provisional" }).eq("id", session.id).select("id");
+    if (v && dirty) { if (!(await save())) return; }
+    const r = await supabase.from("sessions").update({ status: v ? "official" : "provisional" }).eq("id", session.id).select("*").single();
     if (r.error) return setMsg({ ok: false, text: r.error.message });
-    await load();
+    setSession(r.data as Row);
+    const { data: cl } = await supabase.rpc("session_classification", { p_session: session.id });
+    setClassif((cl ?? []) as Row[]);
+    if (!v && dirty) setMsg({ ok: false, text: "Risultato riportato a provvisorio. Le modifiche non sono ancora salvate: premi Salva risultato." });
     if (v && autoDiscord && (resultChannels.length || standingsChannels.length)) await publishOfficial(session.id as string);
   }
 
@@ -563,7 +577,7 @@ export default function Results() {
             <input type="checkbox" checked={useAi} disabled={!!ocr} onChange={(e) => toggleAi(e.target.checked)} /> Controllo con l'IA (secondo lettore)
           </label>
           <p className="small-note">{useAi
-            ? "Oltre alla lettura sul dispositivo, la tabella viene inviata all'IA (Groq, o Google Gemini di riserva) e le due letture si confrontano: dove non coincidono compare un avviso. Le immagini non vengono salvate."
+            ? "Se la lettura sul dispositivo ha dubbi (caselle vuote, distacchi fuori ordine, righe perse), la tabella viene inviata all'IA (Groq, o Google Gemini di riserva) e le due letture si confrontano: dove non coincidono compare un avviso. Le immagini non vengono salvate."
             : "Solo lettura sul dispositivo: nessuna immagine esce dall'app."}</p>
           {ocr && ocr.done === 0 && <p className="small-note">La prima lettura prepara il riconoscimento del testo: può richiedere qualche secondo in più.</p>}
         </div>
@@ -608,6 +622,7 @@ export default function Results() {
                   <button className="btn" onClick={() => void publishOfficial(session.id as string)}>Ripubblica su Discord</button>
                 )}
                 <button className="btn" onClick={() => void setOfficial(!official)}>{official ? "Riporta a provvisorio" : "Rendi ufficiale"}</button>
+                {canEdit && dirty && <span role="status" style={{ alignSelf: "center" }}><Badge tone="warning" dot>Modifiche non salvate</Badge></span>}
                 {canEdit && <button className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? "Salvataggio…" : "Salva risultato"}</button>}
               </div>
             )}

@@ -5,7 +5,7 @@
 //   resta quella dell'OCR; in tutti e due i casi c'è un avviso con i due valori, da controllare sul PNG;
 // - il nome letto dall'IA si usa come secondo nome per abbinare il pilota (vince il più simile a un iscritto);
 // - righe che solo l'IA ha letto: si aggiungono, con avviso.
-import { cleanTime, gapBounds, gapMs, okLap, okNum, okTime, parsePenalty } from "./gameTable";
+import { cleanTime, gapBounds, gapMs, gapOutliers, okLap, okNum, okTime, parsePenalty } from "./gameTable";
 import type { OcrRow } from "./ocr";
 
 export type AiRow = { pos?: unknown; driver?: unknown; team?: unknown; grid?: unknown; pits?: unknown; best?: unknown; time?: unknown; points?: unknown };
@@ -14,8 +14,31 @@ export type AiAwards = { winner?: unknown; fastest?: unknown; dotd?: unknown };
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const int = (v: unknown) => { const s = str(v).replace(/\D/g, ""); return okNum(s) ? String(Number(s)) : ""; };
 
+// Risposta compatta dell'IA: una riga = [pos, pilota, griglia, soste, migliore, tempo, punti]
+export type AiRowCompact = unknown[];
+const fromCompact = (a: AiRow | AiRowCompact): AiRow =>
+  Array.isArray(a) ? { pos: a[0], driver: a[1], grid: a[2], pits: a[3], best: a[4], time: a[5], points: a[6] } : a;
+
+// Quando serve l'IA: solo se la lettura sul dispositivo ha dubbi (così si risparmiano tempo e richieste,
+// che con il piano gratuito sono limitate al minuto). Restituisce i motivi; vuoto = lettura completa.
+export function needsAiCheck(rows: OcrRow[], rowsSeen: number): string[] {
+  const why: string[] = [];
+  if (rows.length < rowsSeen) why.push("righe non lette");
+  rows.forEach((r) => {
+    const first = r.pos === 1;
+    const out = /^(DNF|DSQ|DNP)$/.test(r.gap);
+    if (!okNum(r.grid) || !okNum(r.pit) || !okNum(r.points)) why.push(`${r.pos}: numeri`);
+    if (!okLap(r.best ?? "") && !out) why.push(`${r.pos}: giro migliore`);
+    if (!okTime(r.gap, first) && !r.penalty) why.push(`${r.pos}: distacco`);
+    if (r.driver.replace(/[^A-Za-z0-9]/g, "").length < 3) why.push(`${r.pos}: nome`);
+  });
+  if (gapOutliers(rows.map((r) => r.gap), rows.map((r) => r.pos ?? 0)).length) why.push("distacchi fuori ordine");
+  return why;
+}
+
 // Una riga dell'IA nella stessa forma di quelle dell'OCR
-export function aiToRow(a: AiRow): OcrRow | null {
+export function aiToRow(raw: AiRow | AiRowCompact): OcrRow | null {
+  const a = fromCompact(raw);
   const pos = Number(int(a.pos));
   if (!pos) return null;
   const rawTime = str(a.time);
@@ -30,7 +53,7 @@ export function aiToRow(a: AiRow): OcrRow | null {
   };
 }
 
-export function applyAiRows(ocr: OcrRow[], aiRaw: AiRow[], model: string): { rows: OcrRow[]; notes: string[] } {
+export function applyAiRows(ocr: OcrRow[], aiRaw: (AiRow | AiRowCompact)[], model: string): { rows: OcrRow[]; notes: string[] } {
   const ai = aiRaw.map(aiToRow).filter((x): x is OcrRow => !!x);
   if (!ai.length) return { rows: ocr, notes: [] };
   const byPos = new Map(ai.map((r) => [r.pos!, r]));

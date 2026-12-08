@@ -58,3 +58,22 @@ describe("applyAiAwards", () => {
       .toEqual({ winner: ["A", "od A"], fastest: [], dotd: ["B", "4 B ag", "SCUDERIA"] });
   });
 });
+
+describe("risposta compatta e quando serve l'IA", () => {
+  it("legge le righe compatte [pos, pilota, griglia, soste, migliore, tempo, punti]", () => {
+    expect(aiToRow([6, "PilotaC", 14, 2, "1:21,062", "+14,199", 8])).toMatchObject({ pos: 6, driver: "PilotaC", grid: "14", pit: "2", best: "1:21,062", gap: "+14,199", points: "8" });
+    expect(applyAiRows([row({ pos: 1, driver: "A", grid: "", pit: "2", best: "1:20,000", gap: "40:00,000", points: "25" })], [[1, "A", 1, 2, "1:20,000", "40:00,000", 25]], "Groq").rows[0].grid).toBe("1");
+  });
+  it("lettura completa: niente IA; dubbi: IA con i motivi", async () => {
+    const { needsAiCheck } = await import("./aiCheck");
+    const ok = [
+      row({ pos: 1, driver: "PilotaA", grid: "1", pit: "2", best: "1:20,000", gap: "40:00,000", points: "25" }),
+      row({ pos: 2, driver: "PilotaB", grid: "2", pit: "1", best: "1:20,500", gap: "", penalty: "+3 Sec", points: "18" }),
+      row({ pos: 3, driver: "PilotaC", grid: "3", pit: "0", best: "", gap: "DNF", points: "0" }),
+    ];
+    expect(needsAiCheck(ok, 3)).toEqual([]);
+    expect(needsAiCheck(ok, 4)).toEqual(["righe non lette"]);
+    expect(needsAiCheck([{ ...ok[0] }, { ...ok[1], grid: "" }, ok[2]], 3)).toEqual(["2: numeri"]);
+    expect(needsAiCheck([ok[0], { ...ok[1], gap: "+9,000", penalty: "" }, { ...ok[2], gap: "+5,000", best: "1:21,000" }], 3)).toEqual(["distacchi fuori ordine"]);
+  });
+});

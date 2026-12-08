@@ -23,8 +23,8 @@ const json = (status: number, body: unknown) =>
 const GROQ_MODEL = "qwen/qwen3.8-27b";
 const GEMINI_MODEL = "gemini-3.8-flash";
 const MAX_IMAGE_CHARS = 4_000_000;     // circa 3 MB di immagine
-const TIME_BUDGET_MS = 60_000;         // l'app non aspetta oltre: dopo continua con il solo OCR
-const PRIMARY_TIMEOUT_MS = 30_000;
+const TIME_BUDGET_MS = 40_000;         // l'app aspetta al massimo 45 s: dopo continua con il solo OCR
+const PRIMARY_TIMEOUT_MS = 20_000;
 
 const PROMPTS: Record<string, string> = {
   race: `Questa immagine è la classifica finale di una sessione del videogioco F1 (in italiano).
@@ -36,7 +36,8 @@ Trascrivi OGNI riga visibile, dall'alto in basso, ESATTAMENTE come è scritta (n
 - "best": il giro migliore ("1:20,495"), "" se non c'è.
 - numeri interi per pos, grid, pits, points; null se la casella non si legge.
 Se una casella non si legge con certezza, metti null (numeri) o "" (testi).
-Rispondi SOLO con JSON: {"rows":[{"pos":1,"driver":"...","team":"...","grid":1,"pits":2,"best":"1:20,495","time":"42:34,350","points":25}]}`,
+Ogni riga è un elenco di 7 valori in quest'ordine: [pos, driver, grid, pits, best, time, points] (la scuderia non serve).
+Rispondi SOLO con JSON compatto: {"rows":[[1,"Nome",1,2,"1:20,495","42:34,350",25],[2,"Nome",5,1,"1:20,718","+0,511",18]]}`,
   awards: `Questa immagine è la schermata dei premi di fine gara del videogioco F1 (in italiano): cinque riquadri da sinistra a destra,
 VITTORIA, GIRO PIÙ VELOCE, PILOTA DEL GIORNO, MAGGIOR NUMERO DI SORPASSI, PILOTA PIÙ LEALE. In ogni riquadro c'è il nome del pilota
 (sopra la scuderia scritta in maiuscolo). Trascrivi i nomi ESATTAMENTE come sono scritti (senza simboli), "" se non si legge.
@@ -94,9 +95,9 @@ Deno.serve(async (req) => {
       const p = providers[i];
       const left = TIME_BUDGET_MS - (Date.now() - startedAt) - 1_000;
       if (left < 5_000) break;
-      const timeout = i === providers.length - 1 ? left : Math.min(PRIMARY_TIMEOUT_MS, left - 15_000);
+      const timeout = i === providers.length - 1 ? left : Math.min(PRIMARY_TIMEOUT_MS, left - 12_000);
       const payload = p.name === "gemini"
-        ? { contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType: mm[1], data: mm[2] } }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } }
+        ? { contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType: mm[1], data: mm[2] } }] }], generationConfig: { responseMimeType: "application/json", temperature: 0, thinkingConfig: { thinkingLevel: "low" } } }
         : { model: GROQ_MODEL, temperature: 0, reasoning_format: "hidden", response_format: { type: "json_object" },
             messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: image } }] }] };
       try {
@@ -107,12 +108,30 @@ Deno.serve(async (req) => {
           signal: AbortSignal.timeout(Math.max(5_000, timeout)),
         });
         // modello che non accetta l'impostazione del ragionamento: si riprova senza
+        if (res.status === 400 && p.name === "gemini") {
+          const t = await res.text();
+          if (/thinking/i.test(t)) {
+            delete ((payload as { generationConfig: Record<string, unknown> }).generationConfig).thinkingConfig;
+            res = await fetch(p.url, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": p.key }, body: JSON.stringify(payload), signal: AbortSignal.timeout(Math.max(5_000, timeout)) });
+          } else { console.error(`${p.label} 400`, t.slice(0, 800)); errors.push(`${p.label}: errore 400`); continue; }
+        }
         if (res.status === 400 && p.name === "groq") {
           const t = await res.text();
           if (/reasoning/i.test(t)) {
             delete (payload as Record<string, unknown>).reasoning_format;
             res = await fetch(p.url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${p.key}` }, body: JSON.stringify(payload), signal: AbortSignal.timeout(Math.max(5_000, timeout)) });
           } else { console.error(`${p.label} 400`, t.slice(0, 800)); errors.push(`${p.label}: errore 400`); continue; }
+        }
+        // limite al minuto del piano gratuito di Groq: se chiede di aspettare pochi secondi conviene aspettare
+        // e riprovare lui (risponde in 2-3 s), invece di passare alla riserva, spesso sovraccarica
+        if (res.status === 429 && p.name === "groq") {
+          const t = await res.text();
+          const sec = Number(/try again in ([\d.]+)\s*s/i.exec(t)?.[1] ?? res.headers.get("retry-after"));
+          console.error(`${p.label} 429`, t.slice(0, 300));
+          if (Number.isFinite(sec) && sec > 0 && sec <= 10 && TIME_BUDGET_MS - (Date.now() - startedAt) > sec * 1000 + 15_000) {
+            await new Promise((ok) => setTimeout(ok, Math.ceil(sec * 1000) + 300));
+            res = await fetch(p.url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${p.key}` }, body: JSON.stringify(payload), signal: AbortSignal.timeout(15_000) });
+          } else { errors.push(`${p.label}: limite di richieste al minuto`); continue; }
         }
         if (!res.ok) { console.error(`${p.label} HTTP`, res.status, (await res.text()).slice(0, 800)); errors.push(`${p.label}: errore ${res.status}`); continue; }
         // deno-lint-ignore no-explicit-any
