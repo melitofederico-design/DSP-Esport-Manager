@@ -4,6 +4,12 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.57.1 – 08/12/2026
+- **Risultati di gara, salvataggio**: "Riporta a provvisorio" e "Rendi ufficiale" ricaricavano la tabella e **cancellavano senza dirlo le righe appena lette dai PNG**, così "Salva" riscriveva il risultato vecchio e la classifica non cambiava. Ora le righe in modifica restano; "Rendi ufficiale" con modifiche non salvate prima salva.
+- Accanto a "Salva risultato" compare **"Modifiche non salvate"** finché le righe lette o corrette non sono nel database.
+- **Più veloce**: l'IA viene chiamata **solo quando la lettura sul dispositivo ha dubbi** (caselle vuote, distacchi fuori ordine, righe perse). Se la lettura è completa non si aspetta nessuno. Quando serve, l'IA risponde in pochi secondi; se è occupata, dopo al massimo 45 secondi si continua senza.
+- **Telefono**: i PNG si leggono uno alla volta (insieme la memoria del telefono non bastava e una schermata poteva risultare vuota). Sul computer restano letti insieme.
+
 ### 0.57.0 – 08/12/2026
 - **Risultati di gara, controllo con l'IA**: mentre l'app legge i PNG, la tabella (e la schermata dei premi) viene letta anche dall'IA (Groq, con Google Gemini di riserva). Le due letture si confrontano:
   - dove l'app non riusciva a leggere una casella, si usa quella dell'IA (con un avviso);

@@ -3,7 +3,7 @@
 import type { Worker } from "tesseract.js";   // la libreria si carica solo alla prima lettura di un PNG
 import { assignPositions, awardLines, cellBoxes, findAwardColumns, findAwardPanels, gapBounds, gapMs, gapOutliers, type AwardColumn, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, QUALI_NAME_FROM, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
 import { gpOfTitle } from "./gpMatch";
-import { applyAiAwards, applyAiRows, type AiAwards, type AiRow } from "./aiCheck";
+import { applyAiAwards, applyAiRows, needsAiCheck, type AiAwards, type AiRow } from "./aiCheck";
 
 type Box = [number, number, number, number]; // x0, y0, x1, y1 in pixel del modello
 type Layout = {
@@ -56,7 +56,10 @@ export type AiReader = (kind: "race" | "awards", image: string) => Promise<{ ok:
 
 // Più lettori di testo insieme: con più PNG ognuno ne legge uno (2-3 alla volta, secondo i processori del
 // dispositivo). Ogni lettore resta pronto per le letture successive.
-const MAX_WORKERS = Math.max(1, Math.min(3, Math.floor((globalThis.navigator?.hardwareConcurrency ?? 2) / 2)));
+// Sul telefono (Android) un lettore solo: con più lettori insieme la memoria non basta e le letture
+// tornano vuote (prova DSP dell'08/12/2026)
+const IS_ANDROID = /Android/i.test(globalThis.navigator?.userAgent ?? "");
+const MAX_WORKERS = IS_ANDROID ? 1 : Math.max(1, Math.min(3, Math.floor((globalThis.navigator?.hardwareConcurrency ?? 2) / 2)));
 const idle: Worker[] = [];
 const waiting: ((w: Worker) => void)[] = [];
 let created = 0;
@@ -238,7 +241,6 @@ async function readQualifying(img: HTMLImageElement, w: Worker, words: Word[], q
 // tutte le righe trovate; quale sia il nome del pilota lo decide il confronto con gli iscritti.
 async function readAwards(img: HTMLImageElement, w: Worker, words: Word[], cols: AwardColumn[],
   onProgress?: (done: number, total: number) => void, ai?: AiReader): Promise<OcrResult> {
-  const aiCall = ai ? startAi(ai, "awards", jpeg(img, [0, 0, img.naturalWidth, img.naturalHeight], 1600)) : null;
   let out = { winner: [] as string[], fastest: [] as string[], dotd: [] as string[] };
   const useful = cols.filter((c) => c.key === "winner" || c.key === "fastest" || c.key === "dotd");
   await w.setParameters({ tessedit_pageseg_mode: PSM_SPARSE, tessedit_char_whitelist: "" });
@@ -253,7 +255,8 @@ async function readAwards(img: HTMLImageElement, w: Worker, words: Word[], cols:
     onProgress?.(i + 1, useful.length);
   }
   const notes: string[] = [];
-  const r = await aiCall;
+  // l'IA solo se nel riquadro del pilota del giorno non si legge niente
+  const r = ai && !out.dotd.length ? await startAi(ai, "awards", jpeg(img, [0, 0, img.naturalWidth, img.naturalHeight], 1600)) : null;
   if (r?.ok) out = applyAiAwards(out, r.data as AiAwards);
   else if (r) notes.push(`Controllo con l'IA non disponibile per i premi: ${r.error}. Usata solo la lettura sul dispositivo.`);
   return { format: "game", kind: "awards", series: null, gp: null, rows: [], pole: null, fastestLap: null, driverOfTheRace: out.dotd[0] ?? null, awards: out, notes };
@@ -315,8 +318,6 @@ async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd
   onProgress?: (done: number, total: number) => void, ai?: AiReader): Promise<OcrResult> {
   const { ys, pitch } = findRows(words, hd, img.naturalHeight);
   if (!ys.length) throw new Error("Tabella trovata, ma nessuna riga leggibile.");
-  // l'IA legge il ritaglio della tabella (intestazioni comprese) mentre l'OCR legge le caselle
-  const aiCall = ai ? startAi(ai, "race", jpeg(img, [hd.pos.x0 - pitch * 0.6, hd.pos.y0 - pitch * 0.5, hd.pts.x1 + pitch * 0.6, ys[ys.length - 1] + pitch * 0.6], 2000)) : null;
   const boxes = ys.map((y) => {
     const b = cellBoxes(hd, y, pitch);
     b.drv[0] = nameStart(hd, pitch, (x) => columnMax(img, x, y - pitch * 0.3, y + pitch * 0.3));
@@ -407,7 +408,9 @@ async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd
   })));
   const { kind, series, gp } = parseTitle(words, hd);
   const notes: string[] = [];
-  const r = await aiCall;
+  // l'IA (ritaglio della tabella con le intestazioni) solo se la lettura sul dispositivo ha dubbi
+  const why = ai ? needsAiCheck(rows, ys.length) : [];
+  const r = ai && why.length ? await startAi(ai, "race", jpeg(img, [hd.pos.x0 - pitch * 0.6, hd.pos.y0 - pitch * 0.5, hd.pts.x1 + pitch * 0.6, ys[ys.length - 1] + pitch * 0.6], 2000)) : null;
   if (r?.ok && Array.isArray(r.data.rows)) {
     const m = applyAiRows(rows, r.data.rows as AiRow[], r.model);
     rows = m.rows; notes.push(...m.notes);
@@ -437,9 +440,9 @@ function jpeg(img: HTMLImageElement, b: Box, maxSide: number): string {
   return c.toDataURL("image/jpeg", 0.92);
 }
 
-// Chiamata all'IA che non fa mai fallire la lettura: errore o attesa oltre 70 s = solo OCR
+// Chiamata all'IA che non fa mai fallire la lettura: errore o attesa oltre 45 s = solo OCR
 function startAi(ai: AiReader, kind: "race" | "awards", image: string): ReturnType<AiReader> {
-  const timeout = new Promise<{ ok: false; error: string }>((ok) => setTimeout(() => ok({ ok: false, error: "nessuna risposta in tempo" }), 70_000));
+  const timeout = new Promise<{ ok: false; error: string }>((ok) => setTimeout(() => ok({ ok: false, error: "nessuna risposta in tempo" }), 45_000));
   return Promise.race([ai(kind, image).catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) })), timeout]);
 }
 
