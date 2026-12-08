@@ -54,7 +54,7 @@ export function parseEvents(html: string, url: string): Ev[] {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Gare online ufficiali (giornaliere): home di RaceControl.gg, la piattaforma ufficiale di Le Mans Ultimate.
+// Gare online ufficiali (giornaliere): home di RaceControl.gg (se non dà orari, si usa LMU Helper, più sotto), la piattaforma ufficiale di Le Mans Ultimate.
 // Ogni scheda ha livello, nome, durata, circuito e gli orari di partenza.
 // ---------------------------------------------------------------------------------------------
 const RACECONTROL = "https://racecontrol.gg/";
@@ -101,19 +101,108 @@ export function parseDailyRaces(html: string): Daily[] {
   return out.filter((e, i) => out.findIndex((x) => x.tier === e.tier && x.name === e.name && x.starts_at === e.starts_at) === i);
 }
 
-async function syncOnline(db: ReturnType<typeof createClient>): Promise<string> {
+// ---------------------------------------------------------------------------------------------
+// Fonte di riserva: LMU Helper (lmuhelper.com), sito gratuito e non ufficiale che trascrive il calendario
+// pubblicato ogni settimana sul Discord ufficiale di Le Mans Ultimate (robots.txt: consentito).
+// La pagina contiene i dati della settimana (serie, circuiti, durata, ogni quanti minuti parte una gara
+// e l'ordine di rotazione per livello). Gli orari si calcolano come fa il sito stesso:
+// ogni livello parte a intervalli fissi (sfasati di 0, 10 e 25 minuti) e le serie si alternano nell'ordine
+// della rotazione. Si usano solo i livelli con la rotazione confermata: mai orari inventati.
+// ---------------------------------------------------------------------------------------------
+const LMUHELPER = "https://lmuhelper.com/";
+const TIER_OFFSET: Record<string, number> = { beginner: 0, intermediate: 10, advanced: 25 };
+type HelperSeries = { id: string; kind: string; name: string; tier?: string; trackName?: string; trackVariant?: string; raceMinutes?: number | null; startEveryMinutes?: number };
+type HelperWeek = { weekStart: string; series: HelperSeries[]; dailyRotation?: Record<string, string[] | undefined> };
+
+/** Estrae le settimane dai dati che Next.js mette nella pagina (self.__next_f.push). */
+export function helperWeeks(html: string): HelperWeek[] {
+  let txt = "";
+  for (const m of html.matchAll(/self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g)) {
+    try { txt += JSON.parse(`"${m[1]}"`); } catch { /* pezzo non leggibile */ }
+  }
+  const i = txt.indexOf('{"weeks":[');
+  if (i < 0) return [];
+  // fine dell'oggetto: si contano le parentesi fuori dalle stringhe
+  let depth = 0, inStr = false, esc = false, end = -1;
+  for (let k = i; k < txt.length; k++) {
+    const ch = txt[k];
+    if (inStr) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') inStr = true;
+    else if (ch === "{" || ch === "[") depth++;
+    else if (ch === "}" || ch === "]") { depth--; if (depth === 0) { end = k + 1; break; } }
+  }
+  if (end < 0) return [];
+  try {
+    const weeks = (JSON.parse(txt.slice(i, end)) as { weeks?: HelperWeek[] }).weeks;
+    return Array.isArray(weeks) ? weeks.filter((w) => /^\d{4}-\d{2}-\d{2}$/.test(w?.weekStart ?? "") && Array.isArray(w.series)) : [];
+  } catch { return []; }
+}
+
+/** Partenze delle gare giornaliere tra `from` e `to` (solo livelli con rotazione confermata). */
+export function helperDailyRaces(weeks: HelperWeek[], from: Date, to: Date): Daily[] {
+  const out: Daily[] = [];
+  const a = from.getTime(), b = to.getTime();
+  for (const w of weeks) {
+    const ws = Date.parse(`${w.weekStart}T00:00:00Z`), we = ws + 7 * 864e5;
+    const lo = Math.max(a, ws), hi = Math.min(b, we);
+    if (lo >= hi) continue;
+    for (const tier of Object.keys(TIER_OFFSET)) {
+      const order = w.dailyRotation?.[tier];
+      if (!order?.length) continue;
+      const list = order.map((id) => w.series.find((s) => s.id === id && s.kind === "daily" && s.tier === tier)).filter((s): s is HelperSeries => !!s);
+      if (!list.length || list.length !== order.length) continue;
+      const step = list.find((s) => s.startEveryMinutes)?.startEveryMinutes;
+      if (!step || step < 5) continue;
+      const off = TIER_OFFSET[tier];
+      let m = Math.ceil((lo / 6e4 - off) / step) * step + off;
+      for (; m * 6e4 < hi; m += step) {
+        const s = list[(((Math.floor((m - off) / step)) % list.length) + list.length) % list.length];
+        out.push({
+          tier, name: s.name,
+          track: s.trackName ? (s.trackVariant && s.trackVariant !== "WEC" ? `${s.trackName} (${s.trackVariant})` : s.trackName) : null,
+          duration_min: s.raceMinutes ?? null,
+          starts_at: new Date(m * 6e4).toISOString(),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+async function readRaceControl(): Promise<{ races: Daily[]; note: string }> {
   try {
     const r = await fetch(RACECONTROL, { headers: { "User-Agent": "DSP-eSport-Manager" } });
-    if (!r.ok) return `gare online: RaceControl.gg ha risposto ${r.status}`;
+    if (!r.ok) return { races: [], note: `RaceControl.gg ha risposto ${r.status}` };
     const races = parseDailyRaces(await r.text());
-    if (!races.length) return "gare online: nessuna gara riconosciuta (la pagina potrebbe aver cambiato formato)";
+    return { races, note: races.length ? "" : "RaceControl.gg: nessuna gara riconosciuta" };
+  } catch (e) { return { races: [], note: `RaceControl.gg: ${(e as Error).message}` }; }
+}
+
+async function readLmuHelper(): Promise<{ races: Daily[]; note: string }> {
+  try {
+    const r = await fetch(LMUHELPER, { headers: { "User-Agent": "DSP-eSport-Manager" } });
+    if (!r.ok) return { races: [], note: `LMU Helper ha risposto ${r.status}` };
+    const now = new Date();
+    const races = helperDailyRaces(helperWeeks(await r.text()), now, new Date(now.getTime() + 30 * 3600e3));
+    return { races, note: races.length ? "" : "LMU Helper: nessuna gara riconosciuta" };
+  } catch (e) { return { races: [], note: `LMU Helper: ${(e as Error).message}` }; }
+}
+
+async function syncOnline(db: ReturnType<typeof createClient>): Promise<string> {
+  try {
+    // prima la piattaforma ufficiale; se non dà orari, la fonte di riserva
+    let src = "RaceControl.gg", got = await readRaceControl();
+    const notes = got.note ? [got.note] : [];
+    if (!got.races.length) { src = "LMU Helper (calendario del Discord ufficiale)"; got = await readLmuHelper(); if (got.note) notes.push(got.note); }
+    const races = got.races;
+    if (!races.length) return `gare online: nessuna gara riconosciuta (${notes.join("; ")})`;
     // l'elenco della pagina sostituisce quello precedente per le gare future (orari cambiati o tolti)
     await db.from("lmu_online_races").delete().gte("starts_at", new Date().toISOString());
     const { error } = await db.from("lmu_online_races").upsert(races, { onConflict: "tier,name,starts_at" });
     if (error) return `gare online: ${error.message}`;
     // pulizia: via le gare finite da più di un giorno
     await db.from("lmu_online_races").delete().lt("starts_at", new Date(Date.now() - 864e5).toISOString());
-    return `${races.length} orari di gare online letti da RaceControl.gg`;
+    return `${races.length} orari di gare online letti da ${src}`;
   } catch (e) { return `gare online: ${(e as Error).message}`; }
 }
 
