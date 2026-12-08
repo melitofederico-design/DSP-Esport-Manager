@@ -4,6 +4,13 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.48.0 – 08/12/2026
+- **Assenze e sostituti su Discord**: per ogni gara il bot DSP pubblica nel canale delle indisponibilità un messaggio con tre pulsanti: "Non ci sono", "Posso sostituire" e "Annulla la mia scelta". Non serve più scrivere l'assenza a mano: nome, team e ora vengono presi in automatico.
+- **La fila delle assenze**: il messaggio mostra a tutti gli assenti in ordine di segnalazione (con l'ora al secondo) e chi si è offerto per sostituire. **Chi segna prima l'assenza viene sostituito per primo**: il primo assente prende il primo sostituto o wild card che si è offerto, il secondo il secondo, e così via. Se un assente annulla, il suo sostituto passa da solo al prossimo assente.
+- **Prima volta su Discord**: chi usa i pulsanti per la prima volta scrive il proprio nickname. Lo staff conferma chi è in Race Control → Indisponibilità e assenze → "Nuovi piloti su Discord". La scelta conta dall'ora del primo clic, quindi nessuno perde il posto in fila.
+- **Area pilota**: in Indisponibilità il pulsante "Fila" mostra per ogni gara assenti e sostituti (la stessa lista di Discord). Il motivo dell'assenza lo vede solo lo staff.
+- **Staff**: in Race Control → Indisponibilità e assenze c'è la fila di ogni gara, il pulsante "Pubblica adesso su Discord" e si può aggiungere o togliere a mano chi può sostituire. L'amministratore accende il bot e indica il canale; il messaggio parte da solo 5 giorni prima della gara alle 18:00 (si può cambiare).
+
 ### 0.47.1 – 06/12/2026
 - **Sicurezza degli aggiornamenti su Windows**: l'app installa un aggiornamento solo se arriva davvero dallo spazio aggiornamenti di DSP. Il controllo ora è più severo. Nell'uso non cambia nulla.
 
