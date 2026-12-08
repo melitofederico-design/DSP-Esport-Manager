@@ -351,16 +351,15 @@ export default function Results() {
     if (dotd) setMeta((m) => ({ ...m, driver_of_the_race_id: dotd }));
     texts.push(dotd ? `Pilota del giorno dalla schermata dei premi: ${driverName(dotd)}.`
       : `Pilota del giorno non riconosciuto${r.awards.dotd[0] ? ` (letto "${r.awards.dotd[0]}")` : ""}: sceglilo a mano con "Modifica" in "Pole, giro veloce, pilota del giorno".`);
-    // il giro più veloce dei premi è quello assoluto: per il regolamento vale solo entro i primi N e classificato
+    // giro più veloce dai premi (chi l'ha fatto davvero): se è fuori dai primi N o ritirato il punto bonus
+    // non va a nessuno (lo calcola il database), e si avvisa una volta sola
+    if (fl && !fastestNow) setMeta((m) => (m.fastest_lap_driver_id ? m : { ...m, fastest_lap_driver_id: fl }));
+    if (fl && fastestNow && fl !== fastestNow) texts.push(`Attenzione: nei premi il giro più veloce è di ${driverName(fl)}, nella classifica di ${driverName(fastestNow)}. Controlla.`);
     const flIdx = fl ? ls.findIndex((l) => l.driver_id === fl) : -1;
-    const flValid = flIdx < 0 || fastestLapEligible(flIdx + 1, ls[flIdx].gap_text, kind === "race" ? flTopN : null);
     let flInfo = false;
-    if (fl && !flValid) {
+    if (flIdx >= 0 && !fastestLapEligible(flIdx + 1, ls[flIdx].gap_text, kind === "race" ? flTopN : null)) {
       flInfo = true;
-      texts.push(`Giro più veloce assoluto di ${driverName(fl)} (${outLabel(flIdx + 1, ls[flIdx].gap_text)}): non vale${flTopN ? ` (solo entro i primi ${flTopN})` : ""}, ${fastestNow ? `il giro veloce va a ${driverName(fastestNow)}` : "scegli a mano il più veloce tra i validi"}.`);
-    } else {
-      if (fl && !fastestNow) setMeta((m) => (m.fastest_lap_driver_id ? m : { ...m, fastest_lap_driver_id: fl }));
-      if (fl && fastestNow && fl !== fastestNow) texts.push(`Attenzione: nei premi il giro più veloce è di ${driverName(fl)}, nella classifica di ${driverName(fastestNow)}. Controlla.`);
+      texts.push(`Giro più veloce di ${driverName(fl)} (${outLabel(flIdx + 1, ls[flIdx].gap_text)}): ${flTopN ? `fuori dai primi ${flTopN}` : "non classificato"}, il punto bonus non va a nessuno.`);
     }
     const first = ls.find((l) => l.driver_id)?.driver_id;
     if (win && first && ls.length > 1 && win !== first) texts.push(`Attenzione: nei premi ha vinto ${driverName(win)}, nella classifica è primo ${driverName(first)}. La schermata dei premi è di questa gara?`);

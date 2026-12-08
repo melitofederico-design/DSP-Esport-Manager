@@ -4,6 +4,12 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.58.1 – 08/12/2026
+
+- **Giro veloce, regola corretta**: il giro veloce è di chi l'ha fatto davvero (il tempo in viola). Se quel pilota
+  è arrivato dall'11° posto in poi, o si è ritirato, il punto bonus **non va a nessuno**: non passa più al più veloce
+  tra i primi 10. Dopo la lettura dei PNG un messaggio lo spiega.
+
 ### 0.58.0 – 08/12/2026
 
 - **Lettura dei PNG molto più veloce sul telefono**: su Android ogni schermata la legge prima l'IA
