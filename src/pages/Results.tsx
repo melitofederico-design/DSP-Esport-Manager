@@ -5,7 +5,7 @@ import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { parseGap } from "../lib/gap";
 import { readResultImage, type AiReader } from "../lib/ocr";
-import { aliasesToLearn, driverCandidates, emptyLine, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, pickAward, roleFor, teamCandidates, type Line, type MergedRead } from "../lib/resultImport";
+import { aliasesToLearn, driverCandidates, emptyLine, fastestLapEligible, footerPicker, outLabel, lineWarnings, mergeReads, ocrRowsToLines, pickAward, roleFor, teamCandidates, type Line, type MergedRead } from "../lib/resultImport";
 import type { OcrResult } from "../lib/ocr";
 import { defaultMessage, listChannels, publishTable, type Channel } from "../lib/discord";
 import { CATEGORY_LOGOS } from "../lib/logos";
@@ -56,6 +56,9 @@ export default function Results() {
   const aliases = useRows("driver_aliases", "alias");
   const entries = useRows("entries", "race_number", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
   // iscrizioni di tutta la stagione (tutte le categorie): servono a riconoscere sostituti e wild card
+  // regola del giro veloce della stagione: vale solo entro i primi N (null = nessun limite)
+  const raceRule = useRows("scoring_rules", "session_kind", (q) => q.eq("season_id", s.seasonId).eq("session_kind", "race"), s.seasonId, !!s.seasonId);
+  const flTopN = (raceRule.rows[0]?.fastest_lap_top_n as number | null | undefined) ?? null;
   const seasonEntries = useRows("entries", "race_number", (q) => q.eq("season_id", s.seasonId), s.seasonId, !!s.seasonId);
   const catCode = (id: string) => String(cats.rows.find((c) => c.id === id)?.code ?? "altra categoria");
   const roleOf = (driverId: string) => roleFor(driverId, cat, seasonEntries.rows, catCode);
@@ -255,7 +258,7 @@ export default function Results() {
   }
 
   function applyReads(all: PngRead[], failed: string[], added: boolean) {
-    const r = mergeReads(all.map((x) => x.read));
+    const r = mergeReads(all.map((x) => x.read), { fastestTopN: kind === "race" ? flTopN : null });
     const driverCands = driverCandidates(drivers.rows, aliases.rows);
     // solo la schermata delle qualifiche e/o quella dei premi: si aggiornano pole e pilota del giorno, le righe restano come sono
     if (!r.rows.length && all.some((x) => x.read.kind === "qualifying" || x.read.kind === "awards")) {
@@ -272,7 +275,7 @@ export default function Results() {
       const a = applyAwards(r, inRace, driverCands, meta.fastest_lap_driver_id ?? "");
       texts.push(...a.texts);
       ok = ok && a.ok;
-      setMsg({ ok, text: [...texts, ...r.notes, failed.length ? `Non letti: ${failed.join(" ")}` : "", "Controlla e premi Salva risultato."].filter(Boolean).join(" ") });
+      setMsg({ ok, text: [...texts, ...(r.info ?? []), ...r.notes, failed.length ? `Non letti: ${failed.join(" ")}` : "", "Controlla e premi Salva risultato."].filter(Boolean).join(" ") });
       return;
     }
     const { lines: out, skipped } = ocrRowsToLines(r.rows, driverCands, teamCandidates(teams.rows), (id) => roleOf(id).role);
@@ -297,6 +300,7 @@ export default function Results() {
       r.series && r.series !== "F1" && catCode && r.series !== catCode.toUpperCase() ? `Attenzione: il PNG è di ${r.series.replace("F", "Formula ")}, ma hai selezionato la categoria ${catCode}.` : "",
       ...rolesSummary(out),
       ...aw.texts,
+      ...(aw.flInfo ? [] : r.info ?? []),
       ...r.notes,
       skipped.length ? `Ignorate righe senza pilota (${skipped.join(", ")}).` : "",
       failed.length ? `Non letti: ${failed.join(" ")}` : "",
@@ -308,7 +312,7 @@ export default function Results() {
 
   // Schermata dei premi di fine gara: il pilota del giorno si prende da lì (resta modificabile a mano);
   // vittoria e giro più veloce servono da controllo con la classifica. Si cerca tra i piloti della gara, se ci sono.
-  function applyAwards(r: MergedRead, ls: Line[], driverCands: ReturnType<typeof driverCandidates>, fastestNow: string): { texts: string[]; ok: boolean } {
+  function applyAwards(r: MergedRead, ls: Line[], driverCands: ReturnType<typeof driverCandidates>, fastestNow: string): { texts: string[]; ok: boolean; flInfo?: boolean } {
     if (!r.awards) return { texts: [], ok: true };
     const inRace = new Set(ls.map((l) => l.driver_id).filter(Boolean));
     const pool = inRace.size ? driverCands.filter((c) => inRace.has(c.value)) : driverCands;
@@ -319,11 +323,20 @@ export default function Results() {
     if (dotd) setMeta((m) => ({ ...m, driver_of_the_race_id: dotd }));
     texts.push(dotd ? `Pilota del giorno dalla schermata dei premi: ${driverName(dotd)}.`
       : `Pilota del giorno non riconosciuto${r.awards.dotd[0] ? ` (letto "${r.awards.dotd[0]}")` : ""}: sceglilo a mano con "Modifica" in "Pole, giro veloce, pilota del giorno".`);
-    if (fl && !fastestNow) setMeta((m) => (m.fastest_lap_driver_id ? m : { ...m, fastest_lap_driver_id: fl }));
-    if (fl && fastestNow && fl !== fastestNow) texts.push(`Attenzione: nei premi il giro più veloce è di ${driverName(fl)}, nella classifica di ${driverName(fastestNow)}. Controlla.`);
+    // il giro più veloce dei premi è quello assoluto: per il regolamento vale solo entro i primi N e classificato
+    const flIdx = fl ? ls.findIndex((l) => l.driver_id === fl) : -1;
+    const flValid = flIdx < 0 || fastestLapEligible(flIdx + 1, ls[flIdx].gap_text, kind === "race" ? flTopN : null);
+    let flInfo = false;
+    if (fl && !flValid) {
+      flInfo = true;
+      texts.push(`Giro più veloce assoluto di ${driverName(fl)} (${outLabel(flIdx + 1, ls[flIdx].gap_text)}): non vale${flTopN ? ` (solo entro i primi ${flTopN})` : ""}, ${fastestNow ? `il giro veloce va a ${driverName(fastestNow)}` : "scegli a mano il più veloce tra i validi"}.`);
+    } else {
+      if (fl && !fastestNow) setMeta((m) => (m.fastest_lap_driver_id ? m : { ...m, fastest_lap_driver_id: fl }));
+      if (fl && fastestNow && fl !== fastestNow) texts.push(`Attenzione: nei premi il giro più veloce è di ${driverName(fl)}, nella classifica di ${driverName(fastestNow)}. Controlla.`);
+    }
     const first = ls.find((l) => l.driver_id)?.driver_id;
     if (win && first && ls.length > 1 && win !== first) texts.push(`Attenzione: nei premi ha vinto ${driverName(win)}, nella classifica è primo ${driverName(first)}. La schermata dei premi è di questa gara?`);
-    return { texts, ok: !!dotd };
+    return { texts, ok: !!dotd, flInfo };
   }
 
   // Riepilogo dei ruoli riconosciuti in automatico (sostituti e wild card), da controllare prima di salvare
