@@ -27,14 +27,23 @@ const templates = EN_TEMPLATES
     const parts = it.split(/\{(\d+)\}/);
     let re = "^";
     const order: number[] = [];
-    parts.forEach((p, i) => { if (i % 2 === 0) re += esc(p); else { re += "([\\s\\S]+?)"; order.push(Number(p)); } });
+    parts.forEach((p, i) => { if (i % 2 === 0) re += esc(p); else { re += "([\\s\\S]*?)"; order.push(Number(p)); } });
     return { re: new RegExp(re + "$"), en, order, literal: it.replace(/\{\d+\}/g, "").length };
   })
   .sort((a, b) => b.literal - a.literal);   // prima i modelli più specifici
 
 const hasLetters = /[A-Za-zÀ-ÿ]/;
-export function tr(s: string, depth = 0): string {
-  if (lang !== "en" || !s || depth > 3) return s;
+export function tr(s: string): string {
+  return lang === "en" ? toEnglish(s) : s;
+}
+// C'è una traduzione per questo testo? (usata dal test che controlla che nessun testo resti in italiano)
+export function hasTranslation(s: string): boolean {
+  const core = s.replace(/\s+/g, " ").trim();
+  return exact.has(core) || templates.some((t) => t.re.test(core));
+}
+export const hasExact = (s: string) => exact.has(s.replace(/\s+/g, " ").trim());
+export function toEnglish(s: string, depth = 0): string {
+  if (!s || depth > 3) return s;
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s)!;
   const core = m[2].replace(/\s+/g, " ");
   if (!core || !hasLetters.test(core)) return s;
@@ -44,9 +53,14 @@ export function tr(s: string, depth = 0): string {
     const r = t.re.exec(core);
     if (r) {
       const vals: Record<number, string> = {};
-      t.order.forEach((n, i) => { vals[n] = tr(r[i + 1], depth + 1); });
+      t.order.forEach((n, i) => { vals[n] = toEnglish(r[i + 1], depth + 1); });
       return m[1] + t.en.replace(/\{(\d+)\}/g, (_, n) => vals[Number(n)] ?? "") + m[3];
     }
+  }
+  // elenchi uniti con " · " (es. "+5 s · -1 patente"): si traduce ogni pezzo
+  if (core.includes(" · ")) {
+    const parts = core.split(" · ").map((p) => toEnglish(p, depth + 1));
+    if (parts.join(" · ") !== core) return m[1] + parts.join(" · ") + m[3];
   }
   return s;
 }

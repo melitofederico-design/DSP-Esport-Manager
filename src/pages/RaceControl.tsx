@@ -145,7 +145,7 @@ export default function RaceControl() {
     const { error } = await supabase.from("incident_reports").delete().in("id", ids);
     if (error) { setMsg({ ok: false, text: error.message }); return; }
     setSelected(new Set()); setSelecting(false); setOpen(null);
-    setMsg({ ok: true, text: `Cancellata${ids.length > 1 ? "e" : ""} ${ids.length} segnalazione${ids.length > 1 ? "i" : ""}.` });
+    setMsg({ ok: true, text: ids.length > 1 ? `Cancellate ${ids.length} segnalazioni.` : "Cancellata 1 segnalazione." });
     setTick((t) => t + 1);
   }
   async function toggleDecision(d: Row) {
@@ -271,7 +271,7 @@ export default function RaceControl() {
                 <div>
                 <strong>{r.code}</strong> <span className="muted">· R{ev?.round_number} {ev?.title} · {KIND.find((k) => k.value === r.session_kind)?.label} · giro {r.lap || "?"}, curva {r.corner || "?"}</span>
                 <div style={{ marginTop: 4 }}>
-                  Pilot{(r.involved_driver_ids ?? []).length > 1 ? "i" : "a"} segnalat{(r.involved_driver_ids ?? []).length > 1 ? "i" : "o"}:{" "}
+                  {(r.involved_driver_ids ?? []).length > 1 ? "Piloti segnalati:" : "Pilota segnalato:"}{" "}
                   <strong>{(r.involved_driver_ids ?? []).map((id: string) => nick(id)).filter(Boolean).join(", ") || r.involved_names || "?"}</strong>
                 </div>
                 </div>

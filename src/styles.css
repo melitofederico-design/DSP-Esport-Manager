@@ -874,6 +874,9 @@ img, svg, video, canvas { max-width: 100%; }
 .health-item.lv-ok { border-left-color: #1f9d55; }
 .health-item.lv-warn { border-left-color: #e0a100; }
 .health-item.lv-bad { border-left-color: var(--danger); }
+.health-ack-form { display: grid; gap: 8px; margin-top: 10px; padding: 10px; border: 1px dashed var(--line); border-radius: 10px; }
+.health-ack-form label { display: grid; gap: 4px; }
+.health-manual { color: #1f9d55; }
 .health-head { display: flex; align-items: center; gap: 8px; }
 .health-head h3 { margin: 0; font-size: 15px; flex: 1; min-width: 0; word-break: normal; overflow-wrap: break-word; hyphens: none; }
 .health-badge.lv-ok { background: rgba(31, 157, 85, .15); color: #1f9d55; }
