@@ -49,7 +49,7 @@ export default function StandingsMatrix({ sheet, rows, isDriver, extra }: {
   extra?: { head: string; title?: string; cell: (i: number) => ReactNode; after?: { head: string; cell: (i: number) => ReactNode }[] };
 }) {
   return (
-    <div className="card table-wrap sticky2">
+    <div className="card table-wrap sticky2 standings-matrix">
       <table>
         <thead>
           <tr>
@@ -62,7 +62,7 @@ export default function StandingsMatrix({ sheet, rows, isDriver, extra }: {
             ))}
             {extra && <th title={extra.title}>{extra.head}</th>}
             {extra?.after?.map((a) => <th key={a.head}>{a.head}</th>)}
-            <th>Punti</th><th>Dist.</th>
+            <th className="col-total">Punti</th><th className="col-gap" title="Distacco in punti dal primo">Dist.</th>
           </tr>
         </thead>
         <tbody>
@@ -73,8 +73,8 @@ export default function StandingsMatrix({ sheet, rows, isDriver, extra }: {
               {r.cells.map((c, k) => <Cell key={k} c={c} />)}
               {extra && <td className="muted">{extra.cell(i)}</td>}
               {extra?.after?.map((a) => <td key={a.head}>{a.cell(i)}</td>)}
-              <td><strong>{r.total}</strong></td>
-              <td className="muted">{r.gap === 0 ? "—" : r.gap}</td>
+              <td className="col-total"><strong>{r.total}</strong></td>
+              <td className="col-gap muted">{r.gap === 0 ? "—" : r.gap}</td>
             </tr>
           ))}
         </tbody>

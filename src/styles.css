@@ -1245,3 +1245,23 @@ button.card.tile { text-align: left; font: inherit; color: var(--text-1); align-
   .quick-actions .btn { min-height: var(--control-lg); white-space: normal; text-align: center; line-height: 1.2; }
   .quick-actions .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+
+/* =====================================================================================
+   FASE 4 – Classifiche e risultati: il distacco (tempo del gioco) non si confonde mai con le penalità
+   ===================================================================================== */
+td.gap { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; color: var(--text-1); }
+.pen-chip { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: var(--r-xs); font-size: var(--fs-xs); font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums; background: var(--warning-bg); color: var(--warning-text); border: 1px solid var(--warning-line); white-space: nowrap; }
+.pen-chip.pts { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-line); }
+.pen-list { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.legend-note { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); align-items: center; font-size: var(--fs-sm); color: var(--text-3); margin: 0 0 var(--sp-3); }
+.legend-note b { color: var(--text-2); font-weight: var(--fw-semibold); }
+/* classifiche: punti e posizioni in colonna */
+.standings-table td, .matrix td { font-variant-numeric: tabular-nums; }
+/* Classifica gara per gara: totale e distacco sempre visibili a destra mentre si scorrono le gare */
+.standings-matrix td, .standings-matrix th { font-variant-numeric: tabular-nums; }
+.standings-matrix .col-total, .standings-matrix .col-gap { position: sticky; z-index: 2; background: var(--surface-inset); text-align: right; }
+.standings-matrix .col-gap { right: 0; width: 64px; min-width: 64px; }
+.standings-matrix .col-total { right: 64px; min-width: 72px; box-shadow: -1px 0 0 var(--border); }
+.standings-matrix .col-total strong { font-family: var(--display); font-size: var(--fs-lg); color: var(--text-strong); }
+.standings-matrix tbody tr:hover .col-total, .standings-matrix tbody tr:hover .col-gap { background: var(--surface-2); }

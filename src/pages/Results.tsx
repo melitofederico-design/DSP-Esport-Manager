@@ -710,7 +710,7 @@ export default function Results() {
             )}
             <div className="card table-wrap">
               <table>
-                <thead><tr><th>Pos.</th><th>Pilota</th><th>Titolo</th><th>Stato</th><th>Pen. giudici</th><th>Punti</th></tr></thead>
+                <thead><tr><th>Pos.</th><th>Pilota</th><th>Titolo</th><th>Stato</th><th>Pen. giudici</th><th className="num">Punti</th></tr></thead>
                 <tbody>
                   {classif.map((c) => (
                     <tr key={c.result_id}>
@@ -718,8 +718,11 @@ export default function Results() {
                       <td><DriverTag name={driverName(c.driver_id)} color={team(c.team_id)?.color} /></td>
                       <td>{ROLES.find((r) => r.value === c.role)?.label}</td>
                       <td>{STATUSES.find((x) => x.value === c.status)?.label}</td>
-                      <td>{[c.penalty_seconds ? `+${c.penalty_seconds} s` : "", c.adjustment_points ? `${c.adjustment_points > 0 ? "+" : ""}${c.adjustment_points} pt` : ""].filter(Boolean).join(" · ") || "—"}</td>
-                      <td><strong>{fmtPts(c.points)}</strong>{Number(c.bonus_points) ? <span className="muted"> (+{fmtPts(c.bonus_points)} bonus)</span> : null}</td>
+                      <td>{c.penalty_seconds || c.adjustment_points ? <span className="pen-list">
+                        {c.penalty_seconds ? <span className="pen-chip">+{c.penalty_seconds} s</span> : null}
+                        {c.adjustment_points ? <span className="pen-chip pts">{c.adjustment_points > 0 ? "+" : ""}{c.adjustment_points} pt</span> : null}
+                      </span> : <span className="muted">—</span>}</td>
+                      <td className="num"><strong>{fmtPts(c.points)}</strong>{Number(c.bonus_points) ? <span className="muted"> (+{fmtPts(c.bonus_points)} bonus)</span> : null}</td>
                     </tr>
                   ))}
                 </tbody>

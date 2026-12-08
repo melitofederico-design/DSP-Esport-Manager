@@ -26,20 +26,21 @@ export function ResultsPage(ctx: Ctx) {
       </label>
       {s && <p className="muted small">{[s.pole ? `Pole: ${s.pole}${s.pole_time ? ` (${s.pole_time})` : ""}` : "", s.fastest_lap ? `Giro veloce: ${s.fastest_lap}${s.fastest_lap_time ? ` (${s.fastest_lap_time})` : ""}` : "", s.driver_of_the_race ? `Driver of the Race: ${s.driver_of_the_race}` : ""].filter(Boolean).join(" · ")}</p>}
       {cls.error && <p className="alert">{cls.error}</p>}
+      <p className="legend-note"><span><b>Distacco</b>: il tempo mostrato dal gioco.</span> <span><span className="pen-chip">+5 s</span> <b>Pen. giudici</b>: secondi decisi dai giudici dopo la gara.</span></p>
       <div className="card table-wrap">
         <table>
-          <thead><tr><th>Pos.</th><th>Pilota</th><th>Team</th><th>Griglia</th><th>Pit</th><th>Distacco</th><th>Pen. giudici</th><th>Punti</th></tr></thead>
+          <thead><tr><th>Pos.</th><th>Pilota</th><th>Team</th><th className="num">Griglia</th><th className="num">Pit</th><th className="num">Distacco</th><th>Pen. giudici</th><th className="num">Punti</th></tr></thead>
           <tbody>
             {(cls.data ?? []).map((r: J) => (
               <tr key={r.result_id} className={r.driver_id === myId ? "me-row" : ""}>
                 <td><Pos p={r.final_position ?? RES[r.status] ?? ""} /></td>
                 <td><DriverTag name={r.nickname} color={r.team_color} /></td>
                 <td>{r.team ? <span className="team-mark"><span className="team-bar" style={{ background: r.team_color ?? "#666" }} />{r.team}</span> : ""}</td>
-                <td>{r.grid ?? ""}</td>
-                <td>{r.pits ?? ""}</td>
-                <td>{r.status === "classified" ? r.gap_text ?? "" : RES[r.status]}</td>
-                <td>{r.penalty_seconds ? `+${r.penalty_seconds}s` : ""}</td>
-                <td><strong>{fmtPts(r.points)}</strong></td>
+                <td className="num">{r.grid ?? ""}</td>
+                <td className="num">{r.pits ?? ""}</td>
+                <td className="num gap">{r.status === "classified" ? r.gap_text ?? "" : <span className="badge">{RES[r.status]}</span>}</td>
+                <td>{r.penalty_seconds ? <span className="pen-chip">+{r.penalty_seconds} s</span> : ""}</td>
+                <td className="num"><strong>{fmtPts(r.points)}</strong></td>
               </tr>
             ))}
             {sid && !(cls.data ?? []).length && !cls.error && <tr><td colSpan={8} className="muted">Nessun dato.</td></tr>}
