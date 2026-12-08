@@ -1634,6 +1634,7 @@ export const EN: Record<string, string> = {
 export const EN_TEMPLATES: [string, string][] = [
   ["e altre {0}", "and {0} more"],
   ["(automatici: {0}% dei {1} giri della gara vera)", "(automatic: {0}% of the {1} real race laps)"],
+  ["(automatici: {0}% dei {1} giri della Sprint vera)", "(automatic: {0}% of the {1} real Sprint laps)"],
   ["Vuoto = {0} giri, calcolati dal regolamento ({1}% della gara vera). Scrivili solo se la gara è stata diversa.", "Empty = {0} laps, worked out from the rules ({1}% of the real race). Write them only if the race was different."],
   ["{0} in sospeso", "{0} pending"],
   ["Carriera di {0}", "{0}'s career"],

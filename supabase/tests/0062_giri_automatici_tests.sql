@@ -7,8 +7,8 @@ declare r text[] := '{}'; ok boolean; s uuid; t int; t2 int;
 begin
   ok := dsp.auto_laps('race', 53, 50) = 27 and dsp.auto_laps('race', 58, 50) = 29 and dsp.auto_laps('race', 72, 50) = 36;
   r := r || ((case when ok then 'OK     ' else 'FALLITO' end) || ' 1 gara al 50%: metà dei giri reali, per eccesso (Monza 53 → 27)');
-  ok := dsp.auto_laps('sprint', 53, 50) is null and dsp.auto_laps('race', null, 50) is null;
-  r := r || ((case when ok then 'OK     ' else 'FALLITO' end) || ' 2 Sprint o circuito senza giri: nessun calcolo (mai inventati)');
+  ok := dsp.auto_laps('race', null, 50) is null;
+  r := r || ((case when ok then 'OK     ' else 'FALLITO' end) || ' 2 circuito senza giri: nessun calcolo (mai inventati; le Sprint dalla 0064)');
   ok := (select bool_and(race_length_pct = 50) from dsp.championships) is not false;
   r := r || ((case when ok then 'OK     ' else 'FALLITO' end) || ' 3 campionati esistenti al 50%');
   select se.id into s from dsp.sessions se join dsp.events ev on ev.id = se.event_id where se.kind = 'race' limit 1;

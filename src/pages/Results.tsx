@@ -182,10 +182,12 @@ export default function Results() {
   }
 
   // Giri della Gara calcolati dal regolamento: giri della gara vera × lunghezza del campionato (50%), per eccesso.
-  // Le Sprint non si calcolano. I giri scritti a mano in "Giri della gara" vincono sempre.
+  // Sprint: un terzo dei giri della gara vera (≈100 km, come le Sprint reali), poi la stessa percentuale.
+  // I giri scritti a mano in "Giri della gara" vincono sempre (stessa regola di dsp.auto_laps).
   const circuit = circuits.rows.find((x) => x.id === event?.circuit_id);
   const pct = Number(champs.rows.find((c) => c.id === s.season?.championship_id)?.race_length_pct ?? 50);
-  const autoLaps = kind === "race" && circuit?.race_laps ? Math.ceil((Number(circuit.race_laps) * pct) / 100) : null;
+  const realLaps = circuit?.race_laps ? (kind === "sprint" ? Math.round(Number(circuit.race_laps) / 3) : Number(circuit.race_laps)) : null;
+  const autoLaps = realLaps ? Math.ceil((realLaps * pct) / 100) : null;
   const totalLaps = num(String(meta.total_laps ?? "")) ?? autoLaps;
 
   // Titolo, circuito e paese della gara: servono a riconoscere il GP
@@ -663,7 +665,7 @@ export default function Results() {
                 <dt>Driver of the Race</dt><dd>{meta.driver_of_the_race_id ? driverName(meta.driver_of_the_race_id) : "—"}</dd>
                 <dt>Tempo del vincitore</dt><dd>{meta.winner_time || "—"}</dd>
                 <dt>Giri della gara</dt><dd>{meta.total_laps || (autoLaps
-                  ? <>{autoLaps} <span className="muted">{`(automatici: ${pct}% dei ${String(circuit?.race_laps)} giri della gara vera)`}</span></>
+                  ? <>{autoLaps} <span className="muted">{kind === "sprint" ? `(automatici: ${pct}% dei ${realLaps} giri della Sprint vera)` : `(automatici: ${pct}% dei ${realLaps} giri della gara vera)`}</span></>
                   : <span className="muted">non indicati (servono per le statistiche dei giri)</span>)}</dd>
               </dl>
             </div>
