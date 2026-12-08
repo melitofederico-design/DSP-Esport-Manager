@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.57.2** (08/12/2026)
+**Versione attuale: 0.58.0** (08/12/2026)
 
 ---
 
@@ -157,7 +157,7 @@ Dal 30/11/2026 (richiesta DSP: Google Gemini gratuito era quasi sempre sovraccar
 5. **Dati**: secondo il contratto di Groq i contenuti inviati via API non vengono usati per allenare i modelli; con il piano gratuito di Gemini, invece, Google può usarli per migliorare i suoi prodotti (scelta presa con DSP il 17/11/2026).
 6. I **video** allegati non vengono analizzati dall'IA: restano link che il giudice apre da sé.
 7. Per cambiare modello basta modificare `GROQ_MODEL` o `GEMINI_MODEL` in `supabase/functions/race-control-ai/index.ts` e ripubblicare la funzione.
-8. **Lettura dei PNG** (dalla 0.57.0, scelta DSP dell'08/12/2026): la funzione `png-reader` usa le stesse chiavi e gli stessi modelli (da cambiare anche in `supabase/functions/png-reader/index.ts`). L'IA è solo un secondo lettore e viene chiamata **solo quando la lettura sul dispositivo ha dubbi** (caselle vuote, distacchi fuori ordine, righe perse): il piano gratuito di Groq permette poco testo al minuto. L'app confronta le due letture e segnala le differenze. Se Groq chiede di aspettare pochi secondi la funzione aspetta e riprova; se non risponde entro circa 45 secondi resta la sola lettura sul dispositivo. In "Risultati di gara" la casella **"Controllo con l'IA"** la spegne (scelta ricordata su quel dispositivo).
+8. **Lettura dei PNG** (dalla 0.57.0, scelta DSP dell'08/12/2026): la funzione `png-reader` usa le stesse chiavi e gli stessi modelli (da cambiare anche in `supabase/functions/png-reader/index.ts`). Sul computer l'IA è solo un secondo lettore e viene chiamata **solo quando la lettura sul dispositivo ha dubbi** (caselle vuote, distacchi fuori ordine, righe perse): il piano gratuito di Groq permette poco testo al minuto. L'app confronta le due letture e segnala le differenze. Se Groq chiede di aspettare pochi secondi la funzione aspetta e riprova; se non risponde entro circa 45 secondi resta la sola lettura sul dispositivo. **Su Android (dalla 0.58.0) l'IA legge per prima**: ogni PNG intero va all'IA (richiesta `screen`), uno alla volta, perché la lettura sul telefono è lenta; se l'IA non risponde, quel PNG e i successivi si leggono sul telefono. Per tornare indietro basta togliere il ramo `IS_ANDROID && useAi` in `importPngs` (`src/pages/Results.tsx`). In "Risultati di gara" la casella **"Controllo con l'IA"** la spegne (scelta ricordata su quel dispositivo).
 
 ## Giudici per categoria (Race Control)
 

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DriverTag from "../components/DriverTag";
 import type { Row } from "../components/CrudPage";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { parseGap } from "../lib/gap";
-import { readResultImage, type AiReader } from "../lib/ocr";
+import { IS_ANDROID, readResultImage, readScreenWithAi, type AiReader } from "../lib/ocr";
 import { aliasesToLearn, driverCandidates, emptyLine, fastestLapEligible, footerPicker, outLabel, lineWarnings, mergeReads, ocrRowsToLines, pickAward, roleFor, teamCandidates, type Line, type MergedRead } from "../lib/resultImport";
 import type { OcrResult } from "../lib/ocr";
 import { defaultMessage, listChannels, publishTable, type Channel } from "../lib/discord";
@@ -77,6 +77,7 @@ export default function Results() {
   const [busy, setBusy] = useState(false);
   const [adjForm, setAdjForm] = useState<Row>({ result_id: "", kind: "time_penalty", seconds: "", points: "", reason: "" });
   // secondo lettore con l'IA (Groq, Gemini di riserva): scelta ricordata su questo dispositivo
+  const aiFallback = useRef("");   // Android: perché l'IA non ha letto (i PNG sono stati letti sul telefono)
   const [useAi, setUseAi] = useState(() => { try { return localStorage.getItem("dsp.pngAi") !== "0"; } catch { return true; } });
   const toggleAi = (v: boolean) => { setUseAi(v); try { localStorage.setItem("dsp.pngAi", v ? "1" : "0"); } catch { /* niente */ } };
   const aiReader: AiReader = async (kind, image) => {
@@ -172,6 +173,7 @@ export default function Results() {
   // il secondo con "Aggiungi un altro PNG"); le righe si uniscono per posizione, senza doppioni.
   async function importPngs(files: File[], add: boolean) {
     if (!event || !files.length) return;
+    aiFallback.current = "";
     setMsg(null);
     setWrongGp(null);
     const done: PngRead[] = add ? [...reads] : [];
@@ -180,14 +182,32 @@ export default function Results() {
     const prog = files.map(() => 0);
     const show = () => setOcr({ done: prog.reduce((a, b) => a + b, 0), total: files.length, file: Math.min(files.length, prog.filter((x) => x >= 1).length + 1), files: files.length });
     show();
-    const results = await Promise.all(files.map(async (f, k) => {
+    const readOne = async (f: File, k: number, ai: AiReader | undefined): Promise<OcrResult | null> => {
       try {
-        return await readResultImage(f, (d, t) => { prog[k] = Math.min(0.99, d / Math.max(1, t)); show(); }, useAi ? aiReader : undefined);
+        return await readResultImage(f, (d, t) => { prog[k] = Math.min(0.99, d / Math.max(1, t)); show(); }, ai);
       } catch (e) {
         failed.push(`${f.name}: ${e instanceof Error ? e.message : String(e)}`);
         return null;
       } finally { prog[k] = 1; show(); }
-    }));
+    };
+    let results: (OcrResult | null)[];
+    if (IS_ANDROID && useAi) {
+      // Android: la lettura sul telefono è lenta, quindi legge prima l'IA (un PNG alla volta, per non superare
+      // il limite al minuto di Groq). Se l'IA non risponde, quel PNG e i successivi si leggono sul telefono.
+      results = [];
+      let aiDown = "";
+      for (let k = 0; k < files.length; k++) {
+        if (!aiDown) {
+          prog[k] = 0.5; show();
+          try { results.push(await readScreenWithAi(files[k], aiReader)); prog[k] = 1; show(); continue; }
+          catch (e) { aiDown = e instanceof Error ? e.message : String(e); }
+        }
+        results.push(await readOne(files[k], k, undefined));
+      }
+      if (aiDown) aiFallback.current = `Lettura con l'IA non riuscita (${aiDown}): i PNG rimasti sono stati letti sul telefono.`;
+    } else {
+      results = await Promise.all(files.map((f, k) => readOne(f, k, useAi ? aiReader : undefined)));
+    }
     // nell'ordine in cui sono stati scelti
     results.forEach((read, k) => { if (read) done.push({ name: files[k].name, url: URL.createObjectURL(files[k]), read }); });
     setOcr(null);
@@ -257,6 +277,13 @@ export default function Results() {
     else void load().then(() => setMsg({ ok: true, text: `Tolto ${gone.name}: la tabella è tornata com'era salvata.` }));
   }
 
+  // Android: quali PNG ha letto l'IA (prima lettura) e se a un certo punto si è passati al telefono
+  function aiSummary(all: PngRead[]): string[] {
+    const byAi = all.filter((x) => x.read.aiModel);
+    const models = [...new Set(byAi.map((x) => x.read.aiModel))].join(", ");
+    return [byAi.length ? `Letti con l'IA (${models}): ${byAi.length} PNG su ${all.length}. Controlla con le immagini.` : "", aiFallback.current];
+  }
+
   function applyReads(all: PngRead[], failed: string[], added: boolean) {
     const r = mergeReads(all.map((x) => x.read), { fastestTopN: kind === "race" ? flTopN : null });
     const driverCands = driverCandidates(drivers.rows, aliases.rows);
@@ -275,7 +302,7 @@ export default function Results() {
       const a = applyAwards(r, inRace, driverCands, meta.fastest_lap_driver_id ?? "");
       texts.push(...a.texts);
       ok = ok && a.ok;
-      setMsg({ ok, text: [...texts, ...(r.info ?? []), ...r.notes, failed.length ? `Non letti: ${failed.join(" ")}` : "", "Controlla e premi Salva risultato."].filter(Boolean).join(" ") });
+      setMsg({ ok, text: [...aiSummary(all), ...texts, ...(r.info ?? []), ...r.notes, failed.length ? `Non letti: ${failed.join(" ")}` : "", "Controlla e premi Salva risultato."].filter(Boolean).join(" ") });
       return;
     }
     const { lines: out, skipped } = ocrRowsToLines(r.rows, driverCands, teamCandidates(teams.rows), (id) => roleOf(id).role);
@@ -295,6 +322,7 @@ export default function Results() {
     const notes = [
       `Letto ${all.length === 1 ? "il PNG" : `${all.length} PNG`}: ${r.rows.filter((x) => !x.missing).length} piloti.`,
       unknown ? `${unknown} da scegliere a mano (evidenziati).` : "Tutti i piloti riconosciuti.",
+      ...aiSummary(all),
       r.kind && r.kind !== kind ? `Attenzione: il PNG sembra una ${r.kind === "sprint" ? "Sprint" : "Gara"}, ma hai selezionato ${kind === "sprint" ? "la Sprint" : "la Gara"}.` : "",
       // il gioco F1 scrive "FORMULA 1" anche quando si corre la F2 DSP: si avvisa solo se il PNG dice F2/F3
       r.series && r.series !== "F1" && catCode && r.series !== catCode.toUpperCase() ? `Attenzione: il PNG è di ${r.series.replace("F", "Formula ")}, ma hai selezionato la categoria ${catCode}.` : "",
@@ -590,7 +618,9 @@ export default function Results() {
             <input type="checkbox" checked={useAi} disabled={!!ocr} onChange={(e) => toggleAi(e.target.checked)} /> Controllo con l'IA (secondo lettore)
           </label>
           <p className="small-note">{useAi
-            ? "Se la lettura sul dispositivo ha dubbi (caselle vuote, distacchi fuori ordine, righe perse), la tabella viene inviata all'IA (Groq, o Google Gemini di riserva) e le due letture si confrontano: dove non coincidono compare un avviso. Le immagini non vengono salvate."
+            ? (IS_ANDROID
+              ? "Sul telefono i PNG li legge prima l'IA (Groq, o Google Gemini di riserva), molto più veloce della lettura sul dispositivo; se l'IA non risponde si legge sul telefono. I controlli (griglia, distacchi, piloti iscritti) restano gli stessi. Le immagini non vengono salvate."
+              : "Se la lettura sul dispositivo ha dubbi (caselle vuote, distacchi fuori ordine, righe perse), la tabella viene inviata all'IA (Groq, o Google Gemini di riserva) e le due letture si confrontano: dove non coincidono compare un avviso. Le immagini non vengono salvate.")
             : "Solo lettura sul dispositivo: nessuna immagine esce dall'app."}</p>
           {ocr && ocr.done === 0 && <p className="small-note">La prima lettura prepara il riconoscimento del testo: può richiedere qualche secondo in più.</p>}
         </div>

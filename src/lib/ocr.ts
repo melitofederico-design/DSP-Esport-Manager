@@ -3,7 +3,7 @@
 import type { Worker } from "tesseract.js";   // la libreria si carica solo alla prima lettura di un PNG
 import { assignPositions, awardLines, cellBoxes, findAwardColumns, findAwardPanels, gapBounds, gapMs, gapOutliers, type AwardColumn, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, QUALI_NAME_FROM, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
 import { gpOfTitle } from "./gpMatch";
-import { applyAiAwards, applyAiRows, needsAiCheck, type AiAwards, type AiRow } from "./aiCheck";
+import { aiScreenToResult, applyAiAwards, applyAiRows, needsAiCheck, type AiAwards, type AiRow } from "./aiCheck";
 
 type Box = [number, number, number, number]; // x0, y0, x1, y1 in pixel del modello
 type Layout = {
@@ -49,16 +49,17 @@ export type OcrResult = {
   // schermata dei premi: righe di testo lette in ogni riquadro (nome del pilota, scuderia...): il pilota si sceglie dopo
   awards?: { winner: string[]; fastest: string[]; dotd: string[] };
   notes?: string[];        // avvisi del confronto con l'IA
+  aiModel?: string;        // letta dall'IA come prima lettura (Android): quale modello
 };
 
 // Secondo lettore con l'IA (funzione server "png-reader"): riceve il ritaglio come data URL JPEG
-export type AiReader = (kind: "race" | "awards", image: string) => Promise<{ ok: true; model: string; data: Record<string, unknown> } | { ok: false; error: string }>;
+export type AiReader = (kind: "race" | "awards" | "screen", image: string) => Promise<{ ok: true; model: string; data: Record<string, unknown> } | { ok: false; error: string }>;
 
 // Più lettori di testo insieme: con più PNG ognuno ne legge uno (2-3 alla volta, secondo i processori del
 // dispositivo). Ogni lettore resta pronto per le letture successive.
 // Sul telefono (Android) un lettore solo: con più lettori insieme la memoria non basta e le letture
 // tornano vuote (prova DSP dell'08/12/2026)
-const IS_ANDROID = /Android/i.test(globalThis.navigator?.userAgent ?? "");
+export const IS_ANDROID = /Android/i.test(globalThis.navigator?.userAgent ?? "");
 const MAX_WORKERS = IS_ANDROID ? 1 : Math.max(1, Math.min(3, Math.floor((globalThis.navigator?.hardwareConcurrency ?? 2) / 2)));
 const idle: Worker[] = [];
 const waiting: ((w: Worker) => void)[] = [];
@@ -174,6 +175,21 @@ export async function readResultImage(file: File, onProgress?: (done: number, to
   } finally {
     URL.revokeObjectURL(img.src);
     giveBack(w);
+  }
+}
+
+// Prima lettura con l'IA (su Android, dove la lettura sul dispositivo è lenta): l'immagine intera va alla
+// funzione "png-reader", che riconosce la schermata e la trascrive. Errore = l'app legge sul dispositivo.
+export async function readScreenWithAi(file: File, ai: AiReader): Promise<OcrResult> {
+  const img = await loadImage(file);
+  try {
+    const r = await startAi(ai, "screen", jpeg(img, [0, 0, img.naturalWidth, img.naturalHeight], 1800));
+    if (!r.ok) throw new Error(r.error);
+    const out = aiScreenToResult(r.data, r.model);
+    if (!out) throw new Error("schermata non riconosciuta dall'IA");
+    return { ...out, aiModel: r.model };
+  } finally {
+    URL.revokeObjectURL(img.src);
   }
 }
 
@@ -441,7 +457,7 @@ function jpeg(img: HTMLImageElement, b: Box, maxSide: number): string {
 }
 
 // Chiamata all'IA che non fa mai fallire la lettura: errore o attesa oltre 45 s = solo OCR
-function startAi(ai: AiReader, kind: "race" | "awards", image: string): ReturnType<AiReader> {
+function startAi(ai: AiReader, kind: "race" | "awards" | "screen", image: string): ReturnType<AiReader> {
   const timeout = new Promise<{ ok: false; error: string }>((ok) => setTimeout(() => ok({ ok: false, error: "nessuna risposta in tempo" }), 45_000));
   return Promise.race([ai(kind, image).catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) })), timeout]);
 }
