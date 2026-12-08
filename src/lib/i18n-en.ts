@@ -787,6 +787,22 @@ export const EN: Record<string, string> = {
   "Reclamo non più possibile: sono passate più di 48 ore dalla decisione.": "Appeal no longer possible: more than 48 hours have passed since the decision.",
   "Scrivi il motivo del reclamo.": "Write the reason for the appeal.",
   "Reclamo inviato allo staff.": "Appeal sent to the staff.",
+  // ---- aggiunte 0.54.0 (redesign: Race Control)
+  "IA · solo proposta": "AI · proposal only",
+  "Questa è solo una proposta dell'IA: non vale come decisione finché un giudice non la registra.": "This is only an AI proposal: it is not a decision until a steward records it.",
+  "solo proposta": "proposal only",
+  "Filtra per stato": "Filter by status",
+  "Decise": "Decided",
+  "Archiviate": "Archived",
+  "Nessuna segnalazione con questo stato.": "No reports with this status.",
+  "Nessuna decisione registrata.": "No decision recorded.",
+  // ---- aggiunte 0.54.0 (redesign: calendario)
+  "Prossimo evento ·": "Next event ·",
+  "! Da aggiornare": "! Needs updating",
+  "La data è passata: segnalo come disputato, rinviato o annullato": "The date has passed: mark it as held, postponed or cancelled",
+  "Nessun evento in questa stagione.": "No events this season.",
+  "oggi": "today",
+  "domani": "tomorrow",
   // ---- aggiunte 0.52.0 (statistiche: giri e totali)
   "Arrivi": "Finishes",
   "Gare concluse classificato": "Races finished classified",
@@ -1633,6 +1649,7 @@ export const EN: Record<string, string> = {
 // Testi con parti variabili: {0}, {1}... sono i valori (nomi, numeri) e restano come sono.
 export const EN_TEMPLATES: [string, string][] = [
   ["e altre {0}", "and {0} more"],
+  ["tra {0} giorni", "in {0} days"],
   ["(automatici: {0}% dei {1} giri della gara vera)", "(automatic: {0}% of the {1} real race laps)"],
   ["(automatici: {0}% dei {1} giri della Sprint vera)", "(automatic: {0}% of the {1} real Sprint laps)"],
   ["Vuoto = {0} giri, calcolati dal regolamento ({1}% della gara vera). Scrivili solo se la gara è stata diversa.", "Empty = {0} laps, worked out from the rules ({1}% of the real race). Write them only if the race was different."],

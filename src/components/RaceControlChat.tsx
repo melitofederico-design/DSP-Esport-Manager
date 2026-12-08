@@ -73,7 +73,7 @@ export default function RaceControlChat({ reportId }: { reportId: string }) {
           {msgs.map((m) => (
             <div key={m.id} className={`chat-bubble${m.author_kind === "ai" ? " ai" : ""}`}>
               <div className="row between" style={{ gap: 8 }}>
-                <strong>{m.author_kind === "ai" ? `IA${m.ai_model ? ` (${m.ai_model})` : ""}` : m.author_name || "Staff"}</strong>
+                <strong>{m.author_kind === "ai" ? <><span aria-hidden="true">✦ </span>{`IA${m.ai_model ? ` (${m.ai_model})` : ""}`} <span className="badge ai">solo proposta</span></> : m.author_name || "Staff"}</strong>
                 <span className="small-note">{new Date(m.created_at).toLocaleString("it-IT")}</span>
               </div>
               <p style={{ whiteSpace: "pre-wrap", margin: "4px 0 0" }}>{m.message}</p>
@@ -83,7 +83,7 @@ export default function RaceControlChat({ reportId }: { reportId: string }) {
             <>
               <div className="chat-bubble"><strong>Tu</strong><p style={{ whiteSpace: "pre-wrap", margin: "4px 0 0" }}>{pending}</p></div>
               <div className="chat-bubble ai">
-                <strong>IA</strong>
+                <strong><span aria-hidden="true">✦ </span>IA</strong>
                 <p className="muted" style={{ margin: "4px 0 0" }}>Sta rispondendo… {elapsed} s</p>
                 {elapsed >= 20 && <p className="small-note" style={{ margin: "4px 0 0" }}>{AI_SLOW_TEXT}</p>}
               </div>

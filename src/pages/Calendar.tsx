@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import CalendarFeed from "../components/CalendarFeed";
 import CrudPage from "../components/CrudPage";
+import { dayDate, EventStatus, isPast, nextEventId, whenText } from "../components/EventBits";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
-import { itDate, labelOf, nameOf, useRows } from "../lib/options";
+import { labelOf, nameOf, useRows } from "../lib/options";
 import { useSeasons } from "../lib/seasons";
 import { supabase } from "../lib/supabase";
 import { openLink } from "../lib/twitch";
@@ -47,6 +48,11 @@ export default function Calendar() {
   const [twitchLogin, setTwitchLogin] = useState("");
   useEffect(() => { supabase.from("twitch_settings").select("channel_login").eq("id", 1).maybeSingle().then(({ data }) => setTwitchLogin((data?.channel_login as string) ?? "")); }, []);
   const cat = cats.rows.some((c) => c.id === categoryId) ? categoryId : "";
+  // eventi della stagione: servono a evidenziare il prossimo (stesso filtro della tabella)
+  const evs = useRows("events", "starts_on", (q) => (cat ? q.eq("season_id", s.seasonId).or(`category_id.eq.${cat},category_id.is.null`) : q.eq("season_id", s.seasonId)),
+    `${s.seasonId}:${cat}:${done}`, !!s.seasonId);
+  const nextId = nextEventId(evs.rows);
+  const next = evs.rows.find((e) => e.id === nextId);
 
   return (
     <>
@@ -60,16 +66,24 @@ export default function Calendar() {
         </label>
       </div>
       <div className="pills" role="group" aria-label="Categoria">
+        <button className={cat === "" ? "active" : ""} aria-pressed={cat === ""} onClick={() => setCategoryId("")}>Tutte</button>
         {cats.rows.map((c) => (
           <button key={c.id} className={cat === c.id ? "active" : ""} aria-pressed={cat === c.id} onClick={() => setCategoryId(c.id)}>{c.code}</button>
         ))}
-        <button className={cat === "" ? "active" : ""} aria-pressed={cat === ""} onClick={() => setCategoryId("")}>Tutte</button>
       </div>
+      {next && (
+        <div className="card next-event">
+          <span className="next-event-kicker">Prossimo evento · {whenText(next.starts_on)}</span>
+          <strong className="next-event-title">{next.round_number ? `R${next.round_number} · ` : ""}{String(next.title)}{next.has_sprint ? " + Sprint" : ""}</strong>
+          <span className="muted">{dayDate(next.starts_on, next.ends_on)}{next.start_time ? ` · ${String(next.start_time).slice(0, 5)}` : ""}{next.circuit_id ? ` · ${nameOf(circuits.rows, next.circuit_id)}` : ""}{next.category_id ? ` · ${nameOf(cats.rows, next.category_id, "code")}` : ""}</span>
+        </div>
+      )}
       {markErr && <p className="alert">{markErr}</p>}
       <CalendarFeed scopes={[...cats.rows.map((c) => ({ code: String(c.code).toLowerCase(), label: `Solo ${c.code}` })), { code: "tutto", label: "Tutto DSP (F1, F2 e Le Mans Ultimate)" }]} />
       <CrudPage
         title="Eventi" table="events" module="calendar" orderBy="starts_on" newLabel="Nuovo evento"
         ready={!!s.seasonId} reloadKey={`${s.seasonId}:${cat}:${done}`}
+        rowClass={(r) => (r.id === nextId ? "row-next" : isPast(r) || r.status === "cancelled" ? "row-past" : undefined)}
         scope={(q) => (cat ? q.eq("season_id", s.seasonId).or(`category_id.eq.${cat},category_id.is.null`) : q.eq("season_id", s.seasonId))}
         defaults={{ season_id: s.seasonId, category_id: cat || undefined, kind: "race", status: "scheduled", start_time: s.season?.race_start_time ?? undefined }}
         fields={[
@@ -88,21 +102,23 @@ export default function Calendar() {
           { key: "notes", label: "Note", type: "textarea" },
         ]}
         columns={[
-          { key: "starts_on", label: "Data", render: (r) => (r.ends_on ? `${itDate(r.starts_on)} – ${itDate(r.ends_on)}` : itDate(r.starts_on)) },
+          { key: "starts_on", label: "Data", render: (r) => <span className="nowrap">{dayDate(r.starts_on, r.ends_on)}</span> },
           { key: "start_time", label: "Ora", render: (r) => (r.start_time ? String(r.start_time).slice(0, 5) : "—") },
           { key: "round_number", label: "Round", render: (r) => (r.round_number ? <span className="badge">R{r.round_number}</span> : "—") },
-          { key: "title", label: "Evento", render: (r) => <>{r.title}{r.has_sprint && <span className="badge on sprint">Sprint</span>}</> },
+          { key: "title", label: "Evento", render: (r) => <>{r.title}{r.has_sprint && <span className="badge on sprint">Sprint</span>}{r.id === nextId && <span className="badge info sprint">Prossimo</span>}</> },
           { key: "circuit_id", label: "Circuito", render: (r) => nameOf(circuits.rows, r.circuit_id) },
           { key: "kind", label: "Tipo", render: (r) => labelOf(KINDS, r.kind) },
           { key: "category_id", label: "Categoria", render: (r) => (r.category_id ? <span className="badge on">{nameOf(cats.rows, r.category_id, "code")}</span> : <span className="muted">Tutte</span>) },
-          { key: "status", label: "Stato", render: (r) => (
-            canMark && (r.status === "scheduled" || r.status === "postponed")
-              ? <span className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "center" }}>
-                  {labelOf(EVENT_STATUS, r.status)}
-                  <button className="btn small" disabled={marking === r.id} title="Segna l'evento come disputato" onClick={() => void markDone(r.id as string)}>{marking === r.id ? "…" : "✓ Disputato"}</button>
-                </span>
-              : r.status === "completed" ? <span className="badge on">✓ Disputato</span>
-              : labelOf(EVENT_STATUS, r.status)) },
+          { key: "status", label: "Stato", render: (r) => {
+            const open = r.status === "scheduled" || r.status === "postponed";
+            const late = open && isPast(r);   // passato ma ancora "in programma": va aggiornato
+            return (
+              <span className="status-cell">
+                {late ? <span className="badge warning" title="La data è passata: segnalo come disputato, rinviato o annullato">! Da aggiornare</span> : <EventStatus status={r.status as string} />}
+                {canMark && open && <button className="btn small" disabled={marking === r.id} title="Segna l'evento come disputato" onClick={() => void markDone(r.id as string)}>{marking === r.id ? "…" : "✓ Disputato"}</button>}
+              </span>
+            );
+          } },
           { key: "vod_url", label: "Twitch", render: (r) => (
             r.vod_url ? <button className="btn small" onClick={() => void openLink(r.vod_url)}>▶ Video</button>
             : r.kind === "race" && r.status === "scheduled" && (r.stream_url || twitchLogin)

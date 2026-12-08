@@ -1,9 +1,9 @@
 import { useState } from "react";
 import CalendarFeed from "../../components/CalendarFeed";
-import { itDate } from "../../lib/options";
+import { dayDate, EventStatus, isPast, nextEventId, whenText } from "../../components/EventBits";
 import { openLink } from "../../lib/twitch";
 import { useCall, type J } from "../api";
-import { type Ctx, STATUS_EV, useSeasonCategory } from "../shared";
+import { type Ctx, useSeasonCategory } from "../shared";
 
 // ------------------------------------------------------------------ Calendario
 export function CalendarPage(ctx: Ctx) {
@@ -12,32 +12,47 @@ export function CalendarPage(ctx: Ctx) {
   const [all, setAll] = useState(false);
   const code = sc.cats.find((c) => c.id === sc.category)?.code;
   const rows = (cal.data ?? []).filter((e: J) => all || !e.category_id || e.category_id === sc.category);
+  const nextId = nextEventId(rows);
+  const next = rows.find((e: J) => e.id === nextId);
   return (
     <>
       <h2>Calendario</h2>
       {sc.picker}
       <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Tutte le categorie</label>
+      {next && (
+        <div className="card next-event">
+          <span className="next-event-kicker">Prossimo evento · {whenText(next.starts_on)}</span>
+          <strong className="next-event-title">{next.round ? `R${next.round} · ` : ""}{next.title}{next.has_sprint ? " + Sprint" : ""}</strong>
+          <span className="muted">{dayDate(next.starts_on, next.ends_on)}{next.start_time ? ` · ${String(next.start_time).slice(0, 5)}` : ""}{next.circuit ? ` · ${next.circuit}` : ""}</span>
+          {next.stream_url && <button className="btn small" onClick={() => void openLink(next.stream_url)}>● Diretta</button>}
+        </div>
+      )}
       <CalendarFeed scopes={[...sc.cats.map((c) => ({ code: String(c.code).toLowerCase(), label: `Solo ${c.code}` })), { code: "tutto", label: "Tutto DSP (F1, F2 e Le Mans Ultimate)" }]} />
-      <div className="card table-wrap">
-        <table>
-          <thead><tr><th>Data</th><th>Ora</th><th>Cat.</th><th>Round</th><th>Evento</th><th>Circuito</th><th>Stato</th><th>Twitch</th></tr></thead>
-          <tbody>
-            {rows.map((e: J) => (
-              <tr key={e.id} className={e.status !== "scheduled" ? "muted-row" : ""}>
-                <td>{itDate(e.starts_on)}{e.ends_on && e.ends_on !== e.starts_on ? ` – ${itDate(e.ends_on)}` : ""}</td>
-                <td>{e.start_time ? String(e.start_time).slice(0, 5) : ""}</td>
-                <td>{e.category_code ?? "Tutte"}</td>
-                <td>{e.round ? `R${e.round}` : ""}</td>
-                <td><strong>{e.title}</strong>{e.has_sprint ? " (Sprint)" : ""}</td>
-                <td>{e.circuit ?? ""}</td>
-                <td>{STATUS_EV[e.status] ?? e.status}</td>
-                <td>{e.vod_url ? <button className="btn small" onClick={() => void openLink(e.vod_url)}>▶ Video</button> : e.stream_url ? <button className="btn small" onClick={() => void openLink(e.stream_url)}>● Diretta</button> : ""}</td>
-              </tr>
-            ))}
-            {rows.length === 0 && <tr><td colSpan={8} className="muted">Nessun evento.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      {/* elenco compatto: data a sinistra, evento al centro, stato a destra (leggibile anche su telefono) */}
+      <ol className="event-list card">
+        {rows.map((e: J) => {
+          const d = new Date(`${e.starts_on}T12:00:00`);
+          return (
+            <li key={e.id} className={`event-item${e.id === nextId ? " is-next" : isPast(e) || e.status === "cancelled" ? " is-past" : ""}`}>
+              <span className="event-day" aria-hidden="true"><b>{d.getDate()}</b>{dayDate(e.starts_on).split(" ")[2]}</span>
+              <span className="event-main">
+                <strong>{e.round ? `R${e.round} · ` : ""}{e.title}</strong>
+                <span className="event-meta">
+                  {dayDate(e.starts_on, e.ends_on)}{e.start_time ? ` · ${String(e.start_time).slice(0, 5)}` : ""}{e.circuit ? ` · ${e.circuit}` : ""}{all ? ` · ${e.category_code ?? "Tutte"}` : ""}
+                </span>
+                <span className="event-tags">
+                  {e.has_sprint && <span className="badge on">Sprint</span>}
+                  {e.id === nextId && <span className="badge info">Prossimo</span>}
+                  <EventStatus status={e.status} />
+                </span>
+              </span>
+              {e.vod_url ? <button className="btn small" onClick={() => void openLink(e.vod_url)}>▶ Video</button>
+                : e.stream_url && e.status === "scheduled" ? <button className="btn small" onClick={() => void openLink(e.stream_url)}>● Diretta</button> : null}
+            </li>
+          );
+        })}
+        {rows.length === 0 && <li className="event-item muted">Nessun evento in questa stagione.</li>}
+      </ol>
       {code && <p className="small-note">Orari in ora italiana.</p>}
     </>
   );

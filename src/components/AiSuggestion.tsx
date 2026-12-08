@@ -64,9 +64,10 @@ export default function AiSuggestion({ reportId, driverId, driverLabel, onUse }:
   }
 
   return (
-    <div className="card" style={{ marginTop: 8, background: "var(--panel)" }}>
+    <div className="ai-panel">
+      <span className="ai-label"><span aria-hidden="true">✦</span> IA · solo proposta</span>
       {!result && (
-        <button className="btn small" disabled={busy} onClick={() => void ask()}>
+        <button className="btn small ai" disabled={busy} onClick={() => void ask()}>
           {busy ? `Chiedo all'IA… ${elapsed} s` : `Suggerimento IA per ${driverLabel}`}
         </button>
       )}
@@ -76,10 +77,10 @@ export default function AiSuggestion({ reportId, driverId, driverLabel, onUse }:
         <div style={{ marginTop: busy ? 0 : 8 }}>
           <div className="row between" style={{ flexWrap: "wrap" }}>
             <strong>Suggerimento IA per {driverLabel}</strong>
-            <span className="badge">{CONF_LABEL[result.confidenza] ?? result.confidenza}</span>
+            <span className="badge ai">{CONF_LABEL[result.confidenza] ?? result.confidenza}</span>
           </div>
           {result.fornito_da && (
-            <p className="small-note" style={{ color: "var(--warn, #c77)" }}>
+            <p className="warn">
               Il servizio IA principale non era disponibile: questa proposta arriva dalla riserva ({result.fornito_da}). Verificala con un'attenzione in più.
             </p>
           )}
@@ -106,7 +107,7 @@ export default function AiSuggestion({ reportId, driverId, driverLabel, onUse }:
             <button className="btn small" onClick={() => { setResult(null); setErr(""); }}>Richiudi</button>
             <button className="btn small primary" onClick={() => onUse(proposalToDecisionFields(result, driverId), suggestionId)}>Usa questo suggerimento</button>
           </div>
-          <p className="small-note" style={{ marginTop: 8 }}>Verifica sempre: la decisione la registri tu.</p>
+          <p className="small-note" style={{ marginTop: 8 }}>Questa è solo una proposta dell'IA: non vale come decisione finché un giudice non la registra.</p>
         </div>
       )}
     </div>

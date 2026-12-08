@@ -40,6 +40,8 @@
   --danger: #ff6b6f;  --danger-bg: #331416;  --danger-line: #8c2b2f;  --danger-text: #ffc2c4;
   --neutral: #8a92a0; --neutral-bg: #1a1e26; --neutral-line: #2f3541; --neutral-text: #c3c8d1;
   --live: #eb0400;               /* "in diretta" (Twitch, gara in corso) */
+  /* IA (Race Control): colore proprio, mai l'arancio delle azioni dei giudici */
+  --ai: #a78bfa; --ai-bg: #1c1630; --ai-line: #4b3c85; --ai-text: #d9ccff;
 
   /* ---- Velo dietro le finestre, ombre, anello di focus ---- */
   --veil: rgba(6, 7, 10, .78);
@@ -123,6 +125,7 @@
   --warning: #b98a14; --warning-bg: #fff4d6; --warning-line: #e0c06a; --warning-text: #6b4e00;
   --danger: #c2262b;  --danger-bg: #fde8e8;  --danger-line: #f0a5a7;  --danger-text: #8f1d21;
   --neutral: #5b6270; --neutral-bg: #eef0f3; --neutral-line: #cfd4dc; --neutral-text: #3c424d;
+  --ai: #6d4fd8; --ai-bg: #efeaff; --ai-line: #c2b3f5; --ai-text: #4a2fa8;
 
   --veil: rgba(21, 23, 28, .45);
   --shadow-1: 0 1px 2px rgba(16, 24, 40, .08);

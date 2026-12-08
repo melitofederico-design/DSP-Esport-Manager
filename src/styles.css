@@ -1229,7 +1229,7 @@ button.card.tile { text-align: left; font: inherit; color: var(--text-1); align-
 @media (max-width: 860px) {
   .hero.hero-empty { padding: var(--sp-5); } .hero.hero-empty .btn { width: 100%; }
   /* lo sfondo del contenuto arriva sempre in fondo allo schermo */
-  .content { min-height: 100vh; min-height: 100dvh; }
+  .content, .main-col > .content { min-height: 100vh; min-height: 100dvh; }
 }
 /* Area pilota: prossima gara in alto, azioni rapide a portata di pollice */
 .hero.hero-driver { padding: var(--sp-6) var(--sp-7); }
@@ -1265,3 +1265,53 @@ td.gap { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; colo
 .standings-matrix .col-total { right: 64px; min-width: 72px; box-shadow: -1px 0 0 var(--border); }
 .standings-matrix .col-total strong { font-family: var(--display); font-size: var(--fs-lg); color: var(--text-strong); }
 .standings-matrix tbody tr:hover .col-total, .standings-matrix tbody tr:hover .col-gap { background: var(--surface-2); }
+
+/* =====================================================================================
+   FASE 5 – Calendario: prossimo evento in evidenza, eventi passati attenuati
+   ===================================================================================== */
+.next-event { display: flex; flex-direction: column; gap: var(--sp-1); align-items: flex-start; border-left: 3px solid var(--brand); margin-bottom: var(--sp-4); }
+.next-event-kicker { font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: var(--tracking-caps); color: var(--brand-text); }
+.next-event-title { font-family: var(--display); font-size: var(--fs-xl); color: var(--text-strong); }
+.next-event .btn { margin-top: var(--sp-2); }
+tr.row-next td { background: color-mix(in srgb, var(--brand) 7%, transparent); }
+tr.row-next td:first-child { box-shadow: inset 3px 0 0 var(--brand); }
+tr.row-past td { color: var(--text-3); }
+tr.row-past td strong { color: var(--text-2); font-weight: var(--fw-medium); }
+.nowrap { white-space: nowrap; }
+@media (max-width: 720px) { .crud-cards tr.row-next { border-color: var(--brand); } }
+.status-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 150px; }
+.status-cell { max-width: 220px; }
+/* Calendario dell'area pilota: elenco compatto */
+.event-list { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.event-item { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--border-subtle); }
+.event-item:first-child { border-top: 0; }
+.event-item.is-next { background: color-mix(in srgb, var(--brand) 7%, transparent); box-shadow: inset 3px 0 0 var(--brand); }
+.event-item.is-past .event-main strong { color: var(--text-2); font-weight: var(--fw-medium); }
+.event-item.is-past .event-day b { color: var(--text-3); }
+.event-day { display: flex; flex-direction: column; align-items: center; width: 44px; flex: none; font-size: var(--fs-xs); text-transform: uppercase; color: var(--text-3); line-height: 1.1; }
+.event-day b { font-family: var(--display); font-size: var(--fs-2xl); color: var(--text-strong); }
+.event-main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.event-meta { font-size: var(--fs-sm); color: var(--text-3); }
+.event-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+
+/* =====================================================================================
+   FASE 6 – Race Control: stati distinti, IA separata dai giudici (viola, "solo proposta")
+   ===================================================================================== */
+.badge.ai { background: var(--ai-bg); color: var(--ai-text); border-color: var(--ai-line); }
+.btn.ai { border-color: var(--ai-line); color: var(--ai-text); background: var(--ai-bg); }
+.btn.ai:hover:not(:disabled) { border-color: var(--ai); }
+.ai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-3); margin-top: var(--sp-3); }
+.ai-panel { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px dashed var(--ai-line); border-radius: var(--r-md); background: color-mix(in srgb, var(--ai-bg) 70%, transparent); }
+.ai-panel > div { width: 100%; }
+.ai-label { font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--ai-text); }
+.chat-bubble.ai { background: var(--ai-bg); border-color: var(--ai-line); border-style: dashed; }
+.chat-bubble.ai strong { color: var(--ai-text); }
+.report-card { border-left: 3px solid var(--border); }
+.report-card.st-open { border-left-color: var(--warning); }
+.report-card.st-decided { border-left-color: var(--success); }
+.report-card.is-late { border-left-color: var(--danger); }
+.report-head:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-sm); }
+.report-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.chev { color: var(--text-3); transition: transform var(--dur-fast) var(--ease); }
+.chev.up { transform: rotate(180deg); }
+.pill-count { opacity: .7; font-variant-numeric: tabular-nums; margin-left: 2px; }
