@@ -32,7 +32,7 @@ export function StandingsPage(ctx: Ctx) {
                     <td><Pos p={r.rank_position} /></td>
                     <td><DriverTag name={r.nickname} color={t?.color} /></td>
                     <td>{r.race_number ?? ""}</td>
-                    <td>{t ? <span className="team-mark"><span className="team-bar" style={{ background: t.color ?? "#666" }} />{t.name}</span> : ""}</td>
+                    <td>{t ? <span className="team-mark"><span className="team-bar" style={{ background: t.color ?? "var(--neutral)" }} />{t.name}</span> : ""}</td>
                     <td>{r.wins}</td><td>{r.starts}</td><td><strong>{fmtPts(r.points)}</strong></td>
                   </tr>
                 );

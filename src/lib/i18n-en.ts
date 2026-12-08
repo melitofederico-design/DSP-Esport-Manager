@@ -957,7 +957,7 @@ export const EN: Record<string, string> = {
   "L'app ricalcola da sola somme e totali e segnala le discrepanze. Le segnalazioni sono solo un avviso: non cambiano nessun dato.": "The app recalculates sums and totals by itself and reports discrepancies. Reports are only a warning: they don't change any data.",
   "Ultimo controllo": "Last check",
   "Controllo in corso…": "Checking…",
-  "✓ Nessuna discrepanza: tutti i controlli sono a posto.": "✓ No discrepancy: all checks are fine.",
+  "Nessuna discrepanza: tutti i controlli sono a posto.": "No discrepancy: all checks are fine.",
   "Avvisi (non bloccanti):": "Warnings (not blocking):",
   "Ancora nessun punto.": "No points yet.",
   "Classifica completa": "Full standings",
