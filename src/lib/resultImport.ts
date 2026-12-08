@@ -10,7 +10,20 @@ import type { OcrResult, OcrRow } from "./ocr";
 // Uno o più PNG della stessa sessione (con 22 piloti la schermata del gioco ne mostra una parte:
 // servono due PNG, con alcune righe in comune). Le righe si uniscono per posizione: una posizione
 // che compare in entrambi i PNG si tiene una volta sola.
-export type MergedRead = Pick<OcrResult, "kind" | "series" | "pole" | "fastestLap" | "driverOfTheRace" | "awards"> & { rows: OcrRow[]; notes: string[] };
+export type MergedRead = Pick<OcrResult, "kind" | "series" | "pole" | "fastestLap" | "driverOfTheRace" | "awards"> & { rows: OcrRow[]; notes: string[]; info?: string[] };
+// Regole del punteggio che servono alla lettura: il giro veloce vale solo per chi arriva entro i primi N
+// (impostazione "fastest_lap_top_n" della stagione; null = nessun limite)
+export type ReadRules = { fastestTopN?: number | null };
+
+// Giro veloce valido per il regolamento: pilota classificato (non ritirato, squalificato o non partito)
+// e arrivato entro i primi N. Chi fa il giro più veloce dall'(N+1)° posto in poi non lo prende.
+const OUT_LABEL: Record<string, string> = { dnf: "ritirato", dsq: "squalificato", dnp: "non partito" };
+export const outLabel = (pos: number, gap: string) => OUT_LABEL[parseGap(gap, pos === 1)?.status ?? ""] ?? `arrivato ${pos}°`;
+export function fastestLapEligible(pos: number, gap: string, topN?: number | null): boolean {
+  if (topN && pos > topN) return false;
+  const st = parseGap(gap, pos === 1)?.status;
+  return !st || st === "classified";
+}
 
 const lapMs = (t: string) => {
   const m = /^(\d{1,2}):(\d{2})[.,](\d{3})$/.exec(t);
@@ -45,11 +58,11 @@ function combine(a: OcrRow, b: OcrRow): { merged: OcrRow; filled: boolean } {
   return { merged, filled };
 }
 
-export function mergeReads(allReads: OcrResult[]): MergedRead {
+export function mergeReads(allReads: OcrResult[], rules: ReadRules = {}): MergedRead {
   // schermata dei premi di fine gara: si tengono le righe lette, il pilota si sceglie con pickAward
   const aw = allReads.filter((r) => r.kind === "awards" && r.awards).map((r) => r.awards!);
   const awards = aw.length ? { winner: aw.flatMap((a) => a.winner), fastest: aw.flatMap((a) => a.fastest), dotd: aw.flatMap((a) => a.dotd) } : undefined;
-  const merged = { ...mergeRaceReads(allReads.filter((r) => r.kind !== "qualifying" && r.kind !== "awards")), awards };
+  const merged = { ...mergeRaceReads(allReads.filter((r) => r.kind !== "qualifying" && r.kind !== "awards"), rules), awards };
   // avvisi del confronto con l'IA, PNG per PNG
   merged.notes.push(...allReads.flatMap((r) => r.notes ?? []));
   // schermata di fine qualifiche: la pole (pilota e tempo) si prende da lì, non da "chi partiva 1° in griglia"
@@ -69,7 +82,7 @@ export function mergeReads(allReads: OcrResult[]): MergedRead {
   return { ...merged, pole: qp };
 }
 
-function mergeRaceReads(reads: OcrResult[]): MergedRead {
+function mergeRaceReads(reads: OcrResult[], rules: ReadRules = {}): MergedRead {
   const notes: string[] = [];
   const kinds = [...new Set(reads.map((r) => r.kind).filter(Boolean))];
   const series = [...new Set(reads.map((r) => r.series).filter(Boolean))];
@@ -122,13 +135,26 @@ function mergeRaceReads(reads: OcrResult[]): MergedRead {
   const noGap = rows.filter((x) => !x.missing && x.penalty && !okTime(x.gap, x.pos === 1)).map((x) => x.pos);
   if (noGap.length) notes.push(`Posizion${noGap.length > 1 ? "i" : "e"} ${noGap.join(", ")}: nel PNG al posto del distacco c'è la penalità. Scrivi il distacco a mano (quello del gioco comprende già la penalità) oppure aggiungi uno screenshot della stessa schermata fatto qualche secondo dopo.`);
 
-  // giro veloce: il tempo in viola (se più PNG ne segnalano uno, il più basso); pole: chi partiva 1° in griglia
-  const fl = rows.filter((r) => r.fastest).sort((a, b) => lapMs(a.best ?? "") - lapMs(b.best ?? ""))[0];
+  // giro veloce: il tempo in viola (se più PNG ne segnalano uno, il più basso). Vale solo per chi arriva
+  // entro i primi N e classificato: se il giro in viola è di un pilota più indietro o ritirato, il giro veloce
+  // va al giro migliore più basso tra i piloti validi. Pole: chi partiva 1° in griglia.
+  const info: string[] = [];
+  const byLap = (a: OcrRow, b: OcrRow) => lapMs(a.best ?? "") - lapMs(b.best ?? "");
+  const valid = (r: OcrRow) => !r.missing && fastestLapEligible(r.pos!, r.gap, rules.fastestTopN);
+  const purple = rows.filter((r) => r.fastest).sort(byLap)[0];
+  let fl = purple && valid(purple) ? purple : undefined;
+  if (!fl && (purple || rules.fastestTopN)) {
+    const best = rows.filter((r) => valid(r) && lapMs(r.best ?? "") < Infinity).sort(byLap)[0];
+    if (purple && best && best !== purple) {
+      info.push(`Giro più veloce assoluto di ${purple.driver} (${outLabel(purple.pos!, purple.gap)}): non vale${rules.fastestTopN ? ` (solo entro i primi ${rules.fastestTopN})` : ""}, il giro veloce va a ${best.driver} (${best.best}).`);
+    }
+    fl = best;
+  }
   const poles = rows.filter((r) => r.grid === "1");
   if (poles.length > 1) notes.push("Più piloti risultano partiti 1° in griglia: scegli la pole a mano.");
   notes.push(...checks);
   return {
-    ...base, rows, notes,
+    ...base, rows, notes, info,
     fastestLap: fl ? { name: fl.driver, time: fl.best ?? "" } : null,
     pole: poles.length === 1 ? { name: poles[0].driver, time: "" } : null,
   };

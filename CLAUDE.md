@@ -80,5 +80,8 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   La penalità va solo in "Pen. gioco" (`+3 Sec`). Se il distacco non si vede in nessun PNG: avviso, mai inventarlo.
 - **Ruolo nei risultati**: iscritto alla categoria → Pilota ufficiale o Wild card (dalla sua iscrizione);
   iscritto a un'altra categoria della stagione → Sostituto; non iscritto → Sostituto, segnalato.
+- **Giro veloce**: vale solo per chi arriva entro i primi 10 (impostazione della stagione `fastest_lap_top_n`)
+  ed è classificato. Il giro più veloce assoluto fatto dall'11° in poi, o da un ritirato, non conta: il giro veloce
+  va al più veloce tra i validi. Il premio del gioco è quello assoluto: non è un errore se non coincide.
 - I controlli sportivi sono avvisi, mai blocchi; gli amministratori possono correggere tutto a mano.
 - L'IA di Race Control propone soltanto: la decisione la registra sempre un giudice.

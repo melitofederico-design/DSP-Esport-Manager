@@ -1,7 +1,7 @@
 import type { Row } from "../components/CrudPage";
 import { describe, expect, it } from "vitest";
 import type { OcrRow } from "./ocr";
-import { driverCandidates, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, roleFor, teamCandidates, emptyLine, plausiblePngPoints, type Line } from "./resultImport";
+import { driverCandidates, fastestLapEligible, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, roleFor, teamCandidates, emptyLine, plausiblePngPoints, type Line } from "./resultImport";
 
 const drivers = [
   { id: "d1", nickname: "CarloOriglia" },
@@ -332,5 +332,41 @@ describe("mergeReads: controlli incrociati", () => {
   it("segnala i distacchi fuori ordine", () => {
     const m = mergeReads([read([row({ pos: 1, driver: "A", gap: "40:00,000" }), row({ pos: 2, driver: "B", gap: "+19,000" }), row({ pos: 3, driver: "C", gap: "+15,000" }), row({ pos: 4, driver: "D", gap: "+16,000" })])]);
     expect(m.notes.some((n) => n.startsWith("Distacchi non in ordine alle posizioni 2 (+19,000)"))).toBe(true);
+  });
+});
+
+describe("giro veloce: vale solo entro i primi N e da classificato", () => {
+  type R = import("./ocr").OcrResult;
+  const read = (rows: OcrRow[]): R => ({ format: "game", kind: "race", series: "F2", rows, pole: null, fastestLap: null, driverOfTheRace: null });
+  const g = (pos: number, best: string, extra: Partial<OcrRow> = {}): OcrRow => row({ pos, driver: `P${pos}`, gap: pos === 1 ? "40:00,000" : `+${pos},000`, best, ...extra });
+  const rows = Array.from({ length: 12 }, (_, i) => g(i + 1, `1:2${i % 10},000`));
+
+  it("regola di base", () => {
+    expect(fastestLapEligible(10, "+10,000", 10)).toBe(true);
+    expect(fastestLapEligible(11, "+11,000", 10)).toBe(false);
+    expect(fastestLapEligible(3, "DNF", 10)).toBe(false);
+    expect(fastestLapEligible(15, "+15,000", null)).toBe(true);
+  });
+  it("giro in viola entro i primi 10: resta quello", () => {
+    const r = rows.map((x) => (x.pos === 4 ? { ...x, best: "1:19,000", fastest: true } : x));
+    const m = mergeReads([read(r)], { fastestTopN: 10 });
+    expect(m.fastestLap).toEqual({ name: "P4", time: "1:19,000" });
+    expect(m.info).toEqual([]);
+  });
+  it("giro in viola dall'11° in poi: va al più veloce tra i primi 10", () => {
+    const r = rows.map((x) => (x.pos === 11 ? { ...x, best: "1:19,000", fastest: true } : x.pos === 6 ? { ...x, best: "1:19,500" } : x));
+    const m = mergeReads([read(r)], { fastestTopN: 10 });
+    expect(m.fastestLap).toEqual({ name: "P6", time: "1:19,500" });
+    expect(m.info?.[0]).toMatch(/Giro più veloce assoluto di P11 \(arrivato 11°\): non vale \(solo entro i primi 10\), il giro veloce va a P6/);
+  });
+  it("giro in viola di un ritirato: non vale", () => {
+    const r = rows.map((x) => (x.pos === 12 ? { ...x, gap: "DNF", best: "1:19,000", fastest: true } : x));
+    const m = mergeReads([read(r)], { fastestTopN: 10 });
+    expect(m.fastestLap?.name).toBe("P1");
+    expect(m.info?.[0]).toMatch(/P12 \(ritirato\)/);
+  });
+  it("senza regola della stagione: come prima", () => {
+    const r = rows.map((x) => (x.pos === 11 ? { ...x, best: "1:19,000", fastest: true } : x));
+    expect(mergeReads([read(r)]).fastestLap?.name).toBe("P11");
   });
 });

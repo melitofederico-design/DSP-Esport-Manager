@@ -4,6 +4,14 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.57.2 – 08/12/2026
+
+- **Giro veloce secondo il regolamento DSP**: vale solo per chi arriva nei primi 10 ed è classificato.
+  Se il giro più veloce della gara l'ha fatto un pilota arrivato dall'11° posto in poi, o ritirato, la lettura dei PNG
+  dà il giro veloce al più veloce tra i primi 10 e lo spiega in un messaggio.
+- Non compare più l'avviso "nei premi il giro più veloce è di… nella classifica di…" quando il premio del gioco
+  è andato a un pilota che per il regolamento non può prenderlo.
+
 ### 0.57.1 – 08/12/2026
 - **Risultati di gara, salvataggio**: "Riporta a provvisorio" e "Rendi ufficiale" ricaricavano la tabella e **cancellavano senza dirlo le righe appena lette dai PNG**, così "Salva" riscriveva il risultato vecchio e la classifica non cambiava. Ora le righe in modifica restano; "Rendi ufficiale" con modifiche non salvate prima salva.
 - Accanto a "Salva risultato" compare **"Modifiche non salvate"** finché le righe lette o corrette non sono nel database.
