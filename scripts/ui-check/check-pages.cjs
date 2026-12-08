@@ -7,6 +7,7 @@
 //   - pagina più larga dello schermo, o elementi che escono a destra fuori da tabelle/zone che scorrono;
 //   - pagina rimasta vuota.
 // Solo segnalati (avvisi): bersagli piccoli per il dito, testo minuscolo, testo tagliato.
+// Poi ripassa le pagine (come computer) con l'app in inglese e segnala i testi rimasti in italiano.
 //
 // Uso: node scripts/ui-check/check-pages.cjs <cartella-uscita> [indirizzo]   (default http://localhost:1420/)
 // L'app va avviata con VITE_SUPABASE_URL=https://example.supabase.co (vedi workflow "Controllo pagine").
@@ -93,21 +94,42 @@ function inspect(page, phone) {
   }, phone);
 }
 
-async function checkArea(browser, who, report) {
+// Testi rimasti in italiano con l'app in inglese (esclusi i dati e ciò che è segnato translate="no")
+function italianLeft(page) {
+  return page.evaluate(() => {
+    const IT = /(^|[^a-zà-ù])(il|della|delle|degli|dei|nella|nel|alla|alle|sono|è|non|anche|ancora|nessun[oa]?|tutt[ie]|gara|gare|pilota|piloti|segnalazion[ei]|giudic[ei]|squadra|stagione|classifica|risultati|salva|annulla|elimina|modifica|aggiungi|chiudi|scegli|carica|mostra|pubblica|invia|indisponibilità|assenz[ae]|sostitut[oi]|penalità|patente|impostazioni|caricamento|prossim[ae]|ultim[oa])(?=$|[^a-zà-ù])/i;
+    const out = new Set();
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const t = (n.nodeValue || "").replace(/\s+/g, " ").trim();
+      const el = n.parentElement;
+      if (!t || !el || el.closest("[translate=no], script, style, textarea, code, pre")) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      if (IT.test(t)) out.add(t.slice(0, 90));
+    }
+    return [...out].slice(0, 12);
+  });
+}
+
+async function checkArea(browser, who, report, lang = "it") {
   const data = makeData(who);
-  for (const [device, opts] of [["telefono", { ...devices["Pixel 7"] }], ["computer", { viewport: { width: 1366, height: 860 } }]]) {
+  // la lingua salvata nel profilo vince su quella del dispositivo: deve essere la stessa, se no l'app si ricarica
+  for (const p of data.DB.profiles ?? []) p.language = lang;
+  const all = [["telefono", { ...devices["Pixel 7"] }], ["computer", { viewport: { width: 1366, height: 860 } }]];
+  for (const [device, opts] of lang === "en" ? all.slice(1) : all) {
     const phone = device === "telefono";
     const ctx = await browser.newContext(opts);
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));
     await mockSupabase(page, data);
-    await page.addInitScript((s) => { localStorage.setItem("sb-example-auth-token", s); }, SESSION);
+    await page.addInitScript(([s, lang]) => { localStorage.setItem("sb-example-auth-token", s); localStorage.setItem("dsp.lang", lang); }, [SESSION, lang]);
     await page.goto(BASE, { waitUntil: "networkidle" });
     const sel = ".sidebar button.nav-item:not(.nav-group-head), .sidebar a.nav-item";
     const labels = await page.$$eval(sel, (els) => els.map((e) => e.textContent.trim()).filter(Boolean));
     if (labels.length === 0) {
-      report.push({ who, device, page: "(menu)", title: "", file: "", errors: [...errors, "Menu vuoto: l'app non si è aperta"], overflowPage: 0, wide: [], smallTargets: [], tinyText: [], clipped: [], crashed: false, empty: true });
+      report.push({ who, device, lang, italian: [], page: "(menu)", title: "", file: "", errors: [...errors, "Menu vuoto: l'app non si è aperta"], overflowPage: 0, wide: [], smallTargets: [], tinyText: [], clipped: [], crashed: false, empty: true });
       await page.screenshot({ path: path.join(OUT, `${who}-${device}-avvio.png`), fullPage: true });
       await ctx.close();
       continue;
@@ -123,9 +145,10 @@ async function checkArea(browser, who, report) {
       await page.evaluate(() => window.scrollTo(0, 0));
       const title = await page.locator("main h2").first().innerText({ timeout: 500 }).catch(() => "");
       const res = await inspect(page, phone);
-      const file = `${who}-${device}-${String(i).padStart(2, "0")}-${label.replace(/[^a-z0-9]+/gi, "_").slice(0, 30)}.png`;
+      const italian = lang === "en" ? await italianLeft(page) : [];
+      const file = `${lang === "en" ? "en-" : ""}${who}-${device}-${String(i).padStart(2, "0")}-${label.replace(/[^a-z0-9]+/gi, "_").slice(0, 30)}.png`;
       await page.screenshot({ path: path.join(OUT, file), fullPage: true });
-      report.push({ who, device, page: label, title, file, errors: errors.slice(e0), ...res });
+      report.push({ who, device, lang, italian, page: label, title, file, errors: errors.slice(e0), ...res });
     }
     await ctx.close();
   }
@@ -136,6 +159,7 @@ async function checkArea(browser, who, report) {
   const report = [];
   try {
     for (const who of ["staff", "pilota"]) await checkArea(browser, who, report);
+    for (const who of ["staff", "pilota"]) await checkArea(browser, who, report, "en");
   } finally {
     await browser.close();
   }
@@ -148,14 +172,14 @@ async function checkArea(browser, who, report) {
     r.overflowPage ? `pagina più larga dello schermo di ${r.overflowPage}px` : "",
     ...r.wide.map((x) => `esce dallo schermo: ${x}`),
   ].filter(Boolean);
-  const warnings = (r) => [...r.smallTargets.map((x) => `piccolo da toccare: ${x}`), ...r.tinyText.map((x) => `testo minuscolo: ${x}`), ...r.clipped.map((x) => `testo tagliato: ${x}`)];
+  const warnings = (r) => [...r.smallTargets.map((x) => `piccolo da toccare: ${x}`), ...r.tinyText.map((x) => `testo minuscolo: ${x}`), ...r.clipped.map((x) => `testo tagliato: ${x}`), ...r.italian.map((x) => `in italiano: «${x}»`)];
 
-  const lines = ["## Controllo pagine", "", `Pagine controllate: ${report.length} (staff e area piloti, telefono e computer).`, ""];
+  const lines = ["## Controllo pagine", "", `Pagine controllate: ${report.length} (staff e area piloti, telefono e computer, poi computer in inglese).`, ""];
   let failed = 0;
   for (const r of report) {
     const b = blocking(r), w = warnings(r);
     if (b.length) failed++;
-    const head = `${b.length ? "❌" : w.length ? "⚠️" : "✅"} ${r.who} · ${r.device} · ${r.page}${r.title ? ` → ${r.title}` : ""}`;
+    const head = `${b.length ? "❌" : w.length ? "⚠️" : "✅"} ${r.who} · ${r.device}${r.lang === "en" ? " · inglese" : ""} · ${r.page}${r.title ? ` → ${r.title}` : ""}`;
     console.log(head);
     for (const x of b) console.log(`   ✗ ${x}`);
     for (const x of w) console.log(`   · ${x}`);

@@ -172,7 +172,7 @@ export default function Unavailability() {
                 <button className={preview === "closed" ? "active" : ""} onClick={() => setPreview("closed")}>Chiusa</button>
               </div>
             </div>
-            <div style={{ background: "#313338", color: "#dbdee1", borderRadius: 8, padding: 12, marginTop: 8, fontSize: 14, lineHeight: 1.4 }}>
+            <div translate="no" style={{ background: "#313338", color: "#dbdee1", borderRadius: 8, padding: 12, marginTop: 8, fontSize: 14, lineHeight: 1.4 }}>
               <div style={{ color: "#fff", fontWeight: 600, marginBottom: 4 }}>DSP Bot <span style={{ background: "#5865f2", fontSize: 10, padding: "1px 4px", borderRadius: 3 }}>APP</span></div>
               <DiscordText text={val(preview === "open" ? "intro" : "closed")} />
               {sample.map((e) => (
