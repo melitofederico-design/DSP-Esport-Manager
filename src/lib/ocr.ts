@@ -3,6 +3,7 @@
 import type { Worker } from "tesseract.js";   // la libreria si carica solo alla prima lettura di un PNG
 import { assignPositions, awardLines, cellBoxes, findAwardColumns, findAwardPanels, gapBounds, gapMs, gapOutliers, type AwardColumn, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, QUALI_NAME_FROM, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
 import { gpOfTitle } from "./gpMatch";
+import { applyAiAwards, applyAiRows, type AiAwards, type AiRow } from "./aiCheck";
 
 type Box = [number, number, number, number]; // x0, y0, x1, y1 in pixel del modello
 type Layout = {
@@ -34,6 +35,7 @@ export type OcrRow = {
   best?: string;           // giro migliore (schermata del gioco)
   fastest?: boolean;       // giro migliore scritto in viola = giro più veloce della gara
   missing?: boolean;       // posizione non presente in nessun PNG: riga vuota da completare
+  driverAlt?: string;      // nome letto dall'IA (secondo lettore): serve anche lui per abbinare il pilota
 };
 export type OcrResult = {
   format: "game" | "dsp"; // schermata del gioco o vecchio PNG DSP
@@ -46,7 +48,11 @@ export type OcrResult = {
   driverOfTheRace: string | null;
   // schermata dei premi: righe di testo lette in ogni riquadro (nome del pilota, scuderia...): il pilota si sceglie dopo
   awards?: { winner: string[]; fastest: string[]; dotd: string[] };
+  notes?: string[];        // avvisi del confronto con l'IA
 };
+
+// Secondo lettore con l'IA (funzione server "png-reader"): riceve il ritaglio come data URL JPEG
+export type AiReader = (kind: "race" | "awards", image: string) => Promise<{ ok: true; model: string; data: Record<string, unknown> } | { ok: false; error: string }>;
 
 // Più lettori di testo insieme: con più PNG ognuno ne legge uno (2-3 alla volta, secondo i processori del
 // dispositivo). Ogni lettore resta pronto per le letture successive.
@@ -157,11 +163,11 @@ function bwCell(img: HTMLImageElement, b: Box, scale: number, pad = 10): HTMLCan
 
 // Legge un PNG dei risultati: prima prova la schermata del gioco (colonne trovate dalle intestazioni),
 // se non trova le intestazioni usa il vecchio PNG DSP a misure fisse.
-export async function readResultImage(file: File, onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
+export async function readResultImage(file: File, onProgress?: (done: number, total: number) => void, ai?: AiReader): Promise<OcrResult> {
   const img = await loadImage(file);
   const w = await takeWorker();
   try {
-    return await readWith(img, w, onProgress);
+    return await readWith(img, w, onProgress, ai);
   } finally {
     URL.revokeObjectURL(img.src);
     giveBack(w);
@@ -170,7 +176,7 @@ export async function readResultImage(file: File, onProgress?: (done: number, to
 
 export const NOT_RECOGNIZED = "Schermata non riconosciuta: servono la classifica delle qualifiche, quella della gara (Risultati totali) o i premi di fine gara.";
 
-async function readWith(img: HTMLImageElement, w: Worker, onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
+async function readWith(img: HTMLImageElement, w: Worker, onProgress?: (done: number, total: number) => void, ai?: AiReader): Promise<OcrResult> {
   await w.setParameters({ tessedit_pageseg_mode: PSM_SPARSE, tessedit_char_whitelist: "" });
   const pageWords = async (c: HTMLCanvasElement): Promise<Word[]> =>
     (await w.recognize(c)).data.words.map((x) => ({ t: x.text, x0: x.bbox.x0, y0: x.bbox.y0, x1: x.bbox.x1, y1: x.bbox.y1 }));
@@ -184,17 +190,17 @@ async function readWith(img: HTMLImageElement, w: Worker, onProgress?: (done: nu
     seen.push(words);
     // schermata dei premi di fine gara (vittoria, giro più veloce, pilota del giorno...)
     const aw = findAwardColumns(words, W, H);
-    if (aw) return readAwards(img, w, words, aw, onProgress);
+    if (aw) return readAwards(img, w, words, aw, onProgress, ai);
     // schermata di fine qualifiche: solo se il titolo lo dice (per non confonderla con altre tabelle)
     const qh = findQualiHeader(words);
     if (qh && isQualifyingTitle(words, qh.pos.y0)) return readQualifying(img, w, words, qh, onProgress);
     const hd = findHeader(words);
-    if (hd) return readGameTable(img, w, words, hd, onProgress);
+    if (hd) return readGameTable(img, w, words, hd, onProgress, ai);
   }
   // premi con i titoli illeggibili: si riconoscono dai riquadri con le scuderie in maiuscolo
   for (const words of seen) {
     const panels = findAwardPanels(words, W, H);
-    if (panels) return readAwards(img, w, words, panels, onProgress);
+    if (panels) return readAwards(img, w, words, panels, onProgress, ai);
   }
   // vecchio PNG DSP (impaginazione fissa, quasi quadrato): mai su una schermata del gioco non riconosciuta,
   // che darebbe righe senza senso
@@ -231,8 +237,9 @@ async function readQualifying(img: HTMLImageElement, w: Worker, words: Word[], q
 // Premi di fine gara: per ogni riquadro utile si rilegge la sua colonna da sola (più ingrandita) e si tengono
 // tutte le righe trovate; quale sia il nome del pilota lo decide il confronto con gli iscritti.
 async function readAwards(img: HTMLImageElement, w: Worker, words: Word[], cols: AwardColumn[],
-  onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
-  const out = { winner: [] as string[], fastest: [] as string[], dotd: [] as string[] };
+  onProgress?: (done: number, total: number) => void, ai?: AiReader): Promise<OcrResult> {
+  const aiCall = ai ? startAi(ai, "awards", jpeg(img, [0, 0, img.naturalWidth, img.naturalHeight], 1600)) : null;
+  let out = { winner: [] as string[], fastest: [] as string[], dotd: [] as string[] };
   const useful = cols.filter((c) => c.key === "winner" || c.key === "fastest" || c.key === "dotd");
   await w.setParameters({ tessedit_pageseg_mode: PSM_SPARSE, tessedit_char_whitelist: "" });
   for (let i = 0; i < useful.length; i++) {
@@ -245,7 +252,11 @@ async function readAwards(img: HTMLImageElement, w: Worker, words: Word[], cols:
     out[c.key as keyof typeof out] = [...new Set(lines)];
     onProgress?.(i + 1, useful.length);
   }
-  return { format: "game", kind: "awards", series: null, gp: null, rows: [], pole: null, fastestLap: null, driverOfTheRace: out.dotd[0] ?? null, awards: out };
+  const notes: string[] = [];
+  const r = await aiCall;
+  if (r?.ok) out = applyAiAwards(out, r.data as AiAwards);
+  else if (r) notes.push(`Controllo con l'IA non disponibile per i premi: ${r.error}. Usata solo la lettura sul dispositivo.`);
+  return { format: "game", kind: "awards", series: null, gp: null, rows: [], pole: null, fastestLap: null, driverOfTheRace: out.dotd[0] ?? null, awards: out, notes };
 }
 
 // Solo le scritte chiare (bianche) diventano nere su fondo bianco: il resto (sfondi, foto, colori) sparisce
@@ -301,9 +312,11 @@ function purpleCount(img: HTMLImageElement, b: Box): number {
 }
 
 async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd: NonNullable<ReturnType<typeof findHeader>>,
-  onProgress?: (done: number, total: number) => void): Promise<OcrResult> {
+  onProgress?: (done: number, total: number) => void, ai?: AiReader): Promise<OcrResult> {
   const { ys, pitch } = findRows(words, hd, img.naturalHeight);
   if (!ys.length) throw new Error("Tabella trovata, ma nessuna riga leggibile.");
+  // l'IA legge il ritaglio della tabella (intestazioni comprese) mentre l'OCR legge le caselle
+  const aiCall = ai ? startAi(ai, "race", jpeg(img, [hd.pos.x0 - pitch * 0.6, hd.pos.y0 - pitch * 0.5, hd.pts.x1 + pitch * 0.6, ys[ys.length - 1] + pitch * 0.6], 2000)) : null;
   const boxes = ys.map((y) => {
     const b = cellBoxes(hd, y, pitch);
     b.drv[0] = nameStart(hd, pitch, (x) => columnMax(img, x, y - pitch * 0.3, y + pitch * 0.3));
@@ -378,7 +391,7 @@ async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd
   const purple = boxes.map((b) => purpleCount(img, b.best));
   const area = (pitch * 0.84) * (hd.time.x0 - hd.best.x0);
   const maxP = Math.max(...purple);
-  const rows: OcrRow[] = trimInvalidTail(ys.map((_, i) => ({
+  let rows: OcrRow[] = trimInvalidTail(ys.map((_, i) => ({
     pos: position[i],
     driver: cleanName(drv[i]),
     wildCard: false,
@@ -393,6 +406,12 @@ async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd
     fastest: maxP > area * 0.01 && purple[i] === maxP,
   })));
   const { kind, series, gp } = parseTitle(words, hd);
+  const notes: string[] = [];
+  const r = await aiCall;
+  if (r?.ok && Array.isArray(r.data.rows)) {
+    const m = applyAiRows(rows, r.data.rows as AiRow[], r.model);
+    rows = m.rows; notes.push(...m.notes);
+  } else if (r) notes.push(`Controllo con l'IA non disponibile: ${r.ok ? "risposta vuota" : r.error}. Usata solo la lettura sul dispositivo.`);
   const fl = rows.find((r) => r.fastest);
   const pole = rows.find((r) => r.grid === "1");
   return {
@@ -400,7 +419,28 @@ async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd
     pole: pole ? { name: pole.driver, time: "" } : null,           // nella schermata non c'è il tempo della pole
     fastestLap: fl ? { name: fl.driver, time: fl.best ?? "" } : null,
     driverOfTheRace: null,
+    notes,
   };
+}
+
+// Ritaglio come JPEG (lato lungo al massimo maxSide px), per l'IA
+function jpeg(img: HTMLImageElement, b: Box, maxSide: number): string {
+  const x0 = Math.max(0, Math.round(b[0])), y0 = Math.max(0, Math.round(b[1]));
+  const x1 = Math.min(img.naturalWidth, Math.round(b[2])), y1 = Math.min(img.naturalHeight, Math.round(b[3]));
+  const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0);
+  const k = Math.min(1, maxSide / Math.max(w, h));
+  const c = document.createElement("canvas");
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const ctx = c.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, x0, y0, w, h, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.92);
+}
+
+// Chiamata all'IA che non fa mai fallire la lettura: errore o attesa oltre 70 s = solo OCR
+function startAi(ai: AiReader, kind: "race" | "awards", image: string): ReturnType<AiReader> {
+  const timeout = new Promise<{ ok: false; error: string }>((ok) => setTimeout(() => ok({ ok: false, error: "nessuna risposta in tempo" }), 70_000));
+  return Promise.race([ai(kind, image).catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) })), timeout]);
 }
 
 async function readDspLayout(img: HTMLImageElement, w: Worker, onProgress?: (done: number, total: number) => void): Promise<OcrResult> {

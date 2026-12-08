@@ -1,0 +1,87 @@
+// Confronto tra le due letture di un PNG: OCR (sul dispositivo) e IA (funzione server "png-reader").
+// Regole (l'IA non decide mai da sola):
+// - casella che l'OCR non legge (o legge in una forma impossibile) e l'IA sì: si prende quella dell'IA, con avviso;
+// - entrambe leggibili e diverse: per il distacco si tiene quella che sta in ordine con i vicini, altrimenti
+//   resta quella dell'OCR; in tutti e due i casi c'è un avviso con i due valori, da controllare sul PNG;
+// - il nome letto dall'IA si usa come secondo nome per abbinare il pilota (vince il più simile a un iscritto);
+// - righe che solo l'IA ha letto: si aggiungono, con avviso.
+import { cleanTime, gapBounds, gapMs, okLap, okNum, okTime, parsePenalty } from "./gameTable";
+import type { OcrRow } from "./ocr";
+
+export type AiRow = { pos?: unknown; driver?: unknown; team?: unknown; grid?: unknown; pits?: unknown; best?: unknown; time?: unknown; points?: unknown };
+export type AiAwards = { winner?: unknown; fastest?: unknown; dotd?: unknown };
+
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
+const int = (v: unknown) => { const s = str(v).replace(/\D/g, ""); return okNum(s) ? String(Number(s)) : ""; };
+
+// Una riga dell'IA nella stessa forma di quelle dell'OCR
+export function aiToRow(a: AiRow): OcrRow | null {
+  const pos = Number(int(a.pos));
+  if (!pos) return null;
+  const rawTime = str(a.time);
+  const pen = parsePenalty(rawTime);
+  const best = str(a.best).replace(/[^0-9:.,]/g, "");
+  return {
+    pos, driver: str(a.driver), wildCard: false, team: str(a.team),
+    grid: int(a.grid), pit: int(a.pits), points: int(a.points), bonus: "",
+    best: okLap(best) ? best : "",
+    penalty: pen && pen !== "+? Sec" ? pen : "",
+    gap: pen ? "" : cleanTime(rawTime, pos === 1),
+  };
+}
+
+export function applyAiRows(ocr: OcrRow[], aiRaw: AiRow[], model: string): { rows: OcrRow[]; notes: string[] } {
+  const ai = aiRaw.map(aiToRow).filter((x): x is OcrRow => !!x);
+  if (!ai.length) return { rows: ocr, notes: [] };
+  const byPos = new Map(ai.map((r) => [r.pos!, r]));
+  const notes: string[] = [];
+  const filled: string[] = [];
+  const rows = ocr.map((r) => ({ ...r }));
+  const gaps = rows.map((r) => r.gap), positions = rows.map((r) => r.pos ?? 0);
+  rows.forEach((r, i) => {
+    const a = r.pos !== undefined ? byPos.get(r.pos) : undefined;
+    if (!a) return;
+    if (a.driver) r.driverAlt = a.driver;
+    const first = r.pos === 1;
+    const field = (label: string, key: "grid" | "pit" | "points" | "best", ok: (v: string) => boolean) => {
+      const o = String(r[key] ?? ""), v = String(a[key] ?? "");
+      if (!v || o === v) return;
+      if (!ok(o) && ok(v)) { r[key] = v; filled.push(`${r.pos} ${label}`); return; }
+      if (ok(o) && ok(v)) notes.push(`Posizione ${r.pos}, ${label}: OCR "${o}", IA "${v}". Controlla sul PNG.`);
+    };
+    field("griglia", "grid", okNum);
+    field("soste", "pit", okNum);
+    field("punti", "points", okNum);
+    field("giro migliore", "best", okLap);
+    // penalità che l'OCR non ha visto
+    if (!r.penalty && a.penalty) { r.penalty = a.penalty; filled.push(`${r.pos} penalità`); }
+    // distacco
+    if (a.gap && a.gap !== r.gap) {
+      if (!okTime(r.gap, first) && okTime(a.gap, first)) { r.gap = a.gap; filled.push(`${r.pos} distacco`); }
+      else if (okTime(r.gap, first) && okTime(a.gap, first)) {
+        const [lo, hi] = gapBounds(gaps, positions, i, []);
+        const fits = (v: string) => { const ms = gapMs(v, first); return ms === null || (ms >= lo && ms <= hi); };
+        if (!fits(r.gap) && fits(a.gap)) {
+          notes.push(`Posizione ${r.pos}, distacco: OCR "${r.gap}" fuori ordine, preso quello dell'IA "${a.gap}". Controlla sul PNG.`);
+          r.gap = a.gap;
+        } else notes.push(`Posizione ${r.pos}, distacco: OCR "${r.gap}", IA "${a.gap}". Controlla sul PNG.`);
+      }
+    }
+  });
+  // righe della stessa schermata che l'OCR non ha letto
+  const have = new Set(rows.map((r) => r.pos));
+  const extra = ai.filter((a) => !have.has(a.pos) && (a.gap || a.penalty || a.best));
+  extra.forEach((a) => rows.push({ ...a, driverAlt: a.driver }));
+  rows.sort((x, y) => (x.pos ?? 0) - (y.pos ?? 0));
+  if (extra.length) notes.push(`Righe lette solo dall'IA (${model}), posizioni ${extra.map((a) => a.pos).join(", ")}: controlla.`);
+  // troppe differenze: l'elenco intero non serve, basta dire di controllare
+  if (notes.length > 6) { const n = notes.length - 5; notes.splice(5, notes.length, `…e altre ${n} differenze tra OCR e IA: controlla la tabella con il PNG.`); }
+  if (filled.length) notes.push(`Completato con l'IA (${model}) dove l'OCR non leggeva: ${filled.join(", ")}.`);
+  return { rows, notes };
+}
+
+// Premi: il nome letto dall'IA va in cima alle righe del riquadro (pickAward sceglie il più simile a un iscritto)
+export function applyAiAwards(aw: { winner: string[]; fastest: string[]; dotd: string[] }, ai: AiAwards) {
+  const add = (lines: string[], v: unknown) => (str(v) ? [str(v), ...lines.filter((l) => l !== str(v))] : lines);
+  return { winner: add(aw.winner, ai.winner), fastest: add(aw.fastest, ai.fastest), dotd: add(aw.dotd, ai.dotd) };
+}

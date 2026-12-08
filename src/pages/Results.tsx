@@ -4,7 +4,7 @@ import type { Row } from "../components/CrudPage";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { parseGap } from "../lib/gap";
-import { readResultImage } from "../lib/ocr";
+import { readResultImage, type AiReader } from "../lib/ocr";
 import { aliasesToLearn, driverCandidates, emptyLine, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, pickAward, roleFor, teamCandidates, type Line, type MergedRead } from "../lib/resultImport";
 import type { OcrResult } from "../lib/ocr";
 import { defaultMessage, listChannels, publishTable, type Channel } from "../lib/discord";
@@ -70,6 +70,14 @@ export default function Results() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [adjForm, setAdjForm] = useState<Row>({ result_id: "", kind: "time_penalty", seconds: "", points: "", reason: "" });
+  // secondo lettore con l'IA (Groq, Gemini di riserva): scelta ricordata su questo dispositivo
+  const [useAi, setUseAi] = useState(() => { try { return localStorage.getItem("dsp.pngAi") !== "0"; } catch { return true; } });
+  const toggleAi = (v: boolean) => { setUseAi(v); try { localStorage.setItem("dsp.pngAi", v ? "1" : "0"); } catch { /* niente */ } };
+  const aiReader: AiReader = async (kind, image) => {
+    const { data, error } = await supabase.functions.invoke("png-reader", { body: { kind, image }, timeout: 65_000 });
+    if (error) return { ok: false, error: error.message };
+    return data?.ok ? { ok: true, model: String(data.model), data: data.data ?? {} } : { ok: false, error: String(data?.error ?? "risposta vuota") };
+  };
   const [ocr, setOcr] = useState<{ done: number; total: number; file: number; files: number } | null>(null);
   const [reads, setReads] = useState<PngRead[]>([]);        // PNG letti per questa sessione (uno o due)
   useEffect(() => { setReads([]); }, [eventId, kind]);
@@ -165,7 +173,7 @@ export default function Results() {
     show();
     const results = await Promise.all(files.map(async (f, k) => {
       try {
-        return await readResultImage(f, (d, t) => { prog[k] = Math.min(0.99, d / Math.max(1, t)); show(); });
+        return await readResultImage(f, (d, t) => { prog[k] = Math.min(0.99, d / Math.max(1, t)); show(); }, useAi ? aiReader : undefined);
       } catch (e) {
         failed.push(`${f.name}: ${e instanceof Error ? e.message : String(e)}`);
         return null;
@@ -551,6 +559,12 @@ export default function Results() {
               )}
             </div>
           </div>
+          <label className="check" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={useAi} disabled={!!ocr} onChange={(e) => toggleAi(e.target.checked)} /> Controllo con l'IA (secondo lettore)
+          </label>
+          <p className="small-note">{useAi
+            ? "Oltre alla lettura sul dispositivo, la tabella viene inviata all'IA (Groq, o Google Gemini di riserva) e le due letture si confrontano: dove non coincidono compare un avviso. Le immagini non vengono salvate."
+            : "Solo lettura sul dispositivo: nessuna immagine esce dall'app."}</p>
           {ocr && ocr.done === 0 && <p className="small-note">La prima lettura prepara il riconoscimento del testo: può richiedere qualche secondo in più.</p>}
         </div>
       )}
