@@ -32,6 +32,7 @@ function combine(a: OcrRow, b: OcrRow): { merged: OcrRow; filled: boolean } {
   const merged: OcrRow = {
     ...a,
     driver: a.driver || b.driver,
+    driverAlt: a.driverAlt || b.driverAlt,
     team: a.team || b.team,
     grid: pick(a.grid, b.grid, okNum),
     pit: pick(a.pit, b.pit, okNum),
@@ -49,6 +50,8 @@ export function mergeReads(allReads: OcrResult[]): MergedRead {
   const aw = allReads.filter((r) => r.kind === "awards" && r.awards).map((r) => r.awards!);
   const awards = aw.length ? { winner: aw.flatMap((a) => a.winner), fastest: aw.flatMap((a) => a.fastest), dotd: aw.flatMap((a) => a.dotd) } : undefined;
   const merged = { ...mergeRaceReads(allReads.filter((r) => r.kind !== "qualifying" && r.kind !== "awards")), awards };
+  // avvisi del confronto con l'IA, PNG per PNG
+  merged.notes.push(...allReads.flatMap((r) => r.notes ?? []));
   // schermata di fine qualifiche: la pole (pilota e tempo) si prende da lì, non da "chi partiva 1° in griglia"
   const quali = allReads.filter((r) => r.kind === "qualifying");
   if (!quali.length) return merged;
@@ -202,7 +205,11 @@ export function ocrRowsToLines(rows: OcrRow[], driverCands: Candidate<string>[],
     // vecchio PNG DSP: "-" = sedile vacante. Nella schermata del gioco ogni riga è un pilota:
     // se il nome non si legge la riga resta, da completare a mano, per non spostare le posizioni
     if (row.pos === undefined && (!name || /^[-–—_.]+$/.test(name))) return;
-    const d = bestMatch(name, driverCands);
+    // nome letto dall'OCR e, se c'è, quello letto dall'IA: vale il più simile a un iscritto
+    const d0 = bestMatch(name, driverCands);
+    const alt = row.driverAlt?.trim();
+    const d1 = alt ? bestMatch(alt, driverCands) : null;
+    const d = d1 && d1.score > d0.score ? d1 : d0;
     const g = parseGap(row.gap, out.length === 0);
     if (row.pos === undefined && d.score < DRIVER_EMPTY && g?.status === "dnp") { skipped.push(`riga ${row.pos ?? i + 1}`); return; }
     const sure = d.score >= DRIVER_SURE && d.score - d.second >= DRIVER_MARGIN;
@@ -217,7 +224,7 @@ export function ocrRowsToLines(rows: OcrRow[], driverCands: Candidate<string>[],
       role: row.wildCard ? "wild_card" : (driverId && roleOf?.(driverId)) || "official",
       gap_text: row.gap, grid: row.grid, pits: row.pit, game_penalty: row.penalty,
       png_points: pts === null ? "" : String(pts), notes: "",
-      read: sure ? undefined : name,
+      read: sure ? undefined : (d === d1 && alt ? alt : name),
     });
   });
   return { lines: out, skipped };

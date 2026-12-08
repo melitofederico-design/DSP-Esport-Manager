@@ -4,6 +4,14 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.57.0 – 08/12/2026
+- **Risultati di gara, controllo con l'IA**: mentre l'app legge i PNG, la tabella (e la schermata dei premi) viene letta anche dall'IA (Groq, con Google Gemini di riserva). Le due letture si confrontano:
+  - dove l'app non riusciva a leggere una casella, si usa quella dell'IA (con un avviso);
+  - dove le due letture sono diverse compare un avviso con i due valori, da controllare sul PNG; per i distacchi si tiene quello in ordine con i vicini;
+  - il nome letto dall'IA aiuta a riconoscere il pilota giusto.
+- L'IA propone soltanto: tutto resta modificabile prima di salvare. Se l'IA non risponde, l'app usa solo la sua lettura, come prima.
+- Si può spegnere con la casella **"Controllo con l'IA"** sotto il pulsante "Scegli PNG" (la scelta resta su quel dispositivo). Con il controllo acceso le schermate vengono inviate all'IA e non vengono salvate.
+
 ### 0.56.0 – 08/12/2026
 - **Risultati di gara, lettura dei PNG più veloce e più sicura**: ora puoi scegliere **tutti i PNG insieme** (fine qualifiche, premi di fine gara, prima e seconda schermata della gara) e vengono letti contemporaneamente: circa il doppio più veloce di prima.
 - Si riconoscono anche le schermate catturate dal **telefono** o dalla diretta: la prima schermata della gara e quella dei premi (con i titoli "contornati") prima non venivano riconosciute e riempivano la tabella di righe senza senso.
