@@ -111,7 +111,7 @@ export function parseDailyRaces(html: string): Daily[] {
 // ---------------------------------------------------------------------------------------------
 const LMUHELPER = "https://lmuhelper.com/";
 const TIER_OFFSET: Record<string, number> = { beginner: 0, intermediate: 10, advanced: 25 };
-type HelperSeries = { id: string; kind: string; name: string; tier?: string; trackName?: string; trackVariant?: string; raceMinutes?: number | null; startEveryMinutes?: number };
+type HelperSeries = { id: string; kind: string; name: string; tier?: string; trackName?: string; trackVariant?: string; raceMinutes?: number | null; startEveryMinutes?: number; schedule?: { days: string[]; timesUtc: string[] } };
 type HelperWeek = { weekStart: string; series: HelperSeries[]; dailyRotation?: Record<string, string[] | undefined> };
 
 /** Estrae le settimane dai dati che Next.js mette nella pagina (self.__next_f.push). */
@@ -167,6 +167,51 @@ export function helperDailyRaces(weeks: HelperWeek[], from: Date, to: Date): Dai
     }
   }
   return out;
+}
+
+// Orari degli special events (partenze fisse nei giorni indicati, in UTC) come fasce orarie in ora italiana,
+// es. "Ven 03:00". Una voce per settimana e durata (la 24 Ore ha due serie: venerdì e sabato).
+type SlotItem = { week_start: string; duration_hours: number | null; track: string | null; slots: string[] };
+const DAYS_UTC = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export function helperSpecialSlots(weeks: HelperWeek[]): SlotItem[] {
+  const fmt = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const label = (d: Date) => {
+    const p = Object.fromEntries(fmt.formatToParts(d).map((x) => [x.type, x.value]));
+    const wd = String(p.weekday ?? "").replace(".", "");
+    return `${wd.charAt(0).toUpperCase()}${wd.slice(1)} ${p.hour}:${p.minute}`;
+  };
+  const map = new Map<string, { item: SlotItem; times: number[] }>();
+  for (const w of weeks) {
+    const ws = Date.parse(`${w.weekStart}T00:00:00Z`);
+    for (const s of w.series) {
+      if (s.kind !== "special" || !s.schedule?.days?.length || !s.schedule.timesUtc?.length || !s.raceMinutes) continue;
+      const key = `${w.weekStart}|${s.raceMinutes}`;
+      const cur = map.get(key) ?? { item: { week_start: w.weekStart, duration_hours: Math.round(s.raceMinutes / 6) / 10, track: s.trackName ?? null, slots: [] }, times: [] };
+      for (let d = 0; d < 7; d++) {
+        const day = ws + d * 864e5;
+        if (!s.schedule.days.includes(DAYS_UTC[new Date(day).getUTCDay()])) continue;
+        for (const t of s.schedule.timesUtc) {
+          const [hh, mm] = t.split(":").map(Number);
+          if (Number.isFinite(hh) && Number.isFinite(mm)) cur.times.push(day + (hh * 60 + mm) * 6e4);
+        }
+      }
+      map.set(key, cur);
+    }
+  }
+  return [...map.values()].map(({ item, times }) => ({ ...item, slots: [...new Set(times.sort((a, b) => a - b).map((t) => label(new Date(t))))] }))
+    .filter((x) => x.slots.length);
+}
+
+async function fillSpecialSlots(db: ReturnType<typeof createClient>): Promise<string> {
+  try {
+    const r = await fetch(LMUHELPER, { headers: { "User-Agent": "DSP-eSport-Manager" } });
+    if (!r.ok) return `orari special events: LMU Helper ha risposto ${r.status}`;
+    const items = helperSpecialSlots(helperWeeks(await r.text()));
+    if (!items.length) return "orari special events: nessun orario trovato su LMU Helper";
+    const { data, error } = await db.rpc("lmu_fill_slots", { p_items: items });
+    if (error) return `orari special events: ${error.message}`;
+    return `orari special events aggiunti a ${data ?? 0} eventi`;
+  } catch (e) { return `orari special events: ${(e as Error).message}`; }
 }
 
 async function readRaceControl(): Promise<{ races: Daily[]; note: string }> {
@@ -253,6 +298,7 @@ async function sync(db: ReturnType<typeof createClient>, onlineOnly = false) {
     } catch (e) { report.push(`${u}: ${(e as Error).message}`); }
   }
   report.unshift(`${found} eventi letti, ${added} nuovi, ${updated} aggiornati`);
+  report.push(await fillSpecialSlots(db));
   report.push(await syncOnline(db));
   await db.from("lmu_settings").update({ source_urls: urls, last_import_at: new Date().toISOString(), last_import_result: report.join(" · ") }).eq("id", 1);
   return { ok: true, report };
