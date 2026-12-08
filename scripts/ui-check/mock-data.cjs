@@ -39,6 +39,8 @@ function makeData(who) {
     career_teams: () => teams.map((t) => ({ team_id: t.id, name: t.name, color: t.color })),
     discord_channel_list: () => [{ id: 'ch1', name: '#classifiche', topics: ['standings', 'stats'] }],
     pilota_me: () => ({ driver: { id: 'd4', nickname: 'TST Nebbia', platform: 'PC', games: ['f1'] }, entries: [{ season_id: 's1', category_id: 'cat1', season_status: 'active', team_id: 't4', race_number: 44 }], licence: [] }),
+    pilota_calendar: () => events.map((e) => ({ id: e.id, category_id: e.category_id, category_code: cats.find((c) => c.id === e.category_id)?.code, round: e.round_number, title: e.title,
+      starts_on: e.starts_on, ends_on: null, start_time: e.start_time, status: e.status, has_sprint: e.has_sprint, circuit: null, stream_url: null, vod_url: null })),
     pilota_seasons: () => [{ id: 's1', name: 'Season 1', championship: 'DSP F1 26', status: 'active' }],
     driver_career: (b) => ({ driver: { id: b.p_driver, nickname: 'TST Nebbia', active: true, aliases: ['Nebbia'] }, titles: [{ kind: 'driver', category: 'F1', year: 2022, season_label: 'Season 1', team: 'Scuderia Ferrari HP', to_verify: false }], wins_history: [{ category: 'F1', year: 2022, season_label: 'Season 1', wins: 7 }], wins_history_total: 7,
       totals: { races: 7, sprints: 2, wins: 0, podiums: 2, top10: 7, poles: 0, fastest_laps: 1, dotr: 0, points: 132, dnf: 0, dnp: 0, dsq: 0, avg_finish: 5.1, avg_grid: 6.0, positions_gained: 4, as_official: 7, as_wild_card: 0, as_substitute: 0, first_race: '2026-09-01' },

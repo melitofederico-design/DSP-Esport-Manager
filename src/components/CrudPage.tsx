@@ -33,6 +33,7 @@ type Props = {
   newLabel?: string;
   searchText?: (row: Row) => string;      // testo aggiuntivo su cui cercare (es. nome collegato)
   sortRows?: (a: Row, b: Row) => number;  // ordinamento in elenco
+  rowClass?: (row: Row) => string | undefined;  // classe della riga (es. evento passato o prossimo)
 };
 
 // Messaggi comprensibili per gli errori più comuni del database
@@ -163,7 +164,7 @@ export default function CrudPage(p: Props) {
           <thead><tr>{p.columns.map((c) => <th key={c.key}>{c.label}</th>)}<th></th></tr></thead>
           <tbody>
             {shown.map((r) => (
-              <tr key={r.id}>
+              <tr key={r.id} className={p.rowClass?.(r)}>
                 {p.columns.map((c) => <td key={c.key} data-label={c.label}>{c.render ? c.render(r) : r[c.key] === null || r[c.key] === undefined || r[c.key] === "" ? "—" : String(r[c.key])}</td>)}
                 <td className="actions">
                   {canUpdate && <button className="btn small" onClick={() => open(r)}>Modifica</button>}
