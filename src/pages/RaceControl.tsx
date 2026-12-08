@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import AbsencesPanel from "../components/AbsencesPanel";
+import DiscordQueuePanel from "../components/DiscordQueuePanel";
 import AiSuggestion from "../components/AiSuggestion";
 import DecisionForm, { describeDecision } from "../components/DecisionForm";
 import RaceControlChat from "../components/RaceControlChat";
@@ -187,7 +188,10 @@ export default function RaceControl() {
         <button className={tab === "absences" ? "active" : ""} onClick={() => setTab("absences")}>Indisponibilità e assenze</button>
       </div>
 
-      {tab === "absences" && s.seasonId && cat && <AbsencesPanel seasonId={s.seasonId} categoryId={cat} events={events.rows} drivers={drivers.rows} />}
+      {tab === "absences" && s.seasonId && cat && <>
+        <DiscordQueuePanel events={events.rows} drivers={drivers.rows} />
+        <AbsencesPanel seasonId={s.seasonId} categoryId={cat} events={events.rows} drivers={drivers.rows} />
+      </>}
 
       {tab === "reports" && <>
       {deadlines.length > 0 && (
