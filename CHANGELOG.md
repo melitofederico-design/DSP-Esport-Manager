@@ -4,6 +4,12 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.54.0 – 08/12/2026
+- **Calendario più chiaro**: ogni evento mostra lo stato con colore, simbolo e testo (○ In programma, ✓ Disputato, ↻ Rinviato, ✕ Annullato). La data ha anche il giorno della settimana, il prossimo evento è in evidenza in alto e nell'elenco, gli eventi passati sono attenuati. Per lo staff, una gara passata ma ancora "In programma" mostra "! Da aggiornare", accanto al pulsante "✓ Disputato".
+- **Calendario nell'area pilota**: su telefono ora è un elenco compatto (giorno grande a sinistra, gara e orario al centro, stato sotto) al posto delle schede lunghe. Lo sfondo della pagina arriva sempre in fondo allo schermo.
+- **Race Control**: le segnalazioni hanno un bordo colorato e un'etichetta chiara per lo stato (Da decidere, Decisa, Archiviata, in ritardo). Sopra l'elenco c'è un filtro per stato con i conteggi. Le schede si aprono anche da tastiera.
+- **IA separata dai giudici**: tutto ciò che viene dall'IA (suggerimenti e risposte in chat) ha un colore proprio, viola, e la scritta "IA · solo proposta"; le decisioni sono nella sezione "Decisioni dei giudici". L'IA continua solo a proporre: la decisione la registra sempre un giudice.
+
 ### 0.53.0 – 08/12/2026
 - **Giri delle gare calcolati da soli**: dato che il regolamento prevede gare al 50% di quelle vere, l'app ricava i giri di ogni Gara dai giri del Gran Premio reale (metà, arrotondata per eccesso come nel gioco: ad esempio Monza 53 → 27, Zandvoort 72 → 36). Le statistiche dei giri completati si riempiono quindi anche per le gare già corse, senza scrivere niente. Se una gara è stata diversa (accorciata, bandiera rossa…), basta scrivere i giri veri in "Giri della gara": vincono sempre su quelli calcolati. Anche le **Sprint** sono al 50%: i loro giri sono un terzo di quelli della gara vera (come le Sprint reali, circa 100 km), poi la metà, per eccesso (Monza 9, San Paolo 12).
 - **Calendario → Circuiti**: nuova colonna "Giri della gara vera", già compilata per tutti i circuiti. Quando si crea un circuito nuovo si compila da sola se è un circuito F1 conosciuto, anche di un calendario passato (Paul Ricard, Portimão, Imola, Sochi, Istanbul, Hockenheim, Sepang, Mugello…); altrimenti si scrive una volta a mano.
