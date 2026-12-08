@@ -227,15 +227,15 @@ export function TodoCard({ can, go }: { can: Can; go: Go }) {
   if (!items.length) return null;
   const todo = items.filter((i) => i.n > 0);
   return (
-    <div className="card">
-      <h3>Da fare</h3>
-      {todo.length === 0 && <p className="muted">✓ Niente in sospeso.</p>}
+    <div className="card todo-card">
+      <div className="card-head"><h3>Da fare</h3>{todo.length > 0 && <span className="badge warning"><span className="dot" aria-hidden="true" />{todo.reduce((a, i) => a + i.n, 0)} in sospeso</span>}</div>
+      {todo.length === 0 && <p className="ok plain" role="status">✓ Niente in sospeso.</p>}
       {todo.map((i) => (
-        <div key={i.label} className="news-row" style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: "8px 0" }}>
-          <strong style={{ fontSize: 22, width: 36 }}>{i.n}</strong>
-          <span style={{ flex: 1 }}>{i.label}</span>
-          <button className="btn small" onClick={() => go(i.page)}>Apri</button>
-        </div>
+        <button key={i.label} className="todo-row" onClick={() => go(i.page)}>
+          <strong className="todo-n">{i.n}</strong>
+          <span className="todo-label">{i.label}</span>
+          <span className="todo-go" aria-hidden="true">Apri →</span>
+        </button>
       ))}
     </div>
   );

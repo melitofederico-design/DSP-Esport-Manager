@@ -790,6 +790,12 @@ export const EN: Record<string, string> = {
   // ---- aggiunte 0.51.0 (redesign)
   "Vai al contenuto": "Skip to content",
   "Percorso": "Breadcrumb",
+  "Apri →": "Open →",
+  "Azioni rapide": "Quick actions",
+  "Apri il calendario": "Open the calendar",
+  "Comunicati →": "Announcements →",
+  "Piloti →": "Drivers →",
+  "Race Control →": "Race Control →",
   // ---- aggiunte 0.50.0 (controllo completo delle pagine)
   "Special events": "Special events",
   "Dashboard": "Dashboard",
@@ -1589,6 +1595,8 @@ export const EN: Record<string, string> = {
 
 // Testi con parti variabili: {0}, {1}... sono i valori (nomi, numeri) e restano come sono.
 export const EN_TEMPLATES: [string, string][] = [
+  ["e altre {0}", "and {0} more"],
+  ["{0} in sospeso", "{0} pending"],
   ["Carriera di {0}", "{0}'s career"],
   ["Filtri ({0} attivi)", "Filters ({0} active)"],
   ["Dettaglio: {0}", "Details: {0}"],

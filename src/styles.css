@@ -1194,3 +1194,54 @@ kbd { font: 600 var(--fs-xs)/1 var(--font); padding: 2px 6px; border-radius: var
   .bottom-bar button.on { color: var(--brand-text); background: var(--surface-3); }
   .sidebar { background: var(--surface-1); }
 }
+
+/* =====================================================================================
+   FASE 3 – Dashboard (staff e pilota)
+   ===================================================================================== */
+.dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-4); }
+.dash-head h2 { margin: 2px 0 0; }
+.dash-date { display: inline-block; font-size: var(--fs-sm); color: var(--text-3); }
+.dash-date::first-letter { text-transform: uppercase; }
+.hero { border-radius: var(--r-xl); border-color: color-mix(in srgb, var(--brand) 22%, var(--border-subtle)); }
+.hero-kicker { color: var(--brand); letter-spacing: var(--tracking-caps); font-size: var(--fs-2xs); }
+.hero.hero-empty { padding: var(--sp-5) var(--sp-7); justify-content: space-between; }
+.hero.hero-empty h3 { font-size: var(--fs-3xl); }
+.hero.hero-empty::after { opacity: .45; }
+.countdown b { font-variant-numeric: tabular-nums; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.card-head h3 { margin: 0; }
+/* "Da fare": righe intere cliccabili, numero in evidenza */
+.todo-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 52px; padding: var(--sp-2) var(--sp-3); margin: 0 calc(var(--sp-3) * -1);
+  width: calc(100% + var(--sp-6)); background: none; border: 0; border-top: 1px solid var(--border-subtle); color: var(--text-1); font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-sm);
+  transition: background var(--dur-fast) var(--ease); }
+.todo-row:first-of-type { border-top: 0; }
+.todo-row:hover { background: var(--surface-2); }
+.todo-n { font-family: var(--display); font-size: var(--fs-2xl); min-width: 40px; color: var(--warning); font-variant-numeric: tabular-nums; }
+.todo-label { flex: 1; min-width: 0; }
+.todo-go { color: var(--brand-text); font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; }
+/* numeri della stagione: riquadri cliccabili che portano alla pagina */
+button.card.tile { text-align: left; font: inherit; color: var(--text-1); align-items: flex-start; }
+.tile-label { color: var(--text-3); font-size: var(--fs-sm); }
+.tile-link { color: var(--brand-text); font-size: var(--fs-sm); font-weight: var(--fw-semibold); margin-top: var(--sp-1); }
+.tile.interactive:hover .tile-link { text-decoration: underline; }
+.dash-note { margin-top: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--border-subtle); }
+.dash-note p { margin: 0; }
+@media (max-width: 860px) {
+  .hero.hero-empty { padding: var(--sp-5); } .hero.hero-empty .btn { width: 100%; }
+  /* lo sfondo del contenuto arriva sempre in fondo allo schermo */
+  .content { min-height: 100vh; min-height: 100dvh; }
+}
+/* Area pilota: prossima gara in alto, azioni rapide a portata di pollice */
+.hero.hero-driver { padding: var(--sp-6) var(--sp-7); }
+.hero.hero-driver h3 { font-size: var(--fs-4xl); }
+.quick-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-4); }
+.decision-event { margin: 6px 0; }
+.decision-text { margin: 0 0 8px; }
+.licence-card .btn { margin-top: var(--sp-2); }
+@media (max-width: 860px) {
+  .hero.hero-driver { padding: var(--sp-5); }
+  .hero.hero-driver h3 { font-size: var(--fs-3xl); }
+  .quick-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .quick-actions .btn { min-height: var(--control-lg); white-space: normal; text-align: center; line-height: 1.2; }
+  .quick-actions .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
