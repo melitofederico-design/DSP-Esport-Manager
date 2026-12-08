@@ -117,6 +117,8 @@ jobs:
           ls -la "$OUT"
 
       - name: Salva l'APK
+        # nei rilasci il file vero è già nella Release: la copia di servizio serve solo nelle build di prova
+        if: ${{ !inputs.pubblica }}
         # copia di servizio: se lo spazio gratuito di GitHub è pieno non blocca il controllo né il rilascio
         continue-on-error: true
         uses: actions/upload-artifact@v4
@@ -155,7 +157,12 @@ jobs:
           echo
           echo "APK $VERSION pubblicato: le app Android lo vedranno con Cerca aggiornamenti."
           # lo stesso file anche nella release GitHub (per la prima installazione)
-          if gh release view "v$VERSION" >/dev/null 2>&1; then gh release upload "v$VERSION" "$FILE" --clobber; fi
+          # la release la crea il lavoro Windows qualche secondo dopo: si aspetta fino a 10 minuti (0.55.0 era rimasta senza APK)
+          for i in $(seq 1 40); do
+            if gh release view "v$VERSION" >/dev/null 2>&1; then gh release upload "v$VERSION" "$FILE" --clobber && echo "APK aggiunto alla release v$VERSION"; break; fi
+            if [ "$i" = 40 ]; then echo "::warning::Release v$VERSION non trovata: APK non allegato alla release GitHub (l'aggiornamento in app è comunque pubblicato)"; fi
+            sleep 15
+          done
           # spazio file di Supabase (1 GB nel piano gratuito): via i file delle versioni vecchie, si tengono le ultime 3
           curl -sS -X POST "$FN" -H "Content-Type: application/json" -H "x-release-token: $RELEASE_TOKEN" -d '{"action":"cleanup","keep":3}' || echo "Pulizia delle versioni vecchie non riuscita (non blocca il rilascio)"
           echo
