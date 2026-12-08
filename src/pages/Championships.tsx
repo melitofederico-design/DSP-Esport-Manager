@@ -18,16 +18,18 @@ export default function Championships() {
       <h2>Campionati e stagioni{game ? ` – ${game.name}` : ""}</h2>
       <CrudPage
         title="Campionati" table="championships" module="championships" orderBy="name" newLabel="Nuovo campionato"
-        ready={!!gid} reloadKey={gid} scope={(q) => q.eq("game_id", gid)} defaults={{ game_id: gid, status: "active" }}
+        ready={!!gid} reloadKey={gid} scope={(q) => q.eq("game_id", gid)} defaults={{ game_id: gid, status: "active", race_length_pct: 50 }}
         onChanged={() => setTick((t) => t + 1)}
         fields={[
           { key: "name", label: "Nome", required: true },
           { key: "status", label: "Stato", type: "select", options: STATUS, required: true },
+          { key: "race_length_pct", label: "Lunghezza delle gare (%)", type: "number", required: true, help: "Percentuale della gara vera prevista dal regolamento (DSP: 50). Serve a calcolare i giri di ogni gara." },
           { key: "description", label: "Descrizione", type: "textarea" },
         ]}
         columns={[
           { key: "name", label: "Nome" },
           { key: "status", label: "Stato", render: (r) => labelOf(STATUS, r.status) },
+          { key: "race_length_pct", label: "Lunghezza gare", render: (r) => (r.race_length_pct ? `${r.race_length_pct}%` : "—") },
           { key: "description", label: "Descrizione" },
         ]}
       />
@@ -48,6 +50,7 @@ export default function Championships() {
           { key: "championship_id", label: "Campionato", render: (r) => nameOf(champs.rows, r.championship_id) },
           { key: "name", label: "Stagione" },
           { key: "status", label: "Stato", render: (r) => labelOf(STATUS, r.status) },
+          { key: "race_length_pct", label: "Lunghezza gare", render: (r) => (r.race_length_pct ? `${r.race_length_pct}%` : "—") },
           { key: "starts_on", label: "Inizio", render: (r) => itDate(r.starts_on) },
           { key: "ends_on", label: "Fine", render: (r) => itDate(r.ends_on) },
           { key: "race_start_time", label: "Partenza", render: (r) => (r.race_start_time ? String(r.race_start_time).slice(0, 5) : "—") },

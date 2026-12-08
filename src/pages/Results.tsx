@@ -50,6 +50,7 @@ export default function Results() {
   const events = useRows("events", "starts_on", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat).eq("kind", "race"), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
   const drivers = useRows("drivers", "nickname");
   const circuits = useRows("circuits", "name");
+  const champs = useRows("championships", "name");
   const teams = useRows("teams", "name", (q) => q.eq("game_id", gid), gid, !!gid);
   const aliases = useRows("driver_aliases", "alias");
   const entries = useRows("entries", "race_number", (q) => q.eq("season_id", s.seasonId).eq("category_id", cat), `${s.seasonId}:${cat}`, !!s.seasonId && !!cat);
@@ -179,6 +180,15 @@ export default function Results() {
     }
     await acceptReads(done, failed, add);
   }
+
+  // Giri della Gara calcolati dal regolamento: giri della gara vera × lunghezza del campionato (50%), per eccesso.
+  // Sprint: un terzo dei giri della gara vera (≈100 km, come le Sprint reali), poi la stessa percentuale.
+  // I giri scritti a mano in "Giri della gara" vincono sempre (stessa regola di dsp.auto_laps).
+  const circuit = circuits.rows.find((x) => x.id === event?.circuit_id);
+  const pct = Number(champs.rows.find((c) => c.id === s.season?.championship_id)?.race_length_pct ?? 50);
+  const realLaps = circuit?.race_laps ? (kind === "sprint" ? Math.round(Number(circuit.race_laps) / 3) : Number(circuit.race_laps)) : null;
+  const autoLaps = realLaps ? Math.ceil((realLaps * pct) / 100) : null;
+  const totalLaps = num(String(meta.total_laps ?? "")) ?? autoLaps;
 
   // Titolo, circuito e paese della gara: servono a riconoscere il GP
   function eventText(e: Row): string {
@@ -629,7 +639,7 @@ export default function Results() {
                       <td><input className="in-pen" value={l.game_penalty} disabled={!canEdit} placeholder="+5 Sec" onChange={(e) => setLine(i, { game_penalty: e.target.value })} /></td>
                       <td><input className="in-num" value={l.png_points} disabled={!canEdit} onChange={(e) => setLine(i, { png_points: e.target.value })} /></td>
                       <td><input className="in-num" value={l.laps ?? ""} disabled={!canEdit} aria-label="Giri completati"
-                        placeholder={(() => { const g = parseGap(l.gap_text, i === 0); const t = num(String(meta.total_laps ?? "")); return t && (g?.status ?? "classified") === "classified" ? String(Math.max(t - (g?.lapsBehind ?? 0), 0)) : ""; })()}
+                        placeholder={(() => { const g = parseGap(l.gap_text, i === 0); const t = totalLaps; return t && (g?.status ?? "classified") === "classified" ? String(Math.max(t - (g?.lapsBehind ?? 0), 0)) : ""; })()}
                         onChange={(e) => setLine(i, { laps: e.target.value })} /></td>
                       <td className="actions">
                         {canEdit && <>
@@ -654,7 +664,9 @@ export default function Results() {
                 {kind === "race" && <><dt>Giro veloce</dt><dd>{meta.fastest_lap_driver_id ? driverName(meta.fastest_lap_driver_id) : "—"}{meta.fastest_lap_time ? ` · ${meta.fastest_lap_time}` : ""}</dd></>}
                 <dt>Driver of the Race</dt><dd>{meta.driver_of_the_race_id ? driverName(meta.driver_of_the_race_id) : "—"}</dd>
                 <dt>Tempo del vincitore</dt><dd>{meta.winner_time || "—"}</dd>
-                <dt>Giri della gara</dt><dd>{meta.total_laps || <span className="muted">non indicati (servono per le statistiche dei giri)</span>}</dd>
+                <dt>Giri della gara</dt><dd>{meta.total_laps || (autoLaps
+                  ? <>{autoLaps} <span className="muted">{kind === "sprint" ? `(automatici: ${pct}% dei ${realLaps} giri della Sprint vera)` : `(automatici: ${pct}% dei ${realLaps} giri della gara vera)`}</span></>
+                  : <span className="muted">non indicati (servono per le statistiche dei giri)</span>)}</dd>
               </dl>
             </div>
             {metaOpen && (
@@ -687,8 +699,8 @@ export default function Results() {
                 </select>
               </label>
               <label>Tempo del vincitore<input value={meta.winner_time ?? ""} disabled={!canEdit} onChange={(e) => setMeta({ ...meta, winner_time: e.target.value })} /></label>
-              <label>Giri della gara<input type="number" min={1} max={500} inputMode="numeric" value={meta.total_laps ?? ""} disabled={!canEdit} onChange={(e) => setMeta({ ...meta, total_laps: e.target.value })} />
-                <span className="field-hint">Servono per i giri completati nelle statistiche. Ogni pilota: giri della gara meno i giri di ritardo; per i ritirati scrivili nella colonna "Giri".</span></label>
+              <label>Giri della gara<input type="number" min={1} max={500} inputMode="numeric" value={meta.total_laps ?? ""} placeholder={autoLaps ? String(autoLaps) : ""} disabled={!canEdit} onChange={(e) => setMeta({ ...meta, total_laps: e.target.value })} />
+                <span className="field-hint">{autoLaps ? `Vuoto = ${autoLaps} giri, calcolati dal regolamento (${pct}% della gara vera). Scrivili solo se la gara è stata diversa. ` : "Servono per i giri completati nelle statistiche. "}Ogni pilota: giri della gara meno i giri di ritardo; per i ritirati scrivili nella colonna "Giri".</span></label>
             </div>
                 {msg && !msg.ok && <p className="alert">{msg.text}</p>}
               </Modal>
