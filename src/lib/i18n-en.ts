@@ -814,7 +814,7 @@ export const EN: Record<string, string> = {
   "Servono per i giri completati nelle statistiche. Ogni pilota: giri della gara meno i giri di ritardo; per i ritirati scrivili nella colonna \"Giri\".": "Used for laps completed in the statistics. Each driver: race laps minus laps behind; for retirements write them in the \"Laps\" column.",
   "Vittorie nelle Sprint": "Sprint wins",
   "non indicati (servono per le statistiche dei giri)": "not set (needed for lap statistics)",
-  "Giri del Gran Premio reale: da qui l'app calcola i giri delle gare del campionato (es. 50% → metà, per eccesso).": "Laps of the real Grand Prix: the app works out the laps of the championship races from this (e.g. 50% → half, rounded up).",
+  "Giri del Gran Premio reale: da qui l'app calcola i giri delle gare del campionato (es. 50% → metà, per eccesso). Per i circuiti F1 noti (anche quelli degli anni passati) si compila da solo al salvataggio.": "Laps of the real Grand Prix: the app works out the laps of the championship races from this (e.g. 50% → half, rounded up). For known F1 circuits (past years included) it fills itself in on save.",
   "Giri della gara vera": "Real race laps",
   "Giri gara vera": "Real race laps",
   "Lunghezza delle gare (%)": "Race length (%)",

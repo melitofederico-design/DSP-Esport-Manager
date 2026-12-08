@@ -6,7 +6,7 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ### 0.53.0 – 08/12/2026
 - **Giri delle gare calcolati da soli**: dato che il regolamento prevede gare al 50% di quelle vere, l'app ricava i giri di ogni Gara dai giri del Gran Premio reale (metà, arrotondata per eccesso come nel gioco: ad esempio Monza 53 → 27, Zandvoort 72 → 36). Le statistiche dei giri completati si riempiono quindi anche per le gare già corse, senza scrivere niente. Se una gara è stata diversa (accorciata, bandiera rossa…), basta scrivere i giri veri in "Giri della gara": vincono sempre su quelli calcolati. Le Sprint restano da scrivere a mano.
-- **Calendario → Circuiti**: nuova colonna "Giri della gara vera", già compilata per tutti i circuiti; per un circuito nuovo va scritta una volta.
+- **Calendario → Circuiti**: nuova colonna "Giri della gara vera", già compilata per tutti i circuiti. Quando si crea un circuito nuovo si compila da sola se è un circuito F1 conosciuto, anche di un calendario passato (Paul Ricard, Portimão, Imola, Sochi, Istanbul, Hockenheim, Sepang, Mugello…); altrimenti si scrive una volta a mano.
 - **Campionati**: nuovo campo "Lunghezza delle gare (%)", 50 per tutti i campionati attuali.
 
 ### 0.52.0 – 08/12/2026

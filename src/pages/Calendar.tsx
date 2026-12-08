@@ -116,7 +116,7 @@ export default function Calendar() {
         fields={[
           { key: "name", label: "Nome", required: true },
           { key: "country", label: "Paese" },
-          { key: "race_laps", label: "Giri della gara vera", type: "number", help: "Giri del Gran Premio reale: da qui l'app calcola i giri delle gare del campionato (es. 50% → metà, per eccesso)." },
+          { key: "race_laps", label: "Giri della gara vera", type: "number", help: "Giri del Gran Premio reale: da qui l'app calcola i giri delle gare del campionato (es. 50% → metà, per eccesso). Per i circuiti F1 noti (anche quelli degli anni passati) si compila da solo al salvataggio." },
           { key: "notes", label: "Note", type: "textarea" },
         ]}
         columns={[
