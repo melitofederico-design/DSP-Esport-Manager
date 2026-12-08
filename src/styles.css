@@ -1293,3 +1293,25 @@ tr.row-past td strong { color: var(--text-2); font-weight: var(--fw-medium); }
 .event-main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
 .event-meta { font-size: var(--fs-sm); color: var(--text-3); }
 .event-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+
+/* =====================================================================================
+   FASE 6 – Race Control: stati distinti, IA separata dai giudici (viola, "solo proposta")
+   ===================================================================================== */
+.badge.ai { background: var(--ai-bg); color: var(--ai-text); border-color: var(--ai-line); }
+.btn.ai { border-color: var(--ai-line); color: var(--ai-text); background: var(--ai-bg); }
+.btn.ai:hover:not(:disabled) { border-color: var(--ai); }
+.ai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-3); margin-top: var(--sp-3); }
+.ai-panel { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px dashed var(--ai-line); border-radius: var(--r-md); background: color-mix(in srgb, var(--ai-bg) 70%, transparent); }
+.ai-panel > div { width: 100%; }
+.ai-label { font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--ai-text); }
+.chat-bubble.ai { background: var(--ai-bg); border-color: var(--ai-line); border-style: dashed; }
+.chat-bubble.ai strong { color: var(--ai-text); }
+.report-card { border-left: 3px solid var(--border); }
+.report-card.st-open { border-left-color: var(--warning); }
+.report-card.st-decided { border-left-color: var(--success); }
+.report-card.is-late { border-left-color: var(--danger); }
+.report-head:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-sm); }
+.report-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.chev { color: var(--text-3); transition: transform var(--dur-fast) var(--ease); }
+.chev.up { transform: rotate(180deg); }
+.pill-count { opacity: .7; font-variant-numeric: tabular-nums; margin-left: 2px; }

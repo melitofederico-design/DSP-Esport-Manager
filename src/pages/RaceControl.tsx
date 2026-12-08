@@ -22,6 +22,11 @@ const KIND = [
   { value: "qualifying", label: "Qualifica" }, { value: "other", label: "Altro" },
 ];
 const STATUS: Record<string, string> = { open: "Da decidere", decided: "Decisa", dismissed: "Archiviata" };
+// ogni stato: colore + simbolo + testo (mai solo colore)
+const STATUS_TONE: Record<string, { tone: string; icon: string }> = { open: { tone: "warning", icon: "●" }, decided: { tone: "success", icon: "✓" }, dismissed: { tone: "", icon: "–" } };
+const StatusBadge = ({ status }: { status: string }) => (
+  <span className={`badge ${STATUS_TONE[status]?.tone ?? ""}`}><span aria-hidden="true">{STATUS_TONE[status]?.icon}</span>{STATUS[status] ?? status}</span>
+);
 
 // Scadenze del regolamento 7.3: giorno della gara + N giorni, alle 23:59
 function deadline(raceDate: string, days: number): Date {
@@ -56,6 +61,7 @@ export default function RaceControl() {
   const [defenses, setDefenses] = useState<Row[]>([]);
   const [decisions, setDecisions] = useState<Row[]>([]);
   const [open, setOpen] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"" | "open" | "decided" | "dismissed">("");
   const [mode, setMode] = useState<"" | "import">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [tick, setTick] = useState(0);
@@ -254,7 +260,17 @@ export default function RaceControl() {
           onDone={(text) => { setMode(""); setMsg({ ok: true, text }); setTick((t) => t + 1); }} />
       )}
 
-      {reports.map((r) => {
+      {reports.length > 0 && (
+        <div className="pills" role="group" aria-label="Filtra per stato">
+          {([["", "Tutte"], ["open", "Da decidere"], ["decided", "Decise"], ["dismissed", "Archiviate"]] as const).map(([v, l]) => {
+            const n = v ? reports.filter((r) => r.status === v).length : reports.length;
+            return <button key={v} className={statusFilter === v ? "active" : ""} aria-pressed={statusFilter === v} onClick={() => setStatusFilter(v)}>{l} <span className="pill-count">{n}</span></button>;
+          })}
+        </div>
+      )}
+      {reports.length > 0 && statusFilter && !reports.some((r) => r.status === statusFilter) && <p className="muted">Nessuna segnalazione con questo stato.</p>}
+
+      {reports.filter((r) => !statusFilter || r.status === statusFilter).map((r) => {
         const ev = evOf(r.event_id);
         // segnalazioni anonime: le parti in causa sono solo i piloti segnalati
         const involved = [...(r.involved_driver_ids ?? [])].filter(Boolean).map((id: string) => drivers.rows.find((d) => d.id === id)).filter(Boolean) as Row[];
@@ -262,8 +278,11 @@ export default function RaceControl() {
         const decs = decisions.filter((d) => d.report_id === r.id);
         const isOpen = open === r.id;
         return (
-          <div key={r.id} className="card">
-            <div className="row between" style={{ flexWrap: "wrap", cursor: selecting ? "default" : "pointer" }} onClick={() => !selecting && setOpen(isOpen ? null : r.id)}>
+          <div key={r.id} className={`card report-card st-${r.status}${lateDays(r) > 0 ? " is-late" : ""}`}>
+            <div className="row between report-head" style={{ flexWrap: "wrap", cursor: selecting ? "default" : "pointer" }}
+              role={selecting ? undefined : "button"} tabIndex={selecting ? undefined : 0} aria-expanded={selecting ? undefined : isOpen}
+              onClick={() => !selecting && setOpen(isOpen ? null : r.id)}
+              onKeyDown={(e) => { if (!selecting && (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); setOpen(isOpen ? null : r.id); } }}>
               <div className="row" style={{ alignItems: "flex-start" }}>
                 {selecting && (
                   <input type="checkbox" style={{ marginTop: 4 }} checked={selected.has(r.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggleSelected(r.id)} />
@@ -276,8 +295,12 @@ export default function RaceControl() {
                 </div>
                 </div>
               </div>
-              <span>{lateDays(r) > 0 && <span className="badge off" style={{ marginRight: 6 }} title={`Scadenza del responso: ${fmt(verdictAt(r)!)}`}>in ritardo di {lateDays(r)} {lateDays(r) === 1 ? "giorno" : "giorni"}</span>}
-              <span className={`badge${r.status === "open" ? " on" : ""}`}>{STATUS[r.status]}{decs.length ? ` · ${decs.length} decisioni` : ""}{defs.length ? ` · ${defs.length} difese` : ""}</span></span>
+              <span className="report-status">
+                {lateDays(r) > 0 && <span className="badge danger" title={`Scadenza del responso: ${fmt(verdictAt(r)!)}`}><span aria-hidden="true">!</span>in ritardo di {lateDays(r)} {lateDays(r) === 1 ? "giorno" : "giorni"}</span>}
+                <StatusBadge status={r.status} />
+                {(decs.length > 0 || defs.length > 0) && <span className="muted small">{[decs.length ? `${decs.length} decisioni` : "", defs.length ? `${defs.length} difese` : ""].filter(Boolean).join(" · ")}</span>}
+                <span className={`chev${isOpen ? " up" : ""}`} aria-hidden="true">▾</span>
+              </span>
             </div>
             {isOpen && (
               <div style={{ marginTop: 12 }}>
@@ -296,7 +319,8 @@ export default function RaceControl() {
                 {defs.length === 0 && <p className="muted">Nessuna difesa.</p>}
                 {can("race_control", "create") && <DefenseForm reportId={r.id} drivers={involved.length ? involved : drivers.rows} onSaved={() => setTick((t) => t + 1)} />}
 
-                <h3 style={{ marginTop: 16 }}>Decisioni</h3>
+                <h3 style={{ marginTop: 16 }}>Decisioni dei giudici</h3>
+                {decs.length === 0 && <p className="muted">Nessuna decisione registrata.</p>}
                 {decs.map((d) => (
                   <div key={d.id} className="row between" style={{ padding: "8px 0", borderTop: "1px solid var(--line)", flexWrap: "wrap" }}>
                     <div>
@@ -304,13 +328,13 @@ export default function RaceControl() {
                       {d.reason && <div className="small-note" style={{ margin: 0 }}>{d.reason}</div>}
                     </div>
                     <div className="row">
-                      <span className={`badge${d.status === "active" ? " on" : ""}`}>{d.status === "active" ? "Attiva" : "Annullata"}</span>
+                      {d.status === "active" ? <span className="badge success"><span aria-hidden="true">✓</span>Attiva</span> : <span className="badge"><span aria-hidden="true">–</span>Annullata</span>}
                       {can("penalties", "update") && <button className="btn small" onClick={() => void toggleDecision(d)}>{d.status === "active" ? "Annulla" : "Riattiva"}</button>}
                     </div>
                   </div>
                 ))}
                 {can("penalties", "create") && involved.length > 0 && (
-                  <div className="row" style={{ flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                  <div className="ai-row">
                     {involved.map((d) => (
                       <AiSuggestion key={d.id as string} reportId={r.id} driverId={d.id as string} driverLabel={d.nickname as string}
                         onUse={(fields, suggestionId) => setPrefill({ reportId: r.id, n: (prefill?.n ?? 0) + 1, fields, suggestionId })} />
