@@ -54,7 +54,8 @@ Deno.test("gara passata: riquadro chiuso, senza i suoi pulsanti; nickname senza 
   assertStringIncludes(m.components[0].components[0].label, "F2");
   assert(!m.embeds[0].description.includes("@everyone"));
   assertStringIncludes(m.embeds[0].description, "(in ritardo)");
-  assertEquals(safe("a_b*c`d@e"), "abcde");
+  assertEquals(safe("Pilota_Rosso"), "Pilota\\_Rosso");               // su Discord si vede "Pilota_Rosso"
+  assertEquals(safe("a*b`c@e"), "a\\*b\\`c@\u200be");
   assertEquals(buildWeekMessage([{ ev: f1, queue: [], closed: true }]).components.length, 0);
 });
 

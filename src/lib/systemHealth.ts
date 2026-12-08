@@ -42,15 +42,19 @@ export const agoText = (iso: string | null | undefined, now: number) => {
 };
 const looksLikeError = (s: string | null | undefined) => !!s && /errore|error|non riuscit|impossibile|fallit|failed|timeout|401|403|500/i.test(s);
 
-// Ogni quanti minuti gira un'attività (solo le forme usate da DSP: "*/N * * * *", "M */N * * *", "M H * * *")
+// Ogni quanti minuti gira un'attività (solo le forme usate da DSP: "*/N * * * *", "M-59/N * * * *", "M */N * * *", "M H * * *", "M H1,H2 * * *")
 export function cronEveryMinutes(schedule: string): number {
   const [mi, h, dom, mo, dow] = schedule.trim().split(/\s+/);
   const step = (f: string) => (/^\*\/(\d+)$/.exec(f ?? "")?.[1] ? Number(/^\*\/(\d+)$/.exec(f)![1]) : null);
   if (step(mi) && h === "*") return step(mi)!;
+  const range = /^\d+-59\/(\d+)$/.exec(mi ?? "");
+  if (range && h === "*") return Number(range[1]);
   if (mi === "*" && h === "*") return 1;
   if (/^\d+$/.test(mi) && step(h)) return step(h)! * 60;
   if (/^\d+$/.test(mi) && h === "*") return 60;
   if (/^\d+$/.test(mi) && /^\d+$/.test(h) && dom === "*" && mo === "*" && dow === "*") return 24 * 60;
+  // "M H1,H2 * * *": una volta al giorno in ora italiana (due ore UTC per ora legale e solare)
+  if (/^\d+$/.test(mi) && /^\d+(,\d+)+$/.test(h) && dom === "*" && mo === "*" && dow === "*") return 24 * 60;
   return 24 * 60 * 7;   // forma non riconosciuta: soglia larga, nessun falso allarme
 }
 
@@ -60,6 +64,8 @@ const JOB_LABEL: Record<string, string> = {
   "dsp-lmu": "Le Mans Ultimate (ogni giorno)",
   "dsp-lmu-online": "Gare online LMU (ogni 3 ore)",
   "dsp-allarmi": "Avvisi su Discord e pulizia del registro (ogni 10 minuti)",
+  "dsp-assenze-discord": "Assenze su Discord (ogni 10 minuti)",
+  "dsp-assenze-discord-mezzanotte": "Assenze su Discord, messaggio della settimana (alle 00:01)",
 };
 
 export function evaluate(h: Health, now = Date.now()): Item[] {
@@ -70,7 +76,8 @@ export function evaluate(h: Health, now = Date.now()): Item[] {
     const every = cronEveryMinutes(j.schedule);
     const title = `Attività: ${JOB_LABEL[j.name] ?? j.name}`;
     const late = ago(j.last_ok, now) > Math.max(3 * every, 15) * MIN;
-    if (!j.active) items.push({ key: `job:${j.name}`, title, level: "bad", text: "Spenta: non gira più.", advice: "Va riattivata nel database (chiedi a Claude).", at: j.last_run });
+    if (j.active && !j.last_run) items.push({ key: `job:${j.name}`, title, level: "ok", text: "Nuova: non ha ancora fatto il primo giro." });
+    else if (!j.active) items.push({ key: `job:${j.name}`, title, level: "bad", text: "Spenta: non gira più.", advice: "Va riattivata nel database (chiedi a Claude).", at: j.last_run });
     else if (late) items.push({ key: `job:${j.name}`, title, level: "bad", text: `Nessun giro riuscito da ${agoText(j.last_ok, now).replace(" fa", "")}${j.last_message && j.last_status === "failed" ? ` · ultimo errore: ${j.last_message}` : ""}.`, advice: "Si è fermata: controlla in Supabase o chiedi a Claude.", at: j.last_run });
     else if (j.failed_24h > 0) items.push({ key: `job:${j.name}`, title, level: "warn", text: `${j.failed_24h} giri falliti su ${j.runs_24h} nelle ultime 24 ore; l'ultimo riuscito ${agoText(j.last_ok, now)}.`, at: j.last_run });
     else items.push({ key: `job:${j.name}`, title, level: "ok", text: `Ultimo giro ${agoText(j.last_run, now)} · ${j.runs_24h === 1 ? "1 giro nelle ultime 24 ore, riuscito" : `${j.runs_24h} giri nelle ultime 24 ore, tutti riusciti`}.`, at: j.last_run });

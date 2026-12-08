@@ -42,6 +42,16 @@ describe("salute del sistema", () => {
     expect(lv(w, "job:dsp-twitch")).toBe("warn");
     const daily = base(); daily.jobs[0] = { ...daily.jobs[0], name: "dsp-lmu", schedule: "17 5 * * *", last_ok: m(60 * 30), last_run: m(60 * 30) };
     expect(lv(daily, "job:dsp-lmu")).toBe("ok");             // giornaliera: 30 ore fa va bene (rossa dopo 3 giorni)
+    const fresh = base(); fresh.jobs[0] = { ...fresh.jobs[0], name: "dsp-assenze-discord-mezzanotte", schedule: "1 22,23 * * *", last_run: null, last_status: null, last_ok: null, runs_24h: 0 };
+    expect(lv(fresh, "job:dsp-assenze-discord-mezzanotte")).toBe("ok");   // nuova, mai partita: non è un guasto
+    const never = base(); never.jobs[0] = { ...never.jobs[0], last_run: m(5), last_status: "failed", last_ok: null };
+    expect(lv(never, "job:dsp-twitch")).toBe("bad");          // partita ma mai riuscita: guasto
+  });
+
+  it("frequenza delle attività", () => {
+    expect(cronEveryMinutes("1 22,23 * * *")).toBe(24 * 60);
+    expect(cronEveryMinutes("3-59/10 * * * *")).toBe(10);
+    expect(cronEveryMinutes("*/2 * * * *")).toBe(2);
   });
 
   it("chiamate: tutte fallite nell'ultima ora = rosso, qualcuna = giallo", () => {
