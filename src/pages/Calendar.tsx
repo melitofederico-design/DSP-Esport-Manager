@@ -116,11 +116,13 @@ export default function Calendar() {
         fields={[
           { key: "name", label: "Nome", required: true },
           { key: "country", label: "Paese" },
+          { key: "race_laps", label: "Giri della gara vera", type: "number", help: "Giri del Gran Premio reale: da qui l'app calcola i giri delle gare del campionato (es. 50% → metà, per eccesso)." },
           { key: "notes", label: "Note", type: "textarea" },
         ]}
         columns={[
           { key: "name", label: "Nome" },
           { key: "country", label: "Paese" },
+          { key: "race_laps", label: "Giri gara vera" },
         ]}
       />
     </>

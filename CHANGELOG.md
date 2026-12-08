@@ -4,6 +4,11 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.53.0 – 08/12/2026
+- **Giri delle gare calcolati da soli**: dato che il regolamento prevede gare al 50% di quelle vere, l'app ricava i giri di ogni Gara dai giri del Gran Premio reale (metà, arrotondata per eccesso come nel gioco: ad esempio Monza 53 → 27, Zandvoort 72 → 36). Le statistiche dei giri completati si riempiono quindi anche per le gare già corse, senza scrivere niente. Se una gara è stata diversa (accorciata, bandiera rossa…), basta scrivere i giri veri in "Giri della gara": vincono sempre su quelli calcolati. Le Sprint restano da scrivere a mano.
+- **Calendario → Circuiti**: nuova colonna "Giri della gara vera", già compilata per tutti i circuiti; per un circuito nuovo va scritta una volta.
+- **Campionati**: nuovo campo "Lunghezza delle gare (%)", 50 per tutti i campionati attuali.
+
 ### 0.52.0 – 08/12/2026
 - **Statistiche più complete**: nella scheda Stagione ci sono nuove colonne: punti per gara, **giri completati**, arrivi, arrivi a punti, miglior arrivo, vittorie e podi nelle Sprint, partenze dalla prima fila e hat-trick (pole, vittoria e giro veloce nello stesso weekend). In **Record di sempre** arrivano le classifiche dei più giri completati, più arrivi a punti, più vittorie Sprint, più partenze in prima fila, più hat-trick e più punti per gara. "Di sempre" vuol dire dal 2026, con i risultati ufficiali caricati nell'app; titoli e vittorie storiche restano nella Hall of Fame.
 - **Giri della gara**: in Risultati di gara, sotto "Modifica" di pole e giro veloce, lo staff scrive quanti giri aveva la gara. Ogni pilota riceve da solo i giri della gara meno i giri di ritardo. Per i ritirati i giri si scrivono a mano nella nuova colonna "Giri" (se non li scrivi restano "sconosciuti", mai inventati). Le gare senza giri scritti non contano nei giri.
