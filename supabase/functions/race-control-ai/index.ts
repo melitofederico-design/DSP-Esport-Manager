@@ -184,7 +184,8 @@ Deno.serve(async (req) => {
     if (!providers.length) return json(500, { error: "Chiave IA non configurata: aggiungi GROQ_API_KEY (e, come riserva, GEMINI_API_KEY) nei secrets delle Edge Functions su Supabase." });
 
     const { data: defenses } = await db.from("report_defenses").select("*").eq("report_id", reportId).order("submitted_at");
-    const involvedIds: string[] = [report.reporter_driver_id, ...(report.involved_driver_ids ?? [])].filter(Boolean);
+    // segnalazioni anonime (regola DSP): chi segnala non è una parte in causa e non va nominato
+    const involvedIds: string[] = [...(report.involved_driver_ids ?? [])].filter(Boolean);
     const { data: driversRows } = await db.from("drivers").select("id, nickname").in("id", [...new Set([...involvedIds, ...(driverId ? [driverId] : [])])]);
     const drivers = (driversRows ?? []) as { id: string; nickname: string }[];
     if (action === "suggest" && !drivers.some((d) => d.id === driverId)) return json(400, { error: "Il pilota scelto non è coinvolto in questa segnalazione" });
@@ -221,8 +222,8 @@ ${regolamento || "(nessun regolamento caricato)"}
 ### Segnalazione ${report.code ?? ""}
 Gara: R${event?.round_number ?? "?"} ${event?.title ?? ""} (${report.session_kind})
 Giro: ${report.lap || "non indicato"} · Curva: ${report.corner || "non indicata"}
-Segnalato da: ${nick(drivers, report.reporter_driver_id) || report.reporter_name || "?"}
-Piloti coinvolti: ${involvedIds.map((id) => nick(drivers, id)).join(", ") || report.involved_names || "?"}
+Segnalazione anonima (chi ha segnalato non è noto e non conta per la valutazione)
+Piloti segnalati: ${involvedIds.map((id) => nick(drivers, id)).join(", ") || report.involved_names || "?"}
 Descrizione: ${report.description || "(nessuna descrizione)"}
 
 ### Difese presentate

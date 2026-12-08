@@ -53,13 +53,13 @@ export function Availability(ctx: Ctx) {
         <div className="row between"><h3>Le mie indisponibilità <span className="muted count">{(av.data?.mine ?? []).length}</span></h3></div>
         <div className="card table-wrap">
           <table>
-            <thead><tr><th>Gara</th><th>Segnalata il</th><th>Entro le 20:00</th><th>Note</th><th></th></tr></thead>
+            <thead><tr><th>Gara</th><th>Segnalata il</th><th>Esito</th><th>Note</th><th></th></tr></thead>
             <tbody>
               {(av.data?.mine ?? []).map((m: J) => (
                 <tr key={m.id}>
                   <td>{m.category_code} · R{m.round} {m.title} ({itDate(m.starts_on)})</td>
                   <td>{fmtDateTime(m.declared_at)}</td>
-                  <td>{m.in_time ? <span className="badge on">Sì</span> : <span className="badge off">No</span>}</td>
+                  <td>{m.in_time ? <span className="badge on">Giustificata</span> : <span className="badge off" title="Segnalata dopo le 20:00 del giorno di gara">Ingiustificata</span>}</td>
                   <td className="clip">{m.notes ?? ""}</td>
                   <td className="actions">{m.can_cancel && <button className="btn small" onClick={() => setCanceling(m.id)}>Annulla</button>}</td>
                 </tr>

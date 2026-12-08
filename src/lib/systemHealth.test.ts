@@ -101,6 +101,27 @@ describe("salute del sistema", () => {
     expect(lv(ok, "ai")).toBe("ok");
   });
 
+  it("risultati di gara mancanti o non convalidati", () => {
+    const ok = base(); ok.results = [];
+    expect(lv(ok, "results")).toBe("ok");
+    const w = base(); w.results = [{ event_id: "e1", title: "Abu Dhabi", round: 9, category: "F1", starts_on: "2026-12-01", missing: false, provisional: true }];
+    expect(lv(w, "results")).toBe("warn");                                   // gara di ieri: c'è ancora tempo
+    expect(evaluate(w, NOW).find((i) => i.key === "results")!.text).toContain("da convalidare: F1 R9 Abu Dhabi");
+    const b = base(); b.results = [{ event_id: "e2", title: "Baku", round: 7, category: "F2", starts_on: "2026-11-25", missing: true, provisional: false }];
+    expect(lv(b, "results")).toBe("bad");                                    // una settimana fa e ancora senza risultato
+    expect(evaluate(base(), NOW).some((i) => i.key === "results")).toBe(false); // database non ancora aggiornato: nessuna voce
+  });
+
+  it("puntualità dei giudici", () => {
+    const ok = base(); ok.verdicts = { open: 2, late: 0, late_7d: 0, oldest_due: null };
+    expect(lv(ok, "verdicts")).toBe("ok");
+    const w = base(); w.verdicts = { open: 3, late: 1, late_7d: 0, oldest_due: m(60 * 30) };
+    expect(lv(w, "verdicts")).toBe("warn");
+    const b = base(); b.verdicts = { open: 9, late: 8, late_7d: 5, oldest_due: m(60 * 24 * 20) };
+    expect(lv(b, "verdicts")).toBe("bad");
+    expect(evaluate(b, NOW).find((i) => i.key === "verdicts")!.text).toContain("8 segnalazioni sono ancora da decidere oltre la scadenza (5 da più di 7 giorni)");
+  });
+
   it("riepilogo", () => {
     const h = base(); h.quality.warnings = 3; h.discord.last3_failed = true;
     const s = summary(evaluate(h, NOW));

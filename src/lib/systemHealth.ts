@@ -20,6 +20,9 @@ export type Health = {
   requests: { pending: number; oldest_at: string | null };
   // registro eventi delle funzioni server (fase B, migrazione 0046)
   events?: { errors_24h: number; warnings_24h: number; recent: SysEvent[] };
+  // gare senza risultati o non convalidati, segnalazioni in ritardo (migrazione 0056)
+  results?: { event_id: string; title: string; round: number | null; category: string | null; starts_on: string; missing: boolean; provisional: boolean }[];
+  verdicts?: { open: number; late: number; late_7d: number; oldest_due: string | null } | null;
 };
 export type SysEvent = { at: string; source: string; level: "info" | "warning" | "error"; message: string };
 export const SOURCE_LABEL: Record<string, string> = { "race-control-ai": "IA di Race Control", aggiornamenti: "Aggiornamenti", "discord-post": "Discord", avvisi: "Avvisi su Discord" };
@@ -157,6 +160,30 @@ export function evaluate(h: Health, now = Date.now()): Item[] {
   items.push({ key: "requests", title: "Richieste di accesso dei piloti", level: q.pending > 0 && ago(q.oldest_at, now) > 3 * 24 * 60 * MIN ? "warn" : "ok",
     text: q.pending > 0 ? `${q.pending} in attesa, la più vecchia ${agoText(q.oldest_at, now)}.` : "Nessuna richiesta in attesa.",
     advice: q.pending > 0 ? "Si approvano in Anagrafica iscritti." : undefined });
+
+  // 12. Risultati di gara: inseriti e convalidati dopo ogni gara
+  if (h.results) {
+    const rs = h.results;
+    const day = (iso: string) => Math.floor((now - new Date(`${iso}T23:59:59`).getTime()) / (24 * 60 * MIN));
+    const name = (x: (typeof rs)[number]) => `${x.category ?? ""} R${x.round ?? "?"} ${x.title}`.trim();
+    const miss = rs.filter((x) => x.missing), prov = rs.filter((x) => !x.missing && x.provisional);
+    const parts = [
+      miss.length ? `${miss.length === 1 ? "manca il risultato di" : `mancano i risultati di ${miss.length} gare:`} ${miss.map(name).join(", ")}` : "",
+      prov.length ? `${prov.length === 1 ? "da convalidare:" : `${prov.length} da convalidare:`} ${prov.map(name).join(", ")}` : "",
+    ].filter(Boolean);
+    const oldest = rs.reduce((m, x) => Math.max(m, day(x.starts_on)), 0);
+    items.push({ key: "results", title: "Risultati di gara", level: !rs.length ? "ok" : oldest > 3 ? "bad" : "warn",
+      text: rs.length ? `${parts.join(" · ")}.` : "Tutte le gare passate hanno i risultati inseriti e convalidati.",
+      advice: rs.length ? "Inseriscili in Risultati e premi \"Convalida\": finché sono provvisori la classifica non è definitiva." : undefined });
+  }
+
+  // 13. Puntualità dei giudici: segnalazioni ancora aperte dopo la scadenza del responso
+  const v = h.verdicts;
+  if (v) items.push({ key: "verdicts", title: "Responsi dei giudici", level: v.late_7d > 0 ? "bad" : v.late > 0 ? "warn" : "ok",
+    text: v.late > 0 ? `${v.late} ${v.late === 1 ? "segnalazione è" : "segnalazioni sono"} ancora da decidere oltre la scadenza${v.late_7d > 0 ? ` (${v.late_7d} da più di 7 giorni)` : ""}; la più vecchia è scaduta ${agoText(v.oldest_due, now)}.`
+      : v.open > 0 ? `${v.open} ${v.open === 1 ? "segnalazione" : "segnalazioni"} da decidere, tutte entro la scadenza.` : "Nessuna segnalazione da decidere.",
+    advice: v.late > 0 ? "Apri Race Control: quelle in ritardo hanno il segno rosso. Se sono già state decise fuori dall'app, segnatele come Decisa o Archiviata." : undefined,
+    at: v.oldest_due });
 
   return items;
 }

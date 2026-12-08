@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import AbsencesPanel from "../components/AbsencesPanel";
+import MediaLinks from "../components/MediaLinks";
 import DiscordQueuePanel from "../components/DiscordQueuePanel";
 import AiSuggestion from "../components/AiSuggestion";
 import DecisionForm, { describeDecision } from "../components/DecisionForm";
@@ -159,6 +160,10 @@ export default function RaceControl() {
   ] : [];
   const now = new Date();
   const openCount = reports.filter((r) => r.status === "open").length;
+  // puntualità dei giudici: una segnalazione aperta oltre la scadenza del responso è "in ritardo"
+  const verdictAt = (r: Row) => { const ev = evOf(r.event_id); return ev ? deadline(ev.starts_on, catRow?.verdict_deadline_days ?? 3) : null; };
+  const lateDays = (r: Row) => { const at = r.status === "open" ? verdictAt(r) : null; return at && now > at ? Math.max(1, Math.ceil((now.getTime() - at.getTime()) / 86_400_000)) : 0; };
+  const lateCount = reports.filter((r) => lateDays(r) > 0).length;
 
   return (
     <>
@@ -207,6 +212,10 @@ export default function RaceControl() {
       )}
 
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
+      {lateCount > 0 && (
+        <p className="alert">{lateCount === 1 ? "1 segnalazione è" : `${lateCount} segnalazioni sono`} ancora da decidere oltre la scadenza del responso
+          ({catRow?.verdict_deadline_days ?? 3} giorni dopo la gara, alle 23:59). I giudici devono valutarle subito: se sono già state decise fuori dall'app, segnatele come "Decisa" o "Archiviata".</p>
+      )}
 
       <div className="row between" style={{ flexWrap: "wrap", marginBottom: 12 }}>
         <h3 style={{ margin: 0 }}>Segnalazioni <span className="muted count">{reports.length}{openCount ? ` · ${openCount} da decidere` : ""}</span></h3>
@@ -247,7 +256,8 @@ export default function RaceControl() {
 
       {reports.map((r) => {
         const ev = evOf(r.event_id);
-        const involved = [r.reporter_driver_id, ...(r.involved_driver_ids ?? [])].filter(Boolean).map((id: string) => drivers.rows.find((d) => d.id === id)).filter(Boolean) as Row[];
+        // segnalazioni anonime: le parti in causa sono solo i piloti segnalati
+        const involved = [...(r.involved_driver_ids ?? [])].filter(Boolean).map((id: string) => drivers.rows.find((d) => d.id === id)).filter(Boolean) as Row[];
         const defs = defenses.filter((d) => d.report_id === r.id);
         const decs = decisions.filter((d) => d.report_id === r.id);
         const isOpen = open === r.id;
@@ -261,17 +271,18 @@ export default function RaceControl() {
                 <div>
                 <strong>{r.code}</strong> <span className="muted">· R{ev?.round_number} {ev?.title} · {KIND.find((k) => k.value === r.session_kind)?.label} · giro {r.lap || "?"}, curva {r.corner || "?"}</span>
                 <div style={{ marginTop: 4 }}>
-                  {nick(r.reporter_driver_id) ?? r.reporter_name ?? "?"} segnala{" "}
+                  Pilot{(r.involved_driver_ids ?? []).length > 1 ? "i" : "a"} segnalat{(r.involved_driver_ids ?? []).length > 1 ? "i" : "o"}:{" "}
                   <strong>{(r.involved_driver_ids ?? []).map((id: string) => nick(id)).filter(Boolean).join(", ") || r.involved_names || "?"}</strong>
                 </div>
                 </div>
               </div>
-              <span className={`badge${r.status === "open" ? " on" : ""}`}>{STATUS[r.status]}{decs.length ? ` · ${decs.length} decisioni` : ""}{defs.length ? ` · ${defs.length} difese` : ""}</span>
+              <span>{lateDays(r) > 0 && <span className="badge off" style={{ marginRight: 6 }} title={`Scadenza del responso: ${fmt(verdictAt(r)!)}`}>in ritardo di {lateDays(r)} {lateDays(r) === 1 ? "giorno" : "giorni"}</span>}
+              <span className={`badge${r.status === "open" ? " on" : ""}`}>{STATUS[r.status]}{decs.length ? ` · ${decs.length} decisioni` : ""}{defs.length ? ` · ${defs.length} difese` : ""}</span></span>
             </div>
             {isOpen && (
               <div style={{ marginTop: 12 }}>
                 <p style={{ whiteSpace: "pre-wrap" }}>{r.description || <span className="muted">Nessuna descrizione.</span>}</p>
-                {(r.media_urls ?? []).length > 0 && <Media urls={r.media_urls} />}
+                {(r.media_urls ?? []).length > 0 && <MediaLinks urls={r.media_urls} />}
                 {r.involved_names && (r.involved_driver_ids ?? []).length === 0 && <p className="warn">Piloti scritti nel modulo ma non riconosciuti: "{r.involved_names}". Modifica la segnalazione per sceglierli.</p>}
 
                 <h3>Difese</h3>
@@ -279,7 +290,7 @@ export default function RaceControl() {
                   <div key={d.id} className="card" style={{ background: "var(--panel)" }}>
                     <strong>{nick(d.driver_id) ?? d.author_name ?? "?"}</strong> <span className="muted">· {new Date(d.submitted_at).toLocaleString("it-IT")}</span>
                     <p style={{ whiteSpace: "pre-wrap", margin: "6px 0 0" }}>{d.text}</p>
-                    {(d.media_urls ?? []).length > 0 && <Media urls={d.media_urls} />}
+                    {(d.media_urls ?? []).length > 0 && <MediaLinks urls={d.media_urls} />}
                   </div>
                 ))}
                 {defs.length === 0 && <p className="muted">Nessuna difesa.</p>}
@@ -342,21 +353,6 @@ export default function RaceControl() {
   );
 }
 
-// Link a clip e immagini: mostrati come testo copiabile (si aprono nel browser)
-function Media({ urls }: { urls: string[] }) {
-  const [copied, setCopied] = useState("");
-  return (
-    <div style={{ margin: "6px 0" }}>
-      {urls.map((u) => (
-        <div key={u} className="row" style={{ gap: 6 }}>
-          <code className="clip" style={{ maxWidth: 520 }}>{u}</code>
-          <button className="btn small" onClick={() => { void navigator.clipboard?.writeText(u); setCopied(u); }}>{copied === u ? "Copiato" : "Copia link"}</button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function DefenseForm({ reportId, drivers, onSaved }: { reportId: string; drivers: Row[]; onSaved: () => void }) {
   const [f, setF] = useState<Row>({ driver_id: "", text: "", media: "" });
   const [show, setShow] = useState(false);
@@ -392,8 +388,9 @@ const FIELDS: { key: Field; label: string; guess: RegExp }[] = [
   { key: "type", label: "Tipo (segnalazione o risposta)", guess: /tipo|risposta|type/i },
   { key: "id", label: "Codice ID segnalazione", guess: /\bid\b|codice/i },
   { key: "round", label: "Round", guess: /round|gara|gp/i },
-  { key: "reporter", label: "Chi segnala", guess: /nome|nickname|segnalat[oa] da|pilota che|tuo/i },
-  { key: "involved", label: "Piloti coinvolti", guess: /coinvolt|piloti|segnalat[oi]\b/i },
+  // le segnalazioni sono anonime: questa colonna serve solo per le risposte (chi scrive la difesa)
+  { key: "reporter", label: "Autore della difesa (solo per le risposte)", guess: /nome|nickname|pilota che|tuo/i },
+  { key: "involved", label: "Piloti segnalati", guess: /coinvolt|piloti|segnalat[oi]\b/i },
   { key: "lap", label: "Giro", guess: /giro|lap/i },
   { key: "corner", label: "Curva", guess: /curva|corner|turn/i },
   { key: "description", label: "Descrizione / versione dei fatti", guess: /descri|versione|fatti|accaduto/i },
@@ -459,8 +456,9 @@ function ImportPanel({ events, driverCands, reports, onDone, onClose }: { events
       if (!ev) { skipped.push(`riga ${i + 2}: round "${get(row, "round")}" non trovato in questa categoria`); return; }
       const names = get(row, "involved");
       const involved = names.split(/[,;/\n]+| e /).map((x) => findDriver(x.trim())).filter(Boolean) as string[];
-      newReports.push({ event_id: ev.id, code: id || null, reporter_name: get(row, "reporter") || null,
-        reporter_driver_id: findDriver(get(row, "reporter")), involved_names: names || null, involved_driver_ids: [...new Set(involved)],
+      // anonima: chi segnala non viene registrato
+      newReports.push({ event_id: ev.id, code: id || null, reporter_name: null,
+        reporter_driver_id: null, involved_names: names || null, involved_driver_ids: [...new Set(involved)],
         lap: get(row, "lap") || null, corner: get(row, "corner") || null, description: get(row, "description") || null,
         media_urls: media, source: "import", import_key: rowKey(row), ...(date ? { submitted_at: date } : {}) });
     });

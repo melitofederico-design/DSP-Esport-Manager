@@ -8,10 +8,11 @@ import { fmtPts } from "./points";
 
 // Tabelle pronte da esportare (Excel/CSV/PDF) o da pubblicare su Discord.
 // Leggono da sole i dati che servono, così si possono usare da qualunque pagina.
-export type TableKind = "drivers" | "teams" | "race" | "stats" | "penalties" | "calendar" | "pack";
+export type TableKind = "drivers" | "teams" | "standings" | "race" | "stats" | "penalties" | "calendar" | "pack";
 export const TABLE_KINDS: { value: TableKind; label: string; topic: Topic }[] = [
   { value: "drivers", label: "Classifica piloti", topic: "standings" },
   { value: "teams", label: "Classifica costruttori", topic: "standings" },
+  { value: "standings", label: "Classifiche piloti + costruttori (insieme)", topic: "standings" },
   { value: "pack", label: "Gara + classifiche (tutto insieme)", topic: "results" },
   { value: "race", label: "Risultato di una gara", topic: "results" },
   { value: "calendar", label: "Calendario", topic: "calendar" },
@@ -50,7 +51,7 @@ export const sessionLabel = (x: Row, events: Row[]) => {
 };
 
 export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | null> {
-  if (!c.seasonId || !c.categoryId || kind === "pack") return null;
+  if (!c.seasonId || !c.categoryId || kind === "pack" || kind === "standings") return null;
   const [{ data: tm }, { data: dr }, { data: en }, { data: ev }] = await Promise.all([
     supabase.from("teams").select("id, name, color"),
     supabase.from("drivers").select("id, nickname"),
@@ -69,7 +70,7 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
     const sheet = (await fetchStandingsSheet(c.seasonId, c.categoryId, c.catCode)) ?? undefined;
     // versione estesa: una colonna per ogni gara e sprint (Excel, CSV, tabelle); l'immagine usa il disegno completo in `sheet`
     const ext = sheet && sheet.drivers.length === rows.length ? sheet : null;
-    return { sheet, title: `Classifica piloti ${c.catCode}`, subtitle: c.label,
+    return { sheet: sheet ? { ...sheet, only: "drivers" as const } : undefined, title: `Classifica piloti ${c.catCode}`, subtitle: c.label,
       columns: ["Pos.", "Pilota", "N°", "Team", ...(ext ? ext.cols.map((k) => k.label) : []), "Vittorie", "Gare", "Punti", ...(ext ? ["Dist."] : [])], colorCol: 1, teamCol: 3, posCol: 0,
       rows: rows.map((r, i) => [r.rank_position, r.nickname, r.race_number, team(r.team_id)?.name ?? "", ...(ext ? ext.drivers[i].cells.map((x) => x.text) : []),
         r.wins, r.starts, fmtPts(r.points), ...(ext ? [ext.drivers[i].gap] : [])]),
@@ -80,7 +81,7 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
     const rows = (data ?? []) as Row[];
     const sheet = (await fetchStandingsSheet(c.seasonId, c.categoryId, c.catCode)) ?? undefined;
     const ext = sheet && sheet.teams.length === rows.length ? sheet : null;
-    return { sheet, title: `Classifica costruttori ${c.catCode}`, subtitle: c.label,
+    return { sheet: sheet ? { ...sheet, only: "teams" as const } : undefined, title: `Classifica costruttori ${c.catCode}`, subtitle: c.label,
       columns: ["Pos.", "Team", ...(ext ? ext.cols.map((k) => k.label) : []), "Punti", ...(ext ? ["Dist."] : [])], colorCol: 1, posCol: 0,
       rows: rows.map((r, i) => [r.rank_position, r.name, ...(ext ? ext.teams[i].cells.map((x) => x.text) : []), fmtPts(r.points), ...(ext ? [ext.teams[i].gap] : [])]),
       colors: rows.map((r) => r.color ?? null) };
@@ -139,9 +140,11 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
         colors: rows.map((d) => carColor(d.driver_id)) };
 }
 
-// Una o più tabelle: "Gara + classifiche" = risultato del round, classifica piloti, classifica costruttori
+// Una o più tabelle: "Gara + classifiche" = risultato del round, classifica piloti, classifica costruttori;
+// "Classifiche piloti + costruttori" = le due classifiche. In questi due casi l'immagine delle classifiche è una sola,
+// con piloti e costruttori insieme; da sole, ognuna ha la sua immagine.
 export async function buildTables(kind: TableKind, c: TableCtx): Promise<Table[]> {
-  if (kind !== "pack") { const t = await buildTable(kind, c); return t ? [t] : []; }
-  const out = await Promise.all([buildTable("race", c), buildTable("drivers", c), buildTable("teams", c)]);
-  return out.filter((t): t is Table => !!t);
+  if (kind !== "pack" && kind !== "standings") { const t = await buildTable(kind, c); return t ? [t] : []; }
+  const out = await Promise.all([kind === "pack" ? buildTable("race", c) : null, buildTable("drivers", c), buildTable("teams", c)]);
+  return out.filter((t): t is Table => !!t).map((t) => (t.sheet ? { ...t, sheet: { ...t.sheet, only: undefined } } : t));
 }

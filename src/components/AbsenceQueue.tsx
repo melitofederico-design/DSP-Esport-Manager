@@ -45,7 +45,7 @@ export default function AbsenceQueue({ rows, error, myDriverId, showNotes }: { r
                   <td>{r.pos}</td>
                   <td>{r.team_color && <span className="dot" style={{ display: "inline-block", width: 8, height: 8, borderRadius: 4, background: r.team_color, marginRight: 6 }} />}
                     <strong>{r.nickname}</strong>{r.team_name ? <span className="muted"> · {r.team_name}</span> : null}</td>
-                  <td>{when(r.at)}{r.in_time === false && <span className="badge off" style={{ marginLeft: 6 }}>in ritardo</span>}</td>
+                  <td>{when(r.at)}{r.in_time === false && <span className="badge off" style={{ marginLeft: 6 }}>ingiustificata (dopo le 20:00)</span>}</td>
                   <td>{r.paired_nickname ? <strong>{r.paired_nickname}</strong> : <span className="muted">cerca sostituto</span>}</td>
                   {showNotes && <td className="clip">{r.notes ?? ""}</td>}
                 </tr>

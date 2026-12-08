@@ -9,7 +9,7 @@
 //   e "post" (pubblica subito il messaggio della settimana della gara).
 // Il bot scrive con il token DISCORD_BOT_TOKEN (secret). Nei messaggi solo nickname e team.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { addDays, buildWeekMessage, mondayOf, type EventInfo, planPosts, type QueueRow, type Race, ROME, safe, similarity, verifyDiscord, type WeekItem } from "./logic.ts";
+import { addDays, buildWeekMessage, type Texts, mondayOf, type EventInfo, planPosts, type QueueRow, type Race, ROME, safe, similarity, verifyDiscord, type WeekItem } from "./logic.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -79,6 +79,12 @@ async function weekItems(db: Db, eventIds: string[]): Promise<WeekItem[]> {
   return out;
 }
 
+// Testi personalizzati del messaggio (Comunicazione → Indisponibilità)
+async function texts(db: Db): Promise<Texts> {
+  const { data } = await db.from("availability_settings").select("msg_intro, msg_closed, btn_absent, btn_offer, btn_cancel").eq("id", 1).maybeSingle();
+  return { intro: data?.msg_intro, closed: data?.msg_closed, btn_absent: data?.btn_absent, btn_offer: data?.btn_offer, btn_cancel: data?.btn_cancel };
+}
+
 // Riscrive il messaggio (settimanale) in cui si trova la gara, se è stato pubblicato
 async function refreshPost(db: Db, eventId: string): Promise<string | null> {
   const { data: post } = await db.from("discord_race_posts").select("*").eq("event_id", eventId).maybeSingle();
@@ -88,7 +94,7 @@ async function refreshPost(db: Db, eventId: string): Promise<string | null> {
   try {
     const items = await weekItems(db, ids);
     if (!items.length) return null;
-    await discord(`/channels/${post.channel_id}/messages/${post.message_id}`, { method: "PATCH", body: JSON.stringify(buildWeekMessage(items)) });
+    await discord(`/channels/${post.channel_id}/messages/${post.message_id}`, { method: "PATCH", body: JSON.stringify(buildWeekMessage(items, await texts(db))) });
     for (const i of items) {
       await db.from("discord_race_posts").update({ refreshed_at: new Date().toISOString(), closed: i.closed, last_error: null }).eq("event_id", i.ev.id);
     }
@@ -104,7 +110,7 @@ async function refreshPost(db: Db, eventId: string): Promise<string | null> {
 async function postWeek(db: Db, channelId: string, eventIds: string[]): Promise<string> {
   const items = await weekItems(db, eventIds);
   if (!items.length) throw new Error("gara non trovata");
-  const msg = await discord(`/channels/${channelId}/messages`, { method: "POST", body: JSON.stringify(buildWeekMessage(items)) });
+  const msg = await discord(`/channels/${channelId}/messages`, { method: "POST", body: JSON.stringify(buildWeekMessage(items, await texts(db))) });
   const now = new Date().toISOString();
   await db.from("discord_race_posts").upsert(items.map((i) => ({ event_id: i.ev.id, channel_id: channelId, message_id: msg.id, posted_at: now, closed: i.closed, last_error: null })));
   return items.map((i) => `${i.ev.code} R${i.ev.round_number ?? "?"}`).join(" + ");

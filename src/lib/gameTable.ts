@@ -221,3 +221,59 @@ export function trimInvalidTail<T extends { best?: string; gap: string; pos?: nu
 
 // Il giro più veloce è scritto in viola
 export const isPurple = (r: number, g: number, b: number) => b - g > 55 && r - g > 40 && b > 100;
+
+// ---------------------------------------------------------------------
+// Schermata dei premi di fine gara (F1 25): riquadri "VITTORIA", "GIRO PIÙ VELOCE", "PILOTA DEL GIORNO",
+// "MAGGIOR NUMERO DI SORPASSI", "PILOTA PIÙ LEALE", ciascuno con il nome del pilota e la scuderia.
+// Si riconosce dai titoli; per ogni riquadro si restituisce la colonna dell'immagine che lo contiene.
+export type AwardKey = "winner" | "fastest" | "dotd" | "overtakes" | "fair";
+const AWARD: Record<AwardKey, RegExp> = {
+  winner: /^(VITTORIA|VINCITORE|VICTORY|WINNER|RACEWINNER)$/i,
+  fastest: /^(VELOCE|FASTEST)$/i,
+  dotd: /^(GIORNO|DAY)$/i,
+  overtakes: /^(SORPASSI|OVERTAKES)$/i,
+  fair: /^(LEALE|CLEANEST|CORRETTO|SPORTING|FAIR)$/i,
+};
+export type AwardColumn = { key: AwardKey; box: Box; heading: Word[] };
+const alpha = (t: string) => t.normalize("NFD").replace(/[^A-Za-z]/g, "");
+export function findAwardColumns(words: Word[], imgW: number, imgH: number): AwardColumn[] | null {
+  const keyOf = (w: Word) => (Object.keys(AWARD) as AwardKey[]).find((k) => AWARD[k].test(alpha(w.t))) ?? null;
+  const anchors = words.filter((w) => keyOf(w));
+  const dotd = anchors.find((w) => keyOf(w) === "dotd");
+  if (!dotd) return null;
+  const h = Math.max(4, dotd.y1 - dotd.y0);
+  // titoli sulla stessa riga del "PILOTA DEL GIORNO": ne servono almeno 3 diversi per essere sicuri
+  const row = words.filter((w) => Math.abs(yc(w) - yc(dotd)) < h * 0.8 && alpha(w.t)).sort((a, b) => a.x0 - b.x0);
+  const keys = new Set(row.map(keyOf).filter(Boolean));
+  if (keys.size < 3) return null;
+  // parole vicine = stesso titolo; uno spazio largo separa due riquadri
+  const groups: Word[][] = [];
+  for (const w of row) {
+    const g = groups[groups.length - 1];
+    if (g && w.x0 - g[g.length - 1].x1 < h * 1.6) g.push(w); else groups.push([w]);
+  }
+  // ogni gruppo è un riquadro (anche quelli col titolo su due righe, di cui qui si vede solo la prima parte):
+  // i confini stanno a metà tra i centri dei titoli vicini
+  const all = groups.map((g) => ({ g, key: g.map(keyOf).find(Boolean) ?? null, c: (g[0].x0 + g[g.length - 1].x1) / 2 }));
+  return all.map((x, i) => {
+    const prev = all[i - 1]?.c, next = all[i + 1]?.c;
+    const half = prev !== undefined && next !== undefined ? 0 : ((next ?? x.c + imgW / 5) - (prev ?? x.c - imgW / 5)) / 2;
+    const x0 = Math.max(0, prev !== undefined ? (prev + x.c) / 2 : x.c - Math.abs(half));
+    const x1 = Math.min(imgW, next !== undefined ? (next + x.c) / 2 : x.c + Math.abs(half));
+    return { key: x.key as AwardKey, box: [x0, 0, x1, imgH] as Box, heading: x.g };
+  }).filter((x) => x.key);
+}
+
+// Righe di testo di un riquadro (dall'alto in basso), senza le parole del titolo: tra queste c'è il nome del pilota
+export function awardLines(words: Word[], col: AwardColumn): string[] {
+  const [x0, , x1] = col.box;
+  const skip = new Set(col.heading);
+  const inside = words.filter((w) => !skip.has(w) && (w.x0 + w.x1) / 2 >= x0 && (w.x0 + w.x1) / 2 <= x1 && /[A-Za-z0-9]/.test(w.t))
+    .sort((a, b) => yc(a) - yc(b) || a.x0 - b.x0);
+  const lines: Word[][] = [];
+  for (const w of inside) {
+    const l = lines[lines.length - 1];
+    if (l && Math.abs(yc(w) - yc(l[0])) < (l[0].y1 - l[0].y0) * 0.6) l.push(w); else lines.push([w]);
+  }
+  return lines.map((l) => cleanName(l.sort((a, b) => a.x0 - b.x0).map((w) => w.t).join(" "))).filter((t) => t.length >= 2);
+}

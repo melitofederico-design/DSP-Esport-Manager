@@ -191,3 +191,31 @@ describe("schermata di fine qualifiche (pole)", () => {
     expect(b.drv[2]).toBeLessThan(906);
   });
 });
+
+describe("schermata dei premi", () => {
+  const W = (t: string, x0: number, y0: number, w = t.length * 12, h = 20): import("./gameTable").Word => ({ t, x0, y0, x1: x0 + w, y1: y0 + h });
+  const words = [
+    W("VITTORIA", 60, 100), W("GIRO", 330, 100), W("PIÙ", 385, 100), W("VELOCE", 430, 100),
+    W("PILOTA", 640, 100), W("DEL", 720, 100), W("GIORNO", 765, 100),
+    W("MAGGIOR", 960, 100), W("NUMERO", 1060, 100), W("DI", 1145, 100), W("SORPASSI", 1175, 100),
+    W("PILOTA", 1340, 100), W("PIÙ", 1420, 100), W("LEALE", 1465, 100),
+    W("PILOTA_UNO", 50, 600), W("Scuderia", 60, 640), W("A", 170, 640),
+    W("PILOTA_DUE", 340, 600), W("Scuderia", 350, 640), W("B", 460, 640),
+    W("PILOTA_TRE", 660, 600), W("Scuderia", 670, 640), W("C", 780, 640),
+    W("PILOTA_QUATTRO", 990, 600), W("PILOTA_CINQUE", 1360, 600),
+  ];
+  it("trova i riquadri e il nome sotto \"PILOTA DEL GIORNO\"", async () => {
+    const { findAwardColumns, awardLines } = await import("./gameTable");
+    const cols = findAwardColumns(words, 1600, 900)!;
+    expect(cols.map((c) => c.key)).toEqual(["winner", "fastest", "dotd", "overtakes", "fair"]);
+    const dotd = cols.find((c) => c.key === "dotd")!;
+    expect(awardLines(words, dotd)).toEqual(["PILOTA_TRE", "Scuderia C"]);
+    expect(awardLines(words, cols.find((c) => c.key === "winner")!)[0]).toBe("PILOTA_UNO");
+    expect(awardLines(words, cols.find((c) => c.key === "fastest")!)[0]).toBe("PILOTA_DUE");
+  });
+  it("non scambia una classifica per la schermata dei premi", async () => {
+    const { findAwardColumns } = await import("./gameTable");
+    expect(findAwardColumns([W("POS.", 10, 10), W("PILOTA", 60, 10), W("SCUDERIA", 300, 10)], 1600, 900)).toBeNull();
+    expect(findAwardColumns([W("PILOTA", 640, 100), W("DEL", 720, 100), W("GIORNO", 765, 100)], 1600, 900)).toBeNull();
+  });
+});

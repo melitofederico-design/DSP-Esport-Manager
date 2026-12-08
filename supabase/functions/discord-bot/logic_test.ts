@@ -48,12 +48,24 @@ Deno.test("messaggio della settimana: un riquadro e i pulsanti per ogni categori
   assertEquals(m.allowed_mentions, { parse: [] });
 });
 
+Deno.test("testi personalizzati dallo staff; vuoti = predefiniti", () => {
+  const items = [{ ev: f1, queue: [], closed: false }];
+  const m = buildWeekMessage(items, { intro: "  Ciao piloti! Segnate le assenze.  ", btn_absent: "Assente", btn_offer: "", btn_cancel: null });
+  assertEquals(m.content, "Ciao piloti! Segnate le assenze.");
+  assertEquals(m.components[0].components.map((c) => c.label), ["F1 · Assente", "F1 · Posso sostituire", "F1 · Annulla la mia scelta"]);
+  const long = buildWeekMessage(items, { intro: "x".repeat(5000), btn_absent: "y".repeat(200) });
+  assertEquals(long.content.length, 1800);                          // limite di Discord: 2000
+  assertEquals(long.components[0].components[0].label.length <= 80, true);
+  const closed = buildWeekMessage([{ ev: f1, queue: [], closed: true }], { closed: "Chiuse, grazie!" });
+  assertEquals(closed.content, "Chiuse, grazie!");
+});
+
 Deno.test("gara passata: riquadro chiuso, senza i suoi pulsanti; nickname senza menzioni", () => {
   const m = buildWeekMessage([{ ev: f1, queue: [row({ nickname: "@everyone **x**", in_time: false })], closed: true }, { ev: f2, queue: [], closed: false }]);
   assertEquals(m.components.length, 1);
   assertStringIncludes(m.components[0].components[0].label, "F2");
   assert(!m.embeds[0].description.includes("@everyone"));
-  assertStringIncludes(m.embeds[0].description, "(in ritardo)");
+  assertStringIncludes(m.embeds[0].description, "(dopo le 20:00: ingiustificata)");
   assertEquals(safe("Pilota_Rosso"), "Pilota\\_Rosso");               // su Discord si vede "Pilota_Rosso"
   assertEquals(safe("a*b`c@e"), "a\\*b\\`c@\u200be");
   assertEquals(buildWeekMessage([{ ev: f1, queue: [], closed: true }]).components.length, 0);

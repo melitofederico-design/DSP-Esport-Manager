@@ -103,10 +103,10 @@ export default function AbsencesPanel({ seasonId, categoryId, events, drivers }:
 
       <section className="crud">
         <div className="row between"><h3>Assenze per pilota <span className="muted count">{perDriver.size}</span></h3></div>
-        <p className="small-note">Contate sui GP già caricati: Sprint e Gara dello stesso round valgono 1 assenza. * = non segnalata entro le 20:00.</p>
+        <p className="small-note">Contate sui GP già caricati: Sprint e Gara dello stesso round valgono 1 assenza. * = ingiustificata (non segnalata, o segnalata dopo le 20:00 del giorno di gara).</p>
         <div className="card table-wrap">
           <table>
-            <thead><tr><th>Pilota</th><th>Assenze</th><th>Non segnalate</th><th>Round</th></tr></thead>
+            <thead><tr><th>Pilota</th><th>Assenze</th><th>Ingiustificate</th><th>Round</th></tr></thead>
             <tbody>
               {[...perDriver.entries()].sort((a, b) => b[1].total - a[1].total).map(([id, e]) => (
                 <tr key={id}>

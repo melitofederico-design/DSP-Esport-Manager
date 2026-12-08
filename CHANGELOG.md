@@ -4,6 +4,18 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.49.0 – 08/12/2026
+- **Assenze dopo le 20:00**: un'assenza segnata entro le 20:00 del giorno della gara è giustificata. Se è segnata dopo, conta come **assenza ingiustificata**: lo si vede su Discord, nella fila, nel riepilogo delle assenze e nell'area pilota (colonna "Esito").
+- **Pilota del giorno dallo screenshot**: in Risultati puoi caricare anche lo screenshot dei premi di fine gara (Vittoria, Giro più veloce, Pilota del giorno…). L'app legge il nome nel riquadro "Pilota del giorno" e lo imposta da sola. Lo puoi sempre cambiare a mano con "Modifica" in "Pole, giro veloce, pilota del giorno". Se vincitore o giro veloce non coincidono con la classifica, compare un avviso.
+- **Risultati, punti al 75% o al 50%**: premere i pulsanti non cancella più le modifiche non ancora salvate. Prima di cambiare i punti l'app chiede conferma.
+- **Nomi diversi tra Discord e gioco**: il bot riconosce i piloti dal loro account Discord, non dal nome. Quando lo staff conferma un nuovo pilota, il suo nome Discord diventa uno dei suoi "altri nomi". Se in Risultati scegli a mano un pilota che il PNG non ha riconosciuto, l'app si ricorda il nome del gioco e la volta dopo lo riconosce da sola.
+- **Comunicazione → Indisponibilità (nuova pagina)**: qui si scrive il testo del messaggio settimanale del bot e delle scritte dei pulsanti, con l'anteprima di come apparirà su Discord. Ci sono anche le impostazioni del bot (spostate da Race Control), i piloti collegati a Discord con i loro altri nomi (si possono scollegare) e l'elenco dei messaggi pubblicati.
+- **Race Control, segnalazioni anonime**: l'app non mostra più "chi segnala". I nomi che arrivano dal modulo sono i **piloti segnalati**. Lo stesso vale nell'area pilota e per l'IA di Race Control.
+- **Race Control, link delle clip**: i link delle clip sono pulsanti "▶ Apri clip" che si aprono sia dal computer sia dal telefono. C'è anche "Copia link".
+- **Race Control, puntualità dei giudici**: ogni segnalazione ancora da decidere oltre la scadenza del responso (di solito 3 giorni dopo la gara) mostra "in ritardo di N giorni". In cima compare un avviso con il numero delle segnalazioni in ritardo.
+- **Salute del sistema**: due nuovi controlli. **Risultati di gara** avvisa se una gara passata non ha i risultati inseriti o non li ha ancora convalidati. **Responsi dei giudici** conta le segnalazioni in ritardo.
+- **Esportazioni**: l'immagine della classifica piloti contiene solo i piloti e quella dei costruttori solo i team. La nuova voce **"Classifiche piloti + costruttori (insieme)"** le mette nella stessa immagine, come prima.
+
 ### 0.48.2 – 08/12/2026
 - **Salute del sistema**: un'attività appena creata, che non ha ancora fatto il primo giro, non compare più come "Non funziona" (succedeva al controllo delle assenze delle 00:01). Le due attività delle assenze su Discord hanno ora un nome chiaro, e il controllo ogni 10 minuti viene giudicato con la sua frequenza vera.
 - **Assenze su Discord**: i nickname compaiono esatti, anche con trattini bassi o altri simboli (prima "Pilota_Rosso" diventava "PilotaRosso").
