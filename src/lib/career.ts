@@ -30,6 +30,8 @@ export type TeamCareer = {
 export type CareerRow = {
   driver_id: string; nickname: string; races: number; wins: number; podiums: number; top10: number; poles: number; fastest_laps: number;
   dotr: number; points: number; dnf: number; avg_finish: number | null; positions_gained: number; seasons: number;
+  // aggiunte (driver_extra_stats): ci sono quando la funzione risponde
+  laps?: number | null; points_finishes?: number; points_per_race?: number | null; sprint_wins?: number; hat_tricks?: number; front_rows?: number;
 };
 
 // Decisione del proprietario (02/12/2026): le classifiche "di media" contano solo chi ha almeno 5 gare
@@ -44,6 +46,12 @@ export const BOARDS: Board[] = [
   { key: "dotr", title: "Più volte Driver of the Race" },
   { key: "points", title: "Più punti" },
   { key: "races", title: "Più gare disputate" },
+  { key: "laps", title: "Più giri completati" },
+  { key: "points_finishes", title: "Più arrivi a punti" },
+  { key: "sprint_wins", title: "Più vittorie Sprint" },
+  { key: "front_rows", title: "Più partenze in prima fila" },
+  { key: "hat_tricks", title: "Più hat-trick" },
+  { key: "points_per_race", title: "Più punti per gara", average: true, format: (v) => v.toFixed(2) },
   { key: "avg_finish", title: "Miglior arrivo medio", low: true, average: true, format: (v) => v.toFixed(1) },
   { key: "positions_gained", title: "Più posizioni guadagnate", average: true, format: (v) => (v > 0 ? `+${v}` : String(v)) },
 ];

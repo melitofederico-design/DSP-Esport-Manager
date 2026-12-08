@@ -1149,3 +1149,119 @@ kbd { font: 600 var(--fs-xs)/1 var(--font); padding: 2px 6px; border-radius: var
   .btn.small { min-height: var(--control-md); }
   .tabs button, .pills button { min-height: var(--control-md); }
 }
+
+/* =====================================================================================
+   FASE 2 – Navigazione e layout
+   ===================================================================================== */
+/* Salto al contenuto (tastiera): visibile solo quando riceve il focus */
+.skip-link { position: fixed; left: var(--sp-4); top: var(--sp-3); z-index: var(--z-toast); transform: translateY(-200%); background: var(--brand); color: var(--on-brand);
+  padding: var(--sp-2) var(--sp-4); border-radius: var(--r-sm); font-weight: var(--fw-bold); text-decoration: none; transition: transform var(--dur-fast) var(--ease); }
+.skip-link:focus { transform: none; }
+.content:focus { outline: none; box-shadow: none; }
+
+/* Barra laterale: logo più compatto, superfici del sistema */
+.app { background: var(--surface-0); }
+.sidebar { background: var(--surface-1); border-color: var(--border-subtle); gap: var(--sp-3); }
+.side-logo { height: 72px; border-radius: var(--r-md); }
+.sidebar .nav-item { color: var(--text-2); }
+.sidebar .nav-item:hover { background: var(--surface-2); color: var(--text-1); }
+.sidebar .nav-item.active { background: var(--surface-3); color: var(--text-strong); box-shadow: inset 3px 0 0 var(--brand); }
+.sidebar .nav-item.sub.active { background: var(--surface-2); }
+.nav-group-items { border-left-color: var(--border); }
+
+/* Selettore del gioco: un interruttore, non un pulsante d'azione */
+.game-seg { flex-wrap: wrap; background: var(--surface-0); border: 1px solid var(--border-subtle); border-radius: var(--r-md); padding: 6px; gap: 4px; }
+.game-seg-label { flex-basis: 100%; padding: 0 6px 2px; font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--text-3); }
+.game-seg button { min-height: var(--control-sm); border-radius: var(--r-sm); color: var(--text-2); font-weight: var(--fw-semibold); transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.game-seg button:hover:not(.on) { background: var(--surface-2); color: var(--text-1); }
+.game-seg button.on { background: var(--surface-3); color: var(--text-strong); font-weight: var(--fw-bold); box-shadow: inset 0 -2px 0 var(--brand); }
+
+/* Barra in alto: percorso "Gruppo › Pagina" (il titolo grande resta nella pagina) */
+.toolbar { background: var(--surface-1); border-color: var(--border-subtle); min-height: 56px; }
+.toolbar-title { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; font-family: var(--font); font-size: var(--fs-sm); }
+.toolbar-title strong { font-family: var(--display); font-size: var(--fs-md); color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolbar-section { color: var(--text-3); white-space: nowrap; }
+.toolbar-sep { color: var(--text-disabled); }
+.profile-menu { background: var(--surface-1); border-color: var(--border); box-shadow: var(--shadow-3); }
+.profile-menu button:hover { background: var(--surface-2); }
+
+/* Telefono: sul titolo in alto solo la pagina; barra in basso più leggibile */
+@media (max-width: 860px) {
+  .toolbar-section, .toolbar-sep { display: none; }
+  .toolbar-title strong { font-size: var(--fs-lg); }
+  .bottom-bar { background: color-mix(in srgb, var(--surface-2) 92%, transparent); backdrop-filter: blur(10px); border-color: var(--border); box-shadow: var(--shadow-3); }
+  .bottom-bar button { font-size: var(--fs-2xs); color: var(--text-3); min-height: 54px; }
+  .bottom-bar button.on { color: var(--brand-text); background: var(--surface-3); }
+  .sidebar { background: var(--surface-1); }
+}
+
+/* =====================================================================================
+   FASE 3 – Dashboard (staff e pilota)
+   ===================================================================================== */
+.dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-4); }
+.dash-head h2 { margin: 2px 0 0; }
+.dash-date { display: inline-block; font-size: var(--fs-sm); color: var(--text-3); }
+.dash-date::first-letter { text-transform: uppercase; }
+.hero { border-radius: var(--r-xl); border-color: color-mix(in srgb, var(--brand) 22%, var(--border-subtle)); }
+.hero-kicker { color: var(--brand); letter-spacing: var(--tracking-caps); font-size: var(--fs-2xs); }
+.hero.hero-empty { padding: var(--sp-5) var(--sp-7); justify-content: space-between; }
+.hero.hero-empty h3 { font-size: var(--fs-3xl); }
+.hero.hero-empty::after { opacity: .45; }
+.countdown b { font-variant-numeric: tabular-nums; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.card-head h3 { margin: 0; }
+/* "Da fare": righe intere cliccabili, numero in evidenza */
+.todo-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 52px; padding: var(--sp-2) var(--sp-3); margin: 0 calc(var(--sp-3) * -1);
+  width: calc(100% + var(--sp-6)); background: none; border: 0; border-top: 1px solid var(--border-subtle); color: var(--text-1); font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-sm);
+  transition: background var(--dur-fast) var(--ease); }
+.todo-row:first-of-type { border-top: 0; }
+.todo-row:hover { background: var(--surface-2); }
+.todo-n { font-family: var(--display); font-size: var(--fs-2xl); min-width: 40px; color: var(--warning); font-variant-numeric: tabular-nums; }
+.todo-label { flex: 1; min-width: 0; }
+.todo-go { color: var(--brand-text); font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; }
+/* numeri della stagione: riquadri cliccabili che portano alla pagina */
+button.card.tile { text-align: left; font: inherit; color: var(--text-1); align-items: flex-start; }
+.tile-label { color: var(--text-3); font-size: var(--fs-sm); }
+.tile-link { color: var(--brand-text); font-size: var(--fs-sm); font-weight: var(--fw-semibold); margin-top: var(--sp-1); }
+.tile.interactive:hover .tile-link { text-decoration: underline; }
+.dash-note { margin-top: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--border-subtle); }
+.dash-note p { margin: 0; }
+@media (max-width: 860px) {
+  .hero.hero-empty { padding: var(--sp-5); } .hero.hero-empty .btn { width: 100%; }
+  /* lo sfondo del contenuto arriva sempre in fondo allo schermo */
+  .content { min-height: 100vh; min-height: 100dvh; }
+}
+/* Area pilota: prossima gara in alto, azioni rapide a portata di pollice */
+.hero.hero-driver { padding: var(--sp-6) var(--sp-7); }
+.hero.hero-driver h3 { font-size: var(--fs-4xl); }
+.quick-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-4); }
+.decision-event { margin: 6px 0; }
+.decision-text { margin: 0 0 8px; }
+.licence-card .btn { margin-top: var(--sp-2); }
+@media (max-width: 860px) {
+  .hero.hero-driver { padding: var(--sp-5); }
+  .hero.hero-driver h3 { font-size: var(--fs-3xl); }
+  .quick-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .quick-actions .btn { min-height: var(--control-lg); white-space: normal; text-align: center; line-height: 1.2; }
+  .quick-actions .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+/* =====================================================================================
+   FASE 4 – Classifiche e risultati: il distacco (tempo del gioco) non si confonde mai con le penalità
+   ===================================================================================== */
+td.gap { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; color: var(--text-1); }
+.pen-chip { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: var(--r-xs); font-size: var(--fs-xs); font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums; background: var(--warning-bg); color: var(--warning-text); border: 1px solid var(--warning-line); white-space: nowrap; }
+.pen-chip.pts { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-line); }
+.pen-list { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.legend-note { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); align-items: center; font-size: var(--fs-sm); color: var(--text-3); margin: 0 0 var(--sp-3); }
+.legend-note b { color: var(--text-2); font-weight: var(--fw-semibold); }
+/* classifiche: punti e posizioni in colonna */
+.standings-table td, .matrix td { font-variant-numeric: tabular-nums; }
+/* Classifica gara per gara: totale e distacco sempre visibili a destra mentre si scorrono le gare */
+.standings-matrix td, .standings-matrix th { font-variant-numeric: tabular-nums; }
+.standings-matrix .col-total, .standings-matrix .col-gap { position: sticky; z-index: 2; background: var(--surface-inset); text-align: right; }
+.standings-matrix .col-gap { right: 0; width: 64px; min-width: 64px; }
+.standings-matrix .col-total { right: 64px; min-width: 72px; box-shadow: -1px 0 0 var(--border); }
+.standings-matrix .col-total strong { font-family: var(--display); font-size: var(--fs-lg); color: var(--text-strong); }
+.standings-matrix tbody tr:hover .col-total, .standings-matrix tbody tr:hover .col-gap { background: var(--surface-2); }

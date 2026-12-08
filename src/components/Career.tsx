@@ -358,9 +358,19 @@ export function CareerRecords({ categories, onDriver, go }: { categories: string
   const [err, setErr] = useState("");
   useEffect(() => {
     let alive = true; setRows(null); setErr("");
-    void supabase.rpc("career_totals", { p_category: cat || null }).then(({ data, error }) => {
+    void Promise.all([
+      supabase.rpc("career_totals", { p_category: cat || null }),
+      supabase.rpc("driver_extra_stats", { p_category_code: cat || null }),
+    ]).then(([{ data, error }, extra]) => {
       if (!alive) return;
-      if (error) { setErr(error.message); setRows([]); } else setRows((data ?? []) as CareerRow[]);
+      if (error) { setErr(error.message); setRows([]); return; }
+      // giri, arrivi a punti, Sprint, hat-trick… uniti per pilota (se la funzione non risponde restano solo i record di base)
+      const more = new Map(((extra.data ?? []) as Record<string, unknown>[]).map((r) => [r.driver_id as string, r]));
+      setRows(((data ?? []) as CareerRow[]).map((r) => {
+        const x = more.get(r.driver_id);
+        return x ? { ...r, laps: x.laps_sessions ? (x.laps as number) : null, points_finishes: x.points_finishes as number, points_per_race: x.points_per_race as number | null,
+          sprint_wins: x.sprint_wins as number, hat_tricks: x.hat_tricks as number, front_rows: x.front_rows as number } : r;
+      }));
     });
     return () => { alive = false; };
   }, [cat]);
@@ -372,7 +382,7 @@ export function CareerRecords({ categories, onDriver, go }: { categories: string
         {categories.map((c) => <button key={c} className={cat === c ? "active" : ""} onClick={() => setCat(c)}>{c}</button>)}
       </div>
       <p className="small-note">
-        Record su tutte le stagioni gestite con l'app (risultati ufficiali dal 2026). Le classifiche di media contano solo chi ha almeno {MIN_RACES_FOR_AVERAGES} gare.
+        Record su tutte le stagioni gestite con l'app: "di sempre" vuol dire dal 2026, con i risultati ufficiali. I giri contano solo le gare in cui sono scritti i giri della gara. Le classifiche di media contano solo chi ha almeno {MIN_RACES_FOR_AVERAGES} gare.
         Titoli e vittorie dal 2017 sono nella {go ? <button className="link" onClick={() => go("hall_of_fame")}>Hall of Fame</button> : "Hall of Fame"}.
       </p>
       {err && <p className="alert">{err}</p>}

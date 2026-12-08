@@ -11,9 +11,18 @@ type Col = { key: string; label: string; title: string; low?: boolean };
 const COLS: Col[] = [
   { key: "points", label: "Punti", title: "Punti (tutti i risultati, anche da wild card o sostituto)" },
   { key: "races", label: "Gare", title: "Gare disputate" },
+  { key: "points_per_race", label: "Punti/gara", title: "Media punti per gara disputata" },
+  { key: "laps", label: "Giri", title: "Giri completati (servono i giri della gara scritti nei risultati)" },
+  { key: "finishes", label: "Arrivi", title: "Gare concluse classificato" },
+  { key: "points_finishes", label: "A punti", title: "Arrivi in zona punti" },
   { key: "wins", label: "Vitt.", title: "Vittorie in Gara" },
   { key: "podiums", label: "Podi", title: "Podi in Gara" },
   { key: "top10", label: "Top 10", title: "Arrivi nei primi 10 in Gara" },
+  { key: "best_finish", label: "Miglior arrivo", title: "Miglior posizione d'arrivo", low: true },
+  { key: "sprint_wins", label: "Vitt. Sprint", title: "Vittorie nelle Sprint" },
+  { key: "sprint_podiums", label: "Podi Sprint", title: "Podi nelle Sprint" },
+  { key: "front_rows", label: "Prima fila", title: "Partenze dalla prima fila (griglia 1 o 2)" },
+  { key: "hat_tricks", label: "Hat-trick", title: "Pole, vittoria e giro veloce nello stesso weekend" },
   { key: "poles", label: "Pole", title: "Pole position" },
   { key: "fastest_laps", label: "Giri v.", title: "Giri veloci" },
   { key: "driver_of_the_race", label: "DOTR", title: "Driver of the Race" },
@@ -48,7 +57,19 @@ export default function Statistics({ go }: { go?: (page: string) => void }) {
   useEffect(() => {
     if (!s.seasonId || !cat) { setRows([]); return; }
     let alive = true;
-    void supabase.rpc("driver_season_stats", { p_season: s.seasonId, p_category: cat }).then(({ data }) => { if (alive) setRows((data ?? []) as Row[]); });
+    // statistiche di base + quelle aggiunte (giri, arrivi a punti, Sprint, hat-trick…), unite per pilota
+    void Promise.all([
+      supabase.rpc("driver_season_stats", { p_season: s.seasonId, p_category: cat }),
+      supabase.rpc("driver_extra_stats", { p_season: s.seasonId, p_category_id: cat }),
+    ]).then(([base, extra]) => {
+      if (!alive) return;
+      const more = new Map(((extra.data ?? []) as Row[]).map((r) => [r.driver_id, r]));
+      setRows(((base.data ?? []) as Row[]).map((r) => {
+        const x = more.get(r.driver_id);
+        return x ? { ...r, points_per_race: x.points_per_race, laps: x.laps_sessions ? x.laps : null, finishes: x.finishes, points_finishes: x.points_finishes,
+          best_finish: x.best_finish, sprint_wins: x.sprint_wins, sprint_podiums: x.sprint_podiums, front_rows: x.front_rows, hat_tricks: x.hat_tricks } : r;
+      }));
+    });
     return () => { alive = false; };
   }, [s.seasonId, cat]);
 

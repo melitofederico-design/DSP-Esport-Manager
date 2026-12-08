@@ -83,9 +83,14 @@ export default function Dashboard({ go }: { go: (page: string) => void }) {
 
   return (
     <>
-      <h2>Ciao{profile?.display_name ? `, ${profile.display_name}` : ""}</h2>
+      <header className="dash-head">
+        <div>
+          <span className="dash-date">{new Date(now).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}</span>
+          <h2>Ciao{profile?.display_name ? `, ${profile.display_name}` : ""}</h2>
+        </div>
+      </header>
       {!isLmu && can("calendar", "view") && (
-        <section className="hero">
+        <section className={`hero${next ? "" : " hero-empty"}`} aria-label="Prossima gara">
           {next ? (
             <>
               {heroLogo ? <img className="hero-logo" src={heroLogo} alt="" /> : <TrackOutline names={[next.circuito as string, next.gp as string]} size={96} />}
@@ -102,24 +107,40 @@ export default function Dashboard({ go }: { go: (page: string) => void }) {
                 </div>
               )}
             </>
-          ) : <div className="hero-main"><span className="hero-kicker">Prossima gara</span><h3>Nessuna gara in programma</h3></div>}
+          ) : (
+            <>
+              <div className="hero-main"><span className="hero-kicker">Prossima gara</span><h3>Nessuna gara in programma</h3></div>
+              <button className="btn" onClick={() => go("calendar")}>Apri il calendario</button>
+            </>
+          )}
         </section>
       )}
       {profile?.role === "admin" && <SystemHealthLine go={go} />}
-      <div className="tiles">
-        {counts.drivers !== undefined && <div className="card tile"><span className="muted">Piloti iscritti</span><strong>{counts.drivers}</strong></div>}
-        {counts.open !== undefined && <div className="card tile"><span className="muted">Segnalazioni aperte</span><strong>{counts.open}</strong></div>}
-        {counts.posted !== undefined && <div className="card tile"><span className="muted">Comunicati su Discord</span><strong>{counts.posted}</strong></div>}
-        <div className="card tile"><span className="muted">Ruolo</span><strong style={{ fontSize: 22 }}>{profile?.role === "admin" ? "Amministratore" : "Collaboratore"}</strong></div>
-      </div>
-      {!isLmu && seasons.seasonId && (
-        <SeasonPanel seasonId={seasons.seasonId} cats={cats.rows} teams={teams.rows} can={can} go={go} />
-      )}
       {(!isLmu || can("race_control", "view") || can("appeals", "view") || can("drivers", "update")) && (
         <div className="home-cols">
           <TodoCard can={can} go={go} />
           {!isLmu && <AbsencesCard next={next} can={can} />}
         </div>
+      )}
+      <div className="tiles">
+        {counts.open !== undefined && (
+          <button className="card tile interactive" onClick={() => go("race_control")}>
+            <span className="tile-label">Segnalazioni aperte</span><strong>{counts.open}</strong><span className="tile-link">Race Control →</span>
+          </button>
+        )}
+        {counts.drivers !== undefined && (
+          <button className="card tile interactive" onClick={() => go("drivers")}>
+            <span className="tile-label">Piloti iscritti</span><strong>{counts.drivers}</strong><span className="tile-link">Piloti →</span>
+          </button>
+        )}
+        {counts.posted !== undefined && (
+          <button className="card tile interactive" onClick={() => go("announcements")}>
+            <span className="tile-label">Comunicati su Discord</span><strong>{counts.posted}</strong><span className="tile-link">Comunicati →</span>
+          </button>
+        )}
+      </div>
+      {!isLmu && seasons.seasonId && (
+        <SeasonPanel seasonId={seasons.seasonId} cats={cats.rows} teams={teams.rows} can={can} go={go} />
       )}
       {(news.length > 0 || activity.length > 0) && (
         <div className="home-cols">
@@ -157,7 +178,7 @@ export default function Dashboard({ go }: { go: (page: string) => void }) {
             <div className="race-tile-body">
               <div>
                 <h3>{e.name}</h3>
-                <p className="muted small">{e.race_day ? itDate(e.race_day) : `Settimana del ${itDate(e.week_start)}`}{(e.slots ?? []).length ? ` · ${e.slots.join(", ")}` : " · orari non ancora pubblicati"}</p>
+                <p className="muted small">{e.race_day ? itDate(e.race_day) : `Settimana del ${itDate(e.week_start)}`}{(e.slots ?? []).length ? ` · ${(e.slots as string[]).slice(0, 3).join(", ")}${e.slots.length > 3 ? ` e altre ${e.slots.length - 3}` : ""}` : " · orari non ancora pubblicati"}</p>
                 <p><strong>{e.yes}</strong> ci sono · <strong>{e.maybe}</strong> forse · <strong>{e.crews}</strong> equipaggi</p>
               </div>
               <TrackOutline names={[e.track as string, e.name as string]} />
@@ -165,9 +186,8 @@ export default function Dashboard({ go }: { go: (page: string) => void }) {
           </div>
         ))}
       </div>
-      <div className="card">
-        <h3>Promemoria</h3>
-        <p className="muted">
+      <div className="dash-note">
+        <p className="muted small">
           Gli amministratori possono modificare a mano qualsiasi dato; ogni modifica resta nel registro operazioni.
           {isLmu ? "Presenze ed equipaggi si pubblicano su Discord dalla pagina Special events."
             : "Quando un risultato diventa ufficiale, risultato e classifiche partono da soli sui canali Discord impostati."}

@@ -115,11 +115,13 @@ export default function App() {
     <div className={`app${menuOpen ? " menu-open" : ""}`}>
       <div className="menu-veil" onClick={() => setMenuOpen(false)} />
       <ToastHost />
+      <a className="skip-link" href="#contenuto">Vai al contenuto</a>
       <BottomBar page={page} setPage={go} items={[{ key: "dashboard", label: "Home" }, ...visibleAll.filter((m) => m.key === "calendar" || m.key === "standings").map((m) => ({ key: m.key, label: m.key === "calendar" ? "Calendario" : "Classifiche" }))]} onMore={() => setMenuOpen(true)} />
       <aside className="sidebar">
         <img src={wordmark} alt="DSP eSport Community" className="side-logo" />
         {games.length > 0 && (
           <div className="game-seg" role="group" aria-label="Gioco">
+            <span className="game-seg-label" aria-hidden="true">Gioco</span>
             {games.filter((g) => g.active || g.id === game?.id).map((g) => (
               <button key={g.id} className={g.id === game?.id ? "on" : ""} aria-pressed={g.id === game?.id} onClick={() => changeGame(g.id)}>{g.code === "lmu" ? "Le Mans Ultimate" : g.name}</button>
             ))}
@@ -128,9 +130,9 @@ export default function App() {
         <NavGroups top={[{ key: "dashboard", label: "Dashboard" }]} groups={groups} page={page} setPage={go} />
       </aside>
       <div className="main-col">
-      <Toolbar title={title || "DSP eSport Manager"} name={profile.display_name || accountLabel(profile.email)} email={accountLabel(profile.email)} roleLabel={roleLabel} avatar={avatar}
+      <Toolbar title={title || "DSP eSport Manager"} section={groups.find((g) => g.items.some((i) => i.key === page))?.label} name={profile.display_name || accountLabel(profile.email)} email={accountLabel(profile.email)} roleLabel={roleLabel} avatar={avatar}
         onMenu={() => setMenuOpen(true)} onSettings={() => go("settings")} onSignOut={signOut} />
-      <main className="content">
+      <main className="content" id="contenuto" tabIndex={-1}>
         <UpdateBanner />
         <ErrorBoundary key={page} onHome={() => go("dashboard")}>
         <Suspense fallback={<PageLoading />}>

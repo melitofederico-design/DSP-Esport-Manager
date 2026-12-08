@@ -4,6 +4,13 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.52.0 – 08/12/2026
+- **Statistiche più complete**: nella scheda Stagione ci sono nuove colonne: punti per gara, **giri completati**, arrivi, arrivi a punti, miglior arrivo, vittorie e podi nelle Sprint, partenze dalla prima fila e hat-trick (pole, vittoria e giro veloce nello stesso weekend). In **Record di sempre** arrivano le classifiche dei più giri completati, più arrivi a punti, più vittorie Sprint, più partenze in prima fila, più hat-trick e più punti per gara. "Di sempre" vuol dire dal 2026, con i risultati ufficiali caricati nell'app; titoli e vittorie storiche restano nella Hall of Fame.
+- **Giri della gara**: in Risultati di gara, sotto "Modifica" di pole e giro veloce, lo staff scrive quanti giri aveva la gara. Ogni pilota riceve da solo i giri della gara meno i giri di ritardo. Per i ritirati i giri si scrivono a mano nella nuova colonna "Giri" (se non li scrivi restano "sconosciuti", mai inventati). Le gare senza giri scritti non contano nei giri.
+- **Nuovo aspetto, secondo passo**: menu laterale più ordinato, barra in alto con il percorso (sezione › pagina), link "Vai al contenuto" per chi usa la tastiera, avvisi temporanei in basso.
+- **Dashboard**: in alto la data e la prossima gara; subito sotto le cose da fare e le assenze; i riquadri numerici si cliccano e portano alla pagina giusta. Nell'area pilota ci sono le azioni rapide (Non ci sarò, Nuova segnalazione, presenze LMU) e le iscrizioni si leggono bene anche da telefono.
+- **Classifiche e risultati**: totale e distacco restano sempre visibili a destra mentre scorri la classifica; le penalità sono etichette chiare (tempo del gioco e decisioni dei giudici) con una legenda sotto la tabella.
+
 ### 0.51.0 – 08/12/2026
 - **Nuovo aspetto, primo passo**: colori, caratteri, pulsanti, campi, etichette, avvisi, tabelle e finestre ora seguono un'unica impostazione grafica, uguale in tutte le pagine (tema scuro e chiaro). Gli avvisi hanno anche un simbolo (✓, !, i), non solo il colore; i numeri di classifiche, tempi e punti sono allineati in colonna; il grassetto è più nitido.
 - **Più comodo da tastiera**: quando si apre una finestra il cursore va subito nel primo campo, il tasto Tab resta dentro la finestra ed Esc la chiude; alla chiusura si torna dove si era.

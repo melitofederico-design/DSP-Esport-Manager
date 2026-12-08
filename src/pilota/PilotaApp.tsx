@@ -70,6 +70,7 @@ export default function PilotaApp() {
     <div className={`app${menuOpen ? " menu-open" : ""}`}>
       <div className="menu-veil" onClick={() => setMenuOpen(false)} />
       <ToastHost />
+      <a className="skip-link" href="#contenuto">Vai al contenuto</a>
       <BottomBar page={page} setPage={go} onMore={() => setMenuOpen(true)}
         items={[{ key: "home", label: "Home", icon: "dashboard" }, { key: "calendar", label: "Calendario" }, { key: "standings", label: "Classifiche" }]} />
       <aside className="sidebar">
@@ -77,9 +78,9 @@ export default function PilotaApp() {
         <NavGroups top={[item("home")]} groups={GROUPS} page={page} setPage={go} />
       </aside>
       <div className="main-col">
-      <Toolbar title={page === "settings" ? "Impostazioni" : PAGES.find((p) => p.key === page)?.label ?? "Area pilota"} name={me?.driver?.nickname ?? profile?.display_name ?? profile?.email ?? "Pilota"} email={profile?.email} roleLabel="Pilota" avatar={(profile as { avatar?: string | null } | null)?.avatar ?? null}
+      <Toolbar section={GROUPS.find((g) => g.items.some((i) => i.key === page))?.label} title={page === "settings" ? "Impostazioni" : PAGES.find((p) => p.key === page)?.label ?? "Area pilota"} name={me?.driver?.nickname ?? profile?.display_name ?? profile?.email ?? "Pilota"} email={profile?.email} roleLabel="Pilota" avatar={(profile as { avatar?: string | null } | null)?.avatar ?? null}
         onMenu={() => setMenuOpen(true)} onSettings={() => { setPage("settings"); setMenuOpen(false); }} onSignOut={signOut} />
-      <main className="content">
+      <main className="content" id="contenuto" tabIndex={-1}>
         <UpdateBanner />
         {err && <p className="alert">{err}</p>}
         <ErrorBoundary key={page} onHome={() => go("home")}>
