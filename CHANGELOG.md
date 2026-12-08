@@ -4,6 +4,13 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.58.2 – 08/12/2026
+
+- **Lettura dei PNG con l'IA più affidabile sul telefono**: tolto Google Gemini, che non rispondeva quasi mai e faceva
+  aspettare fino a 40 secondi. Resta Groq: quando chiede di aspettare qualche secondo per il limite al minuto
+  del piano gratuito (succede dalla terza immagine), si aspetta e si riprova con lui, che poi risponde in 2 secondi.
+- Se Groq non risponde, i PNG si leggono sul telefono come prima.
+
 ### 0.58.1 – 08/12/2026
 
 - **Giro veloce, regola corretta**: il giro veloce è di chi l'ha fatto davvero (il tempo in viola). Se quel pilota
