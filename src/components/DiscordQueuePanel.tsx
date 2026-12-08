@@ -87,12 +87,12 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
     if (approve) void refreshDiscord(r.pending_event as string);
   }
   async function saveSettings() {
-    const days = Number(form.days_before), hour = Number(form.post_hour);
+    const days = Number(form.days_before);
     const channel = String(form.channel_id ?? "").trim();
     if (channel && !/^[0-9]{17,20}$/.test(channel)) return setMsg({ ok: false, text: "L'ID del canale è un numero di 17-20 cifre (tasto destro sul canale → Copia ID)." });
-    if (!(days >= 1 && days <= 14) || !(hour >= 0 && hour <= 23)) return setMsg({ ok: false, text: "Giorni prima: da 1 a 14; ora: da 0 a 23." });
+    if (!(days >= 1 && days <= 14)) return setMsg({ ok: false, text: "Giorni prima: da 1 a 14." });
     const { error } = await supabase.from("availability_settings")
-      .update({ enabled: !!form.enabled, channel_id: channel || null, days_before: days, post_hour: hour }).eq("id", 1);
+      .update({ enabled: !!form.enabled, channel_id: channel || null, days_before: days }).eq("id", 1);
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: "Impostazioni salvate." });
     setTick((t) => t + 1);
   }
@@ -108,7 +108,7 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
               {upcoming.map((e) => <option key={e.id} value={e.id}>R{e.round_number ?? "?"} · {e.title} ({new Date(`${e.starts_on}T12:00:00`).toLocaleDateString("it-IT")})</option>)}
               {!upcoming.length && <option value="">Nessuna gara in programma</option>}
             </select>
-            {current && can("race_control", "update") && <button className="btn small primary" disabled={busy} onClick={() => void publish()}>{post ? "Aggiorna su Discord" : "Pubblica adesso su Discord"}</button>}
+            {current && can("race_control", "update") && <button className="btn small primary" disabled={busy} onClick={() => void publish()}>{post ? "Aggiorna su Discord" : "Pubblica adesso la settimana su Discord"}</button>}
           </div>
         </div>
         <p className="small-note">I piloti segnano assenza o disponibilità con i pulsanti del messaggio su Discord (o dall'area pilota).
@@ -169,9 +169,10 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
           <div className="form-grid">
             <label><input type="checkbox" checked={!!form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> Attivo (pubblica da solo i messaggi delle gare)</label>
             <label>ID del canale Discord<input value={(form.channel_id as string) ?? ""} placeholder="es. 123456789012345678" onChange={(e) => setForm({ ...form, channel_id: e.target.value })} /></label>
-            <label>Giorni prima della gara<input type="number" min={1} max={14} value={(form.days_before as number) ?? 5} onChange={(e) => setForm({ ...form, days_before: e.target.value })} /></label>
-            <label>Alle ore<input type="number" min={0} max={23} value={(form.post_hour as number) ?? 18} onChange={(e) => setForm({ ...form, post_hour: e.target.value })} /></label>
+            <label>Dopo una pausa: giorni prima della gara<input type="number" min={1} max={14} value={(form.days_before as number) ?? 5} onChange={(e) => setForm({ ...form, days_before: e.target.value })} /></label>
           </div>
+          <p className="small-note">Un solo messaggio per settimana di gare (F1 e F2 insieme), pubblicato alle 00:01 del giorno dopo l'ultima gara della settimana precedente
+            (es. ultima gara mercoledì → giovedì 00:01). Dopo una pausa di oltre 2 settimane senza gare: alle 00:01, tanti giorni prima della prima gara quanti indicati qui.</p>
           <div className="row"><button className="btn small primary" onClick={() => void saveSettings()}>Salva</button></div>
           <p className="small-note">{settings.last_run_at ? `Ultimo controllo ${new Date(settings.last_run_at as string).toLocaleString("it-IT")}: ${settings.last_result ?? ""}` : "Nessun controllo ancora eseguito."}</p>
         </section>

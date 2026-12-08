@@ -4,6 +4,9 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.48.1 – 08/12/2026
+- **Assenze su Discord, un messaggio per settimana**: F1 e F2 sono ora nello stesso messaggio, con un riquadro e i pulsanti per ogni categoria. Il messaggio parte alle **00:01 del giorno dopo l'ultima gara della settimana** (ad esempio, con l'ultima gara il mercoledì, parte giovedì alle 00:01) e contiene le gare della settimana successiva. Dopo una pausa di oltre 2 settimane senza gare parte alle 00:01, 5 giorni prima della prima gara (si può cambiare nelle impostazioni del bot).
+
 ### 0.48.0 – 08/12/2026
 - **Assenze e sostituti su Discord**: per ogni gara il bot DSP pubblica nel canale delle indisponibilità un messaggio con tre pulsanti: "Non ci sono", "Posso sostituire" e "Annulla la mia scelta". Non serve più scrivere l'assenza a mano: nome, team e ora vengono presi in automatico.
 - **La fila delle assenze**: il messaggio mostra a tutti gli assenti in ordine di segnalazione (con l'ora al secondo) e chi si è offerto per sostituire. **Chi segna prima l'assenza viene sostituito per primo**: il primo assente prende il primo sostituto o wild card che si è offerto, il secondo il secondo, e così via. Se un assente annulla, il suo sostituto passa da solo al prossimo assente.
