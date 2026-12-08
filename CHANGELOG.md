@@ -6,6 +6,7 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ### 0.48.2 – 08/12/2026
 - **Salute del sistema**: un'attività appena creata, che non ha ancora fatto il primo giro, non compare più come "Non funziona" (succedeva al controllo delle assenze delle 00:01). Le due attività delle assenze su Discord hanno ora un nome chiaro, e il controllo ogni 10 minuti viene giudicato con la sua frequenza vera.
+- **Assenze su Discord**: i nickname compaiono esatti, anche con trattini bassi o altri simboli (prima "Pilota_Rosso" diventava "PilotaRosso").
 
 ### 0.48.1 – 08/12/2026
 - **Assenze su Discord, un messaggio per settimana**: F1 e F2 sono ora nello stesso messaggio, con un riquadro e i pulsanti per ogni categoria. Il messaggio parte alle **00:01 del giorno dopo l'ultima gara della settimana** (ad esempio, con l'ultima gara il mercoledì, parte giovedì alle 00:01) e contiene le gare della settimana successiva. Dopo una pausa di oltre 2 settimane senza gare parte alle 00:01, 5 giorni prima della prima gara (si può cambiare nelle impostazioni del bot).

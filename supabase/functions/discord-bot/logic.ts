@@ -47,8 +47,9 @@ export function similarity(a: string, b: string): number {
 export const ROME = "Europe/Rome";
 export const fmtAt = (iso: string) => new Intl.DateTimeFormat("it-IT", { timeZone: ROME, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(iso)).replace(",", "");
 export const fmtDay = (d: string) => new Intl.DateTimeFormat("it-IT", { timeZone: "UTC", weekday: "long", day: "2-digit", month: "2-digit" }).format(new Date(`${d}T12:00:00Z`));
-// niente @ menzioni, niente formattazione Discord dentro i nickname
-export const safe = (s: string | null | undefined) => String(s ?? "").replace(/[*_`~|>@#]/g, "").slice(0, 40);
+// nickname mostrati esatti: i simboli di formattazione di Discord vengono "neutralizzati" (\_), le @ non menzionano
+export const safe = (s: string | null | undefined) =>
+  String(s ?? "").slice(0, 40).replace(/[\\*_`~|>\[\]]/g, (c) => `\\${c}`).replace(/@/g, "@\u200b");
 
 export type EventInfo = { id: string; title: string; round_number: number | null; starts_on: string; start_time: string | null; code: string };
 export type WeekItem = { ev: EventInfo; queue: QueueRow[]; closed: boolean };
