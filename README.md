@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.58.1** (08/12/2026)
+**Versione attuale: 0.58.2** (08/12/2026)
 
 ---
 
@@ -122,7 +122,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 | `twitch` | Controllo della diretta (chiamata dal database ogni 2 minuti), avviso su Discord, video nel calendario, titolo della diretta. Richiede i secrets `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` |
 | `registrazione` | Registrazione di un pilota: crea l'account (senza accesso) e la richiesta che lo staff approva in Anagrafica iscritti |
 | `race-control-ai` | Suggerimento IA in Race Control: raccoglie segnalazione, difese, immagini, precedenti e patente, chiama Groq (con la riserva Google Gemini, entrambi gratuiti) e restituisce una proposta di decisione. Richiede il secret `GEMINI_API_KEY` |
-| `png-reader` | Secondo lettore dei PNG di "Risultati di gara": riceve il ritaglio della classifica o la schermata dei premi e restituisce i dati letti da Groq (con la riserva Google Gemini, entrambi gratuiti). Serve il permesso Risultati → Crea; le immagini non vengono salvate |
+| `png-reader` | Secondo lettore dei PNG di "Risultati di gara": riceve il ritaglio della classifica o la schermata dei premi e restituisce i dati letti da Groq (gratuito; senza riserva: Gemini tolto l'08/12/2026). Su Android riceve l'immagine intera e la legge per prima. Serve il permesso Risultati → Crea; le immagini non vengono salvate |
 | `discord-bot` | Assenze e sostituti su Discord: pubblica un messaggio per settimana di gare (F1 e F2 insieme, alle 00:01 del giorno dopo l'ultima gara della settimana prima) con i pulsanti "Non ci sono", "Posso sostituire", "Annulla la mia scelta" e lo tiene aggiornato (chiamata dal database ogni 10 minuti e da Discord a ogni clic). Richiede i secrets `DISCORD_BOT_TOKEN` e `DISCORD_PUBLIC_KEY` |
 | `segnalazioni-sync` | Legge ogni 10 minuti le risposte del modulo Google delle segnalazioni e le trasforma in segnalazioni/difese vere in Race Control. Richiede il secret `GOOGLE_SHEETS_SERVICE_ACCOUNT` |
 
@@ -157,7 +157,7 @@ Dal 30/11/2026 (richiesta DSP: Google Gemini gratuito era quasi sempre sovraccar
 5. **Dati**: secondo il contratto di Groq i contenuti inviati via API non vengono usati per allenare i modelli; con il piano gratuito di Gemini, invece, Google può usarli per migliorare i suoi prodotti (scelta presa con DSP il 17/11/2026).
 6. I **video** allegati non vengono analizzati dall'IA: restano link che il giudice apre da sé.
 7. Per cambiare modello basta modificare `GROQ_MODEL` o `GEMINI_MODEL` in `supabase/functions/race-control-ai/index.ts` e ripubblicare la funzione.
-8. **Lettura dei PNG** (dalla 0.57.0, scelta DSP dell'08/12/2026): la funzione `png-reader` usa le stesse chiavi e gli stessi modelli (da cambiare anche in `supabase/functions/png-reader/index.ts`). Sul computer l'IA è solo un secondo lettore e viene chiamata **solo quando la lettura sul dispositivo ha dubbi** (caselle vuote, distacchi fuori ordine, righe perse): il piano gratuito di Groq permette poco testo al minuto. L'app confronta le due letture e segnala le differenze. Se Groq chiede di aspettare pochi secondi la funzione aspetta e riprova; se non risponde entro circa 45 secondi resta la sola lettura sul dispositivo. **Su Android (dalla 0.58.0) l'IA legge per prima**: ogni PNG intero va all'IA (richiesta `screen`), uno alla volta, perché la lettura sul telefono è lenta; se l'IA non risponde, quel PNG e i successivi si leggono sul telefono. Per tornare indietro basta togliere il ramo `IS_ANDROID && useAi` in `importPngs` (`src/pages/Results.tsx`). In "Risultati di gara" la casella **"Controllo con l'IA"** la spegne (scelta ricordata su quel dispositivo).
+8. **Lettura dei PNG** (dalla 0.57.0, scelta DSP dell'08/12/2026): la funzione `png-reader` usa la stessa chiave e lo stesso modello di Groq (da cambiare anche in `supabase/functions/png-reader/index.ts`). **Gemini qui non c'è più** (scelta DSP dell'08/12/2026: non rispondeva quasi mai in tempo). Se Groq chiede di aspettare per il limite al minuto (con le immagini intere scatta alla terza, ~2.600 token per immagine su 7.000 al minuto) la funzione aspetta fino a circa 30 secondi e riprova; se non basta, l'app legge sul dispositivo. Sul computer l'IA è solo un secondo lettore e viene chiamata **solo quando la lettura sul dispositivo ha dubbi** (caselle vuote, distacchi fuori ordine, righe perse): il piano gratuito di Groq permette poco testo al minuto. L'app confronta le due letture e segnala le differenze. Se Groq chiede di aspettare pochi secondi la funzione aspetta e riprova; se non risponde entro circa 45 secondi resta la sola lettura sul dispositivo. **Su Android (dalla 0.58.0) l'IA legge per prima**: ogni PNG intero va all'IA (richiesta `screen`), uno alla volta, perché la lettura sul telefono è lenta; se l'IA non risponde, quel PNG e i successivi si leggono sul telefono. Per tornare indietro basta togliere il ramo `IS_ANDROID && useAi` in `importPngs` (`src/pages/Results.tsx`). In "Risultati di gara" la casella **"Controllo con l'IA"** la spegne (scelta ricordata su quel dispositivo).
 
 ## Giudici per categoria (Race Control)
 

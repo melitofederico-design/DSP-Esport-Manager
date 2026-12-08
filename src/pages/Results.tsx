@@ -76,7 +76,7 @@ export default function Results() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [adjForm, setAdjForm] = useState<Row>({ result_id: "", kind: "time_penalty", seconds: "", points: "", reason: "" });
-  // secondo lettore con l'IA (Groq, Gemini di riserva): scelta ricordata su questo dispositivo
+  // secondo lettore con l'IA (Groq): scelta ricordata su questo dispositivo
   const aiFallback = useRef("");   // Android: perché l'IA non ha letto (i PNG sono stati letti sul telefono)
   const [useAi, setUseAi] = useState(() => { try { return localStorage.getItem("dsp.pngAi") !== "0"; } catch { return true; } });
   const toggleAi = (v: boolean) => { setUseAi(v); try { localStorage.setItem("dsp.pngAi", v ? "1" : "0"); } catch { /* niente */ } };
@@ -618,8 +618,8 @@ export default function Results() {
           </label>
           <p className="small-note">{useAi
             ? (IS_ANDROID
-              ? "Sul telefono i PNG li legge prima l'IA (Groq, o Google Gemini di riserva), molto più veloce della lettura sul dispositivo; se l'IA non risponde si legge sul telefono. I controlli (griglia, distacchi, piloti iscritti) restano gli stessi. Le immagini non vengono salvate."
-              : "Se la lettura sul dispositivo ha dubbi (caselle vuote, distacchi fuori ordine, righe perse), la tabella viene inviata all'IA (Groq, o Google Gemini di riserva) e le due letture si confrontano: dove non coincidono compare un avviso. Le immagini non vengono salvate.")
+              ? "Sul telefono i PNG li legge prima l'IA (Groq), molto più veloce della lettura sul dispositivo; se l'IA non risponde si legge sul telefono. I controlli (griglia, distacchi, piloti iscritti) restano gli stessi. Le immagini non vengono salvate."
+              : "Se la lettura sul dispositivo ha dubbi (caselle vuote, distacchi fuori ordine, righe perse), la tabella viene inviata all'IA (Groq) e le due letture si confrontano: dove non coincidono compare un avviso. Le immagini non vengono salvate.")
             : "Solo lettura sul dispositivo: nessuna immagine esce dall'app."}</p>
           {ocr && ocr.done === 0 && <p className="small-note">La prima lettura prepara il riconoscimento del testo: può richiedere qualche secondo in più.</p>}
         </div>
