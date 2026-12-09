@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DriverTag from "../components/DriverTag";
+import { absenceTexts, absentLine, findAbsent } from "../lib/absences";
 import type { Row } from "../components/CrudPage";
 import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
@@ -65,6 +66,8 @@ export default function Results() {
 
   const [eventId, setEventId] = useState("");
   const event = events.rows.find((e) => e.id === eventId) ?? null;
+  // indisponibilità segnate per la gara scelta: controllo presenze dopo la lettura dei PNG
+  const availability = useRows("availability", "declared_at", (q) => q.eq("event_id", eventId), eventId, !!eventId);
   const [kind, setKind] = useState<"race" | "sprint">("race");
   const [session, setSession] = useState<Row | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
@@ -305,8 +308,11 @@ export default function Results() {
       setMsg({ ok, text: [...aiSummary(all), ...texts, ...(r.info ?? []), ...r.notes, failed.length ? `Non letti: ${failed.join(" ")}` : "", "Controlla e premi Salva risultato."].filter(Boolean).join(" ") });
       return;
     }
-    const { lines: out, skipped } = ocrRowsToLines(r.rows, driverCands, teamCandidates(teams.rows), (id) => roleOf(id).role);
-    const pick = footerPicker(out, driverCands);
+    const { lines: read, skipped } = ocrRowsToLines(r.rows, driverCands, teamCandidates(teams.rows), (id) => roleOf(id).role);
+    const pick = footerPicker(read, driverCands);
+    // controllo presenze: gli ufficiali iscritti che non sono nel PNG vanno in fondo come DNP
+    const absent = event ? findAbsent(read, entries.rows, availability.rows, String(event.starts_on)) : [];
+    const out = [...read, ...absent.map(absentLine)];
     setLines(out);
     setMeta((m) => ({
       ...m,
@@ -327,6 +333,7 @@ export default function Results() {
       // il gioco F1 scrive "FORMULA 1" anche quando si corre la F2 DSP: si avvisa solo se il PNG dice F2/F3
       r.series && r.series !== "F1" && catCode && r.series !== catCode.toUpperCase() ? `Attenzione: il PNG è di ${r.series.replace("F", "Formula ")}, ma hai selezionato la categoria ${catCode}.` : "",
       ...rolesSummary(out),
+      ...absenceTexts(absent, (id) => String(driverName(id)), unknown, String(event?.starts_on ?? "")),
       ...aw.texts,
       ...(aw.flInfo ? [] : r.info ?? []),
       ...r.notes,
@@ -445,8 +452,17 @@ export default function Results() {
         const ins = await supabase.from("driver_aliases").insert(a);
         if (!ins.error) learned.push(`"${a.alias}" = ${driverName(a.driver_id)}`);
       }
+      // assenze non segnalate entro le 20:00: la sanzione si registra da sola (migrazione 0065)
+      let sanctions = "";
+      // solo dalla Gara (la Sprint si carica prima: chi manca lì può ancora correre la Gara)
+      if (event && kind === "race" && lines.some((l) => parseGap(l.gap_text, false)?.status === "dnp")) {
+        const { data: sx, error: se } = await supabase.rpc("absence_auto_sanctions", { p_event: event.id });
+        const list = (sx ?? []) as Row[];
+        if (se) sanctions = ` Sanzioni per le assenze non registrate (${se.message}): confermale in Race Control → Assenze.`;
+        else if (list.length) sanctions = ` Sanzioni registrate in automatico per assenza non segnalata: ${list.map((x) => `${x.nickname} (-${x.licence_points} patente${x.back_of_grid_next ? ", ultima posizione al prossimo GP" : ""})`).join(", ")}. Si annullano da Penalità.`;
+      }
       await load();
-      setMsg({ ok: true, text: `Risultato salvato. Classifica ricalcolata.${learned.length ? ` Ricordati i nomi del gioco: ${learned.join(", ")}.` : ""}` });
+      setMsg({ ok: true, text: `Risultato salvato. Classifica ricalcolata.${sanctions}${learned.length ? ` Ricordati i nomi del gioco: ${learned.join(", ")}.` : ""}` });
       return true;
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -685,7 +701,11 @@ export default function Results() {
                       <td>
                         <select value={l.driver_id} disabled={!canEdit} style={!l.driver_id ? { borderColor: "var(--danger)" } : undefined} onChange={(e) => {
                           const en = entries.rows.find((x) => x.driver_id === e.target.value);
-                          setLine(i, { driver_id: e.target.value, team_id: l.team_id || en?.team_id || "", read: undefined, ...(e.target.value ? { role: roleOf(e.target.value).role } : {}) });
+                          const v = e.target.value;
+                          const patch = { driver_id: v, team_id: l.team_id || en?.team_id || "", read: undefined, ...(v ? { role: roleOf(v).role } : {}) };
+                          // era tra gli assenti aggiunti come DNP (riga nuova, non salvata): quella riga si toglie
+                          setLines(lines.map((x, k) => (k === i ? { ...x, ...patch } : x))
+                            .filter((x, k) => !(k !== i && v && x.driver_id === v && !x.id && x.gap_text === "DNP")));
                         }}>
                           <option value="">—</option>
                           {drivers.rows.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}

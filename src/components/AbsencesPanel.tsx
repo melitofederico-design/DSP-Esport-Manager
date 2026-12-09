@@ -76,7 +76,7 @@ export default function AbsencesPanel({ seasonId, categoryId, events, drivers }:
 
       <section className="crud">
         <div className="row between"><h3>Da valutare <span className="muted count">{proposals.length}</span></h3></div>
-        <p className="small-note">Il gestionale segnala allo staff; nessuna sanzione parte da sola. Sanzioni suggerite dalla tabella penalità; assenze consentite: {allowed} (regolamento 1.3).</p>
+        <p className="small-note">Da Suzuka (14/12/2026) l'assenza non segnalata entro le 20:00 si sanziona da sola quando si salva il risultato della gara; il resto lo decide lo staff. Sanzioni suggerite dalla tabella penalità; assenze consentite: {allowed} (regolamento 1.3).</p>
         <div className="card table-wrap">
           <table>
             <thead><tr><th>Round</th><th>Pilota</th><th>Situazione</th><th>Sanzione suggerita</th><th></th></tr></thead>
