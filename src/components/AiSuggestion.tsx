@@ -23,7 +23,7 @@ type Proposal = {
   video_letto: boolean;
   video_nota: string | null;
   link_non_letti: string[];
-  fornito_da?: string; // presente solo quando il servizio principale (Groq) non era disponibile e ha risposto la riserva (Gemini)
+  fornito_da?: string; // presente solo nelle proposte vecchie date dalla riserva Gemini (tolta il 09/12/2026): ora risponde solo Groq
 };
 
 const CONF_LABEL: Record<string, string> = { bassa: "Confidenza bassa", media: "Confidenza media", alta: "Confidenza alta" };

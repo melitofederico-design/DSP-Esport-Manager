@@ -126,10 +126,10 @@ export function evaluate(h: Health, now = Date.now()): Item[] {
   const errs = a.errors_7d ?? 0;
   const failingNow = errs > 0 && ago(a.last_error_at, now) < 24 * 60 * MIN && ago(a.last_error_at, now) < ago(a.last_at, now);
   const errText = errs > 0 ? ` · ${errs} ${errs === 1 ? "richiesta senza risposta" : "richieste senza risposta"} (l'ultima ${agoText(a.last_error_at, now)}${a.last_error ? `: ${a.last_error}` : ""})` : "";
-  if (failingNow) items.push({ key: "ai", title: "IA di Race Control", level: "bad", text: `L'ultima richiesta all'IA non ha avuto risposta${a.last_error ? `: ${a.last_error}` : ""}.`, advice: "Riprova tra qualche minuto; se continua, Groq e Gemini potrebbero essere entrambi fermi o le chiavi scadute.", at: a.last_error_at });
+  if (failingNow) items.push({ key: "ai", title: "IA di Race Control", level: "bad", text: `L'ultima richiesta all'IA non ha avuto risposta${a.last_error ? `: ${a.last_error}` : ""}.`, advice: "Riprova tra qualche minuto; se continua, Groq potrebbe essere fermo o la chiave scaduta.", at: a.last_error_at });
   else if (used === 0 && errs === 0) items.push({ key: "ai", title: "IA di Race Control", level: "ok", text: "Non usata negli ultimi 7 giorni.", at: a.last_at });
   else items.push({ key: "ai", title: "IA di Race Control", level: a.reserve_7d > 0 || errs > 0 ? "warn" : "ok",
-    text: `${used} risposte negli ultimi 7 giorni${a.reserve_7d > 0 ? `, di cui ${a.reserve_7d} dalla riserva Gemini (Groq era al limite o non ha risposto)` : used ? ", tutte da Groq" : ""}${used ? ` · ultima ${agoText(a.last_at, now)}` : ""}${errText}.`, at: a.last_at });
+    text: `${used} risposte negli ultimi 7 giorni${a.reserve_7d > 0 ? `, di cui ${a.reserve_7d} dalla vecchia riserva (tolta il 09/12/2026)` : used ? ", tutte da Groq" : ""}${used ? ` · ultima ${agoText(a.last_at, now)}` : ""}${errText}.`, at: a.last_at });
 
   // 7. Discord
   const d = h.discord;

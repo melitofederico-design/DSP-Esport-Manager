@@ -152,7 +152,7 @@ export default function SystemHealth({ go }: { go?: (page: string) => void }) {
           )}
         </div>
       )}
-      <p className="muted small" style={{ marginTop: 14 }}>Non sono inclusi i registri interni di Supabase né i crediti residui di Groq e Gemini: per leggerli servirebbero chiavi segrete nell'app.</p>
+      <p className="muted small" style={{ marginTop: 14 }}>Non sono inclusi i registri interni di Supabase né i crediti residui di Groq: per leggerli servirebbero chiavi segrete nell'app.</p>
     </>
   );
 }
