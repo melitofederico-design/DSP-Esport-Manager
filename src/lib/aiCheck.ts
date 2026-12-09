@@ -15,10 +15,10 @@ export type AiAwards = { winner?: unknown; fastest?: unknown; dotd?: unknown };
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const int = (v: unknown) => { const s = str(v).replace(/\D/g, ""); return okNum(s) ? String(Number(s)) : ""; };
 
-// Risposta compatta dell'IA: una riga = [pos, pilota, griglia, soste, migliore, tempo, punti]
+// Risposta compatta dell'IA: una riga = [pos, pilota, griglia, soste, migliore, tempo, punti, scuderia (solo schermata intera)]
 export type AiRowCompact = unknown[];
 const fromCompact = (a: AiRow | AiRowCompact): AiRow =>
-  Array.isArray(a) ? { pos: a[0], driver: a[1], grid: a[2], pits: a[3], best: a[4], time: a[5], points: a[6] } : a;
+  Array.isArray(a) ? { pos: a[0], driver: a[1], grid: a[2], pits: a[3], best: a[4], time: a[5], points: a[6], team: a[7] } : a;
 
 // Quando serve l'IA: solo se la lettura sul dispositivo ha dubbi (così si risparmiano tempo e richieste,
 // che con il piano gratuito sono limitate al minuto). Restituisce i motivi; vuoto = lettura completa.

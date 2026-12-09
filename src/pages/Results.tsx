@@ -6,7 +6,7 @@ import { useAuth } from "../lib/auth";
 import { useGame } from "../lib/game";
 import { parseGap } from "../lib/gap";
 import { IS_ANDROID, readResultImage, readScreenWithAi, type AiReader } from "../lib/ocr";
-import { aliasesToLearn, driverCandidates, emptyLine, fastestLapEligible, footerPicker, outLabel, lineWarnings, mergeReads, ocrRowsToLines, pickAward, roleFor, teamCandidates, type Line, type MergedRead } from "../lib/resultImport";
+import { aliasesToLearn, driverCandidates, emptyLine, fastestLapEligible, fillTeamsFromEntries, footerPicker, outLabel, lineWarnings, mergeReads, ocrRowsToLines, pickAward, roleFor, teamCandidates, type Line, type MergedRead } from "../lib/resultImport";
 import type { OcrResult } from "../lib/ocr";
 import { defaultMessage, listChannels, publishTable, type Channel } from "../lib/discord";
 import { CATEGORY_LOGOS } from "../lib/logos";
@@ -312,7 +312,8 @@ export default function Results() {
     const pick = footerPicker(read, driverCands);
     // controllo presenze: gli ufficiali iscritti che non sono nel PNG vanno in fondo come DNP
     const absent = event ? findAbsent(read, entries.rows, availability.rows, String(event.starts_on)) : [];
-    const out = [...read, ...absent.map(absentLine)];
+    const withTeams = fillTeamsFromEntries(read, entries.rows);
+    const out = [...withTeams.lines, ...absent.map(absentLine)];
     setLines(out);
     setMeta((m) => ({
       ...m,
@@ -332,6 +333,7 @@ export default function Results() {
       r.kind && r.kind !== kind ? `Attenzione: il PNG sembra una ${r.kind === "sprint" ? "Sprint" : "Gara"}, ma hai selezionato ${kind === "sprint" ? "la Sprint" : "la Gara"}.` : "",
       // il gioco F1 scrive "FORMULA 1" anche quando si corre la F2 DSP: si avvisa solo se il PNG dice F2/F3
       r.series && r.series !== "F1" && catCode && r.series !== catCode.toUpperCase() ? `Attenzione: il PNG è di ${r.series.replace("F", "Formula ")}, ma hai selezionato la categoria ${catCode}.` : "",
+      withTeams.filled ? `Scuderia presa dall'iscrizione per ${withTeams.filled} piloti (non letta nel PNG): controlla.` : "",
       ...rolesSummary(out),
       ...absenceTexts(absent, (id) => String(driverName(id)), unknown, String(event?.starts_on ?? "")),
       ...aw.texts,

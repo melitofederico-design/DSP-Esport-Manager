@@ -1709,6 +1709,7 @@ export const EN_TEMPLATES: [string, string][] = [
   ["Sanzioni per le assenze non registrate ({0}): confermale in Race Control → Assenze.", "Absence sanctions not recorded ({0}): confirm them in Race Control → Absences."],
   ["Sanzioni registrate in automatico per assenza non segnalata: {0}. Si annullano da Penalità.", "Sanctions recorded automatically for unannounced absence: {0}. They can be cancelled from Penalties."],
   ["{0} (-{1} patente{2})", "{0} (-{1} licence{2})"],
+  ["Scuderia presa dall'iscrizione per {0} piloti (non letta nel PNG): controlla.", "Team taken from the registration for {0} drivers (not read in the PNG): check."],
   ["Lettura {0}/{1}… {2}%", "Reading {0}/{1}… {2}%"],
   ["arrivato {0}°", "finished P{0}"],
   ["Giro più veloce di {0} ({1}): {2}, il punto bonus non va a nessuno.", "Fastest lap by {0} ({1}): {2}, no one gets the bonus point."],
