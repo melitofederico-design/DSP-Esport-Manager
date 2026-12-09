@@ -87,5 +87,10 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   quel pilota è classificato ed è arrivato entro i primi 10 (impostazione della stagione `fastest_lap_top_n`);
   se il giro in viola è dall'11° in poi, o di un ritirato, il punto **non va a nessuno** (non passa al più veloce
   tra i primi 10). Lo calcola il database (`dsp.calc_session`); l'app avvisa soltanto.
+- **Assenze** (scelta DSP del 09/12/2026): dopo la lettura dei PNG gli iscritti ufficiali che non compaiono vanno in
+  fondo come DNP, con il controllo delle indisponibilità. Indisponibilità mancante o segnata dopo le 20:00 del giorno
+  di gara → la sanzione (1 punto patente; dalla 2ª sanzione non annullata anche ultima posizione al GP successivo) si
+  registra **da sola** al salvataggio della Gara, solo per i GP da Suzuka (14/12/2026) in poi (`dsp.absence_auto_sanctions`).
+  Superamento delle assenze consentite e oltre 5 assenze restano proposte da confermare.
 - I controlli sportivi sono avvisi, mai blocchi; gli amministratori possono correggere tutto a mano.
 - L'IA di Race Control propone soltanto: la decisione la registra sempre un giudice.
