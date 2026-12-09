@@ -7,6 +7,7 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 ### 0.59.0 – 10/12/2026
 
 - **Controllo presenze dopo la lettura dei PNG**: i piloti ufficiali iscritti che non compaiono nella classifica del gioco vengono aggiunti in fondo come **DNP**. Per ognuno l'app dice se aveva segnato l'indisponibilità in tempo (entro le 20:00 del giorno di gara), in ritardo o per niente. Se un pilota "da scegliere a mano" è uno di loro, basta sceglierlo nella sua riga e la riga DNP sparisce da sola.
+- **Scuderia dei piloti di nuovo letta sul telefono**: con la lettura dell'IA su Android la colonna scuderia restava vuota. Ora l'IA la legge insieme al resto e, se non si legge, l'app prende la scuderia dall'iscrizione del pilota alla categoria (con un avviso da controllare). I sostituti di un'altra categoria restano da scegliere a mano.
 - **Sanzione automatica per le assenze non segnalate**, dalle gare di Suzuka in poi: quando salvi il risultato della Gara, chi non ha segnato l'indisponibilità entro le 20:00 riceve da solo la sanzione del regolamento (1 punto patente; dalla seconda volta anche l'ultima posizione al GP successivo). Il messaggio dopo il salvataggio dice a chi è andata; si annulla da Penalità. Il superamento delle assenze consentite resta da confermare in Race Control → Assenze.
 
 ### 0.58.3 – 09/12/2026

@@ -269,6 +269,20 @@ export function ocrRowsToLines(rows: OcrRow[], driverCands: Candidate<string>[],
   return { lines: out, skipped };
 }
 
+// Scuderia mancante (l'IA non l'ha letta, o non combacia con nessuna): si prende da quella dell'iscrizione del pilota
+// alla categoria. Solo per piloti già riconosciuti; i sostituti di un'altra categoria restano da scegliere a mano.
+export function fillTeamsFromEntries(lines: Line[], entries: { driver_id?: unknown; team_id?: unknown; status?: unknown }[]): { lines: Line[]; filled: number } {
+  let filled = 0;
+  const out = lines.map((l) => {
+    if (l.team_id || !l.driver_id) return l;
+    const e = entries.find((x) => x.driver_id === l.driver_id && x.team_id && x.status === "active");
+    if (!e) return l;
+    filled++;
+    return { ...l, team_id: String(e.team_id) };
+  });
+  return { lines: out, filled };
+}
+
 // Pole, giro veloce, pilota del giorno: cercati solo tra i piloti di questa gara
 export function footerPicker(lines: Line[], driverCands: Candidate<string>[]): (name?: string | null) => string {
   const inRace = new Set(lines.map((l) => l.driver_id).filter(Boolean));

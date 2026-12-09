@@ -1,7 +1,7 @@
 import type { Row } from "../components/CrudPage";
 import { describe, expect, it } from "vitest";
 import type { OcrRow } from "./ocr";
-import { driverCandidates, fastestLapEligible, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, roleFor, teamCandidates, emptyLine, plausiblePngPoints, type Line } from "./resultImport";
+import { driverCandidates, fastestLapEligible, fillTeamsFromEntries, footerPicker, lineWarnings, mergeReads, ocrRowsToLines, roleFor, teamCandidates, emptyLine, plausiblePngPoints, type Line } from "./resultImport";
 
 const drivers = [
   { id: "d1", nickname: "CarloOriglia" },
@@ -18,6 +18,16 @@ const dc = driverCandidates(drivers, aliases);
 const tc = teamCandidates(teams);
 
 const row = (o: Partial<OcrRow>): OcrRow => ({ driver: "", wildCard: false, team: "", grid: "", pit: "", penalty: "", gap: "", points: "", bonus: "", ...o });
+
+describe("fillTeamsFromEntries (scuderia dalla iscrizione)", () => {
+  const L = (driver_id: string, team_id = "") => ({ ...emptyLine(), driver_id, team_id });
+  const entries = [{ driver_id: "a", team_id: "t1", status: "active" }, { driver_id: "b", team_id: "t2", status: "withdrawn" }];
+  it("riempie solo le scuderie mancanti dei piloti iscritti attivi", () => {
+    const r = fillTeamsFromEntries([L("a"), L("a", "tX"), L("b"), L("c"), L("")], entries);
+    expect(r.lines.map((l) => l.team_id)).toEqual(["t1", "tX", "", "", ""]);
+    expect(r.filled).toBe(1);
+  });
+});
 
 describe("candidati", () => {
   it("piloti: nickname e alias puntano allo stesso pilota", () => {

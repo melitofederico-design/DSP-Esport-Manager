@@ -15,6 +15,13 @@ describe("aiToRow", () => {
   });
 });
 
+describe("scuderia nella riga compatta dell'IA", () => {
+  it("l'ottavo valore è la scuderia; le righe di 7 valori restano valide", () => {
+    expect(aiToRow([1, "Pilota A", 1, 2, "1:20,495", "42:34,350", 25, "Ferrari"])).toMatchObject({ pos: 1, team: "Ferrari", grid: "1", pit: "2", points: "25" });
+    expect(aiToRow([2, "Pilota B", 5, 1, "1:20,718", "+0,511", 18])).toMatchObject({ pos: 2, team: "", grid: "5" });
+  });
+});
+
 describe("applyAiRows", () => {
   const ocr = [
     row({ pos: 4, driver: "PilotaA", grid: "10", pit: "2", best: "1:21,075", gap: "+3,460", points: "12" }),
