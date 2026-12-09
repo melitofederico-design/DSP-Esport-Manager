@@ -10,7 +10,10 @@ Il proprietario del progetto ha autorizzato Claude Code a lavorare **in autonomi
 conferma ogni volta, per:
 
 1. **Unire in `main`** le pull request, quando tutti i controlli di GitHub sono verdi (commit di merge, non squash).
-2. **Pubblicare l'app** (Windows + Android) **a ogni modifica pronta**: versione, note in `CHANGELOG.md`, rilascio.
+2. **Pubblicare l'app** (Windows + Android): versione, note in `CHANGELOG.md`, rilascio. **Dal 09/12/2026 solo quando
+   il proprietario lo chiede**, raggruppando più modifiche in una versione: ogni rilascio costa circa 31 minuti di
+   GitHub Actions (Windows conta doppio) sui 2.000 gratuiti al mese del repository privato. Le modifiche pronte si
+   uniscono in `main` e aspettano il rilascio; le Edge Functions si possono ripubblicare subito.
 3. **Ripubblicare le Edge Functions** su Supabase quando vengono modificate.
 4. **Eseguire le migrazioni** sul database vero.
 
