@@ -5,6 +5,7 @@ name: Test database
 # Non tocca mai il database vero e non usa segreti.
 on:
   push:
+    branches: [main]
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/**"
@@ -19,6 +20,11 @@ on:
       - "scripts/test-db.sh"
       - ".github/workflows/test-db.yml"
   workflow_dispatch:
+
+# un nuovo invio sulla stessa pull request annulla il controllo ormai vecchio (risparmio di minuti)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test-db:

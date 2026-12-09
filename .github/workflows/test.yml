@@ -2,9 +2,17 @@ name: Test
 
 # Controllo automatico a ogni push e pull request: tipi TypeScript e test della logica (Vitest).
 # Non usa il database né i segreti.
+# Solo su pull request e su main (09/12/2026): prima partiva anche a ogni invio sul ramo, doppione
+# della pull request, e consumava i minuti gratuiti di GitHub Actions.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# un nuovo invio sulla stessa pull request annulla il controllo ormai vecchio (risparmio di minuti)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
