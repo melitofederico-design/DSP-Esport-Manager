@@ -96,15 +96,19 @@ function mergeRaceReads(reads: OcrResult[], rules: ReadRules = {}): MergedRead {
   }
 
   const byPos = new Map<number, OcrRow>();
+  const overlapInfo: string[] = [];
   reads.forEach((r, k) => {
     let useful = 0;
+    const clash: { p: number; prev: string; row: string }[] = [];
     for (const row of r.rows) {
       const p = row.pos!;
       const prev = byPos.get(p);
       if (!prev) { byPos.set(p, row); useful++; continue; }
-      // stessa posizione in due PNG: deve essere lo stesso pilota
+      // stessa posizione in due PNG: deve essere lo stesso pilota. Se non lo è, la riga
+      // di questo PNG è letta fuori posto: si tiene quella già letta e non si mescolano i dati.
       if (row.driver && prev.driver && similarity(row.driver, prev.driver) < 0.6) {
-        notes.push(`Posizione ${p}: nei PNG c'è "${prev.driver}" e "${row.driver}". Controlla quale è giusto.`);
+        clash.push({ p, prev: prev.driver, row: row.driver });
+        continue;
       }
       const { merged, filled } = combine(prev, row);
       byPos.set(p, merged);
@@ -113,7 +117,20 @@ function mergeRaceReads(reads: OcrResult[], rules: ReadRules = {}): MergedRead {
         notes.push(`Posizione ${p}: distacco "${prev.gap}" in un PNG e "${row.gap}" nell'altro. Controlla quale è giusto.`);
       }
     }
-    if (k > 0 && useful === 0) notes.push(`Il PNG n. ${k + 1} non aggiunge nulla: forse è lo stesso caricato due volte.`);
+    if (clash.length) {
+      // righe solo spostate: il pilota c'è, ma in una posizione vicina (lettura sfasata di questo PNG)
+      const near = (c: { p: number; row: string }) => [-2, -1, 1, 2].some((d) => {
+        const o = byPos.get(c.p + d);
+        return !!o?.driver && similarity(o.driver, c.row) >= 0.6;
+      });
+      const where = clash.map((c) => c.p).join(", ");
+      if (clash.every(near)) {
+        overlapInfo.push(`Il PNG n. ${k + 1} ripete le posizioni ${where} ma con le righe sfasate: ho tenuto i piloti dell'altro PNG.`);
+      } else {
+        for (const c of clash) notes.push(`Posizione ${c.p}: nei PNG c'è "${c.prev}" e "${c.row}". Controlla quale è giusto.`);
+      }
+    }
+    if (k > 0 && useful === 0 && !clash.length) notes.push(`Il PNG n. ${k + 1} non aggiunge nulla: forse è lo stesso caricato due volte.`);
   });
   // le posizioni che mancano restano come righe vuote: così l'ordine d'arrivo salvato è giusto
   const last = Math.max(0, ...byPos.keys());
@@ -139,7 +156,7 @@ function mergeRaceReads(reads: OcrResult[], rules: ReadRules = {}): MergedRead {
   // senza il viola (lettura dell'IA) il giro migliore più basso di tutta la classifica. Il punto bonus vale solo
   // entro i primi N e da classificato: se l'ha fatto un pilota più indietro o ritirato non va a nessuno
   // (lo calcola il database, dsp.calc_session; qui solo l'avviso). Pole: chi partiva 1° in griglia.
-  const info: string[] = [];
+  const info: string[] = [...overlapInfo];
   const byLap = (a: OcrRow, b: OcrRow) => lapMs(a.best ?? "") - lapMs(b.best ?? "");
   const fl = rows.filter((r) => r.fastest).sort(byLap)[0]
     ?? rows.filter((r) => !r.missing && lapMs(r.best ?? "") < Infinity).sort(byLap)[0];

@@ -4,6 +4,11 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.58.3 – 09/12/2026
+
+- **Lettura dei PNG più chiara**: quando due schermate della stessa gara si sovrappongono e nella seconda alcune righe vengono lette sfasate (un pilota una riga sopra o sotto), l'app tiene i piloti e i distacchi della prima schermata e lo dice con un'informazione, senza riempire il messaggio di avvisi rossi. Gli avvisi rossi restano per i dubbi veri.
+- **IA solo con Groq**: Google Gemini è stato tolto anche da Race Control (suggerimento IA e chat dei giudici), perché non rispondeva quasi mai in tempo. Se Groq chiede di aspettare qualche secondo, l'app aspetta e riprova.
+
 ### 0.58.2 – 08/12/2026
 
 - **Lettura dei PNG con l'IA più affidabile sul telefono**: tolto Google Gemini, che non rispondeva quasi mai e faceva

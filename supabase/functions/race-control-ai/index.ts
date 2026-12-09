@@ -15,15 +15,11 @@
 // pagina Regolamenti) e le immagini allegate (fino a 4). I video e gli altri link restano link
 // che il giudice apre da sé (nessun servizio gratuito usato qui li analizza).
 //
-// Servizi IA (30/11/2026, richiesta DSP: Google Gemini gratuito era quasi sempre sovraccarico;
-// OpenRouter scartato perché chiede un limite di spesa sulla chiave):
-// 1. Groq (principale) – GROQ_API_KEY, modello GROQ_MODEL, piano gratuito. Secondo il contratto di
-//    Groq i contenuti inviati via API non vengono usati per allenare i modelli.
-// 2. Google Gemini (riserva) – GEMINI_API_KEY, modello GEMINI_MODEL, piano gratuito. Nota per DSP:
-//    con il piano gratuito Google può usare i contenuti inviati per migliorare i suoi prodotti
-//    (scelta presa con DSP il 17/11/2026). Se la chiave manca, la riserva è spenta.
-// Si passa alla riserva quando il principale è sovraccarico (429/5xx), non risponde in tempo o
-// restituisce una risposta inutilizzabile. Le chiavi stanno solo nei secrets delle Edge Functions.
+// Servizio IA: Groq – GROQ_API_KEY, modello GROQ_MODEL, piano gratuito. Secondo il contratto di Groq
+// i contenuti inviati via API non vengono usati per allenare i modelli. La chiave sta solo nei secrets
+// delle Edge Functions. Google Gemini, che faceva da riserva, è stato tolto il 09/12/2026 (richiesta DSP:
+// non rispondeva quasi mai); OpenRouter è stato scartato perché chiede un limite di spesa sulla chiave.
+// Se Groq è al limite di richieste al minuto si aspetta e si riprova; altrimenti errore e il giudice riprova.
 //
 // Giudici per categoria (23/11/2026, richiesta DSP): un account può essere limitato a una o più
 // categorie (tabella dsp.judge_categories). Questa funzione gira con la chiave di servizio e quindi
@@ -40,16 +36,13 @@ const json = (status: number, body: unknown) =>
 
 // Modelli: per cambiarli basta modificare queste righe e ripubblicare la funzione
 const GROQ_MODEL = "qwen/qwen3.8-27b"; // legge anche le immagini
-const GEMINI_MODEL = "gemini-3.8-flash"; // riserva
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif)(\?.*)?$/i;
 const MAX_IMAGES = 4;
 
 // Tempi: Supabase chiude la funzione dopo 150 secondi (errore 546, nell'app sembrava un blocco).
-// Tutta la richiesta resta entro TIME_BUDGET_MS; il principale ha un tempo massimo per lasciare spazio alla riserva.
+// Tutta la richiesta resta entro TIME_BUDGET_MS.
 const TIME_BUDGET_MS = 110_000;
-const PRIMARY_TIMEOUT_MS = { ask: 30_000, suggest: 45_000 }; // chat (risposte brevi) / suggerimento
-const RESERVE_MIN_MS = 25_000;                                // tempo lasciato alla riserva
-const MAX_RATE_WAIT_MS = 35_000;                              // attesa massima per il limite al minuto del principale
+const MAX_RATE_WAIT_MS = 35_000;                              // attesa massima per il limite al minuto di Groq
 
 type Media = { url: string; mediaType: string; data: string };
 
@@ -78,7 +71,6 @@ async function logEvent(db: any, level: "info" | "warning" | "error", message: s
 }
 
 // Messaggi nel formato compatibile OpenAI (quello di Groq): testo + immagini solo nei messaggi dell'utente.
-// Per Gemini vengono tradotti nel suo formato (toGeminiBody).
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 type ChatMessage = { role: "system" | "user" | "assistant"; content: string | Part[] };
 type Provider = { name: string; url: string; key: string; models: string[]; label: string };
@@ -86,25 +78,6 @@ type AIResult = { ok: true; text: string; model: string; viaReserve: boolean } |
 
 // Toglie eventuali parti di ragionamento rimaste nel testo ("<think>…</think>")
 const stripThinking = (t: string) => t.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-
-// Messaggi in formato OpenAI -> richiesta Gemini (generateContent). Il sistema va in systemInstruction,
-// "assistant" diventa "model", le immagini (data URL) diventano inlineData. In chat il ragionamento è "low"
-// (più rapido); se il modello non lo accetta si riprova senza (vedi callProvider).
-function toGeminiBody(messages: ChatMessage[], json: boolean, lowThinking: boolean): Record<string, unknown> {
-  const sys = messages.filter((m) => m.role === "system").map((m) => (typeof m.content === "string" ? m.content : "")).join("\n");
-  const contents = messages.filter((m) => m.role !== "system").map((m) => ({
-    role: m.role === "assistant" ? "model" : "user",
-    parts: typeof m.content === "string" ? [{ text: m.content }] : m.content.map((part) =>
-      part.type === "text" ? { text: part.text } : (() => {
-        const mm = /^data:([^;]+);base64,(.*)$/.exec(part.image_url.url);
-        return mm ? { inlineData: { mimeType: mm[1], data: mm[2] } } : { text: part.image_url.url };
-      })()),
-  }));
-  const generationConfig: Record<string, unknown> = {};
-  if (json) generationConfig.responseMimeType = "application/json";
-  if (lowThinking) generationConfig.thinkingConfig = { thinkingLevel: "low" };
-  return { ...(sys ? { systemInstruction: { parts: [{ text: sys }] } } : {}), contents, ...(Object.keys(generationConfig).length ? { generationConfig } : {}) };
-}
 
 // Campi della proposta di decisione (il JSON che l'IA deve restituire per "suggest")
 const PROPOSAL_FIELDS = `{"analisi": string (ragionamento in italiano con gli articoli del regolamento), "esito": "sanzione" o "nessuna_azione", "secondi_penalita": number o null, "posizioni_penalita": number intero o null, "punti_patente": number intero o null, "punti_classifica": number intero o null (positivi o negativi), "squalifica": boolean, "warning": boolean, "reprimenda": boolean, "ultima_posizione_prossimo_gp": boolean, "motivazione": string (breve, da usare come motivazione ufficiale), "confidenza": "bassa" o "media" o "alta"}`;
@@ -131,7 +104,6 @@ Deno.serve(async (req) => {
     const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const groqKey = Deno.env.get("GROQ_API_KEY");
-    const geminiKey = Deno.env.get("GEMINI_API_KEY");
 
     // 1) Chi chiama?
     const caller = createClient(url, anon, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, db: { schema: "dsp" } });
@@ -180,8 +152,7 @@ Deno.serve(async (req) => {
 
     const providers: Provider[] = [];
     if (groqKey) providers.push({ name: "groq", url: "https://api.groq.com/openai/v1/chat/completions", key: groqKey, models: [GROQ_MODEL], label: `Groq · ${GROQ_MODEL}` });
-    if (geminiKey) providers.push({ name: "gemini", url: `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, key: geminiKey, models: [GEMINI_MODEL], label: `Gemini · ${GEMINI_MODEL}` });
-    if (!providers.length) return json(500, { error: "Chiave IA non configurata: aggiungi GROQ_API_KEY (e, come riserva, GEMINI_API_KEY) nei secrets delle Edge Functions su Supabase." });
+    if (!providers.length) return json(500, { error: "Chiave IA non configurata: aggiungi GROQ_API_KEY nei secrets delle Edge Functions su Supabase." });
 
     const { data: defenses } = await db.from("report_defenses").select("*").eq("report_id", reportId).order("submitted_at");
     // segnalazioni anonime (regola DSP): chi segnala non è una parte in causa e non va nominato
@@ -234,20 +205,17 @@ ${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i alle
 
     const imageParts: Part[] = images.map((img) => ({ type: "image_url", image_url: { url: `data:${img.mediaType};base64,${img.data}` } }));
 
-    // Una chiamata a un servizio (formato compatibile OpenAI). Qualsiasi errore, tempo scaduto o risposta
-    // vuota/inutilizzabile fa passare al servizio successivo (gli errori restano nei log di Supabase).
+    // Una chiamata a Groq (formato compatibile OpenAI). Errore, tempo scaduto o risposta vuota/inutilizzabile:
+    // la chiamata non riesce e il giudice vede l'errore (i dettagli restano nei log di Supabase).
     async function callProvider(p: Provider, messages: ChatMessage[], opts: { json: boolean; timeoutMs: number; validate?: (t: string) => boolean }):
       Promise<{ ok: true; text: string; model: string } | { ok: false; error: string; retryAfterMs?: number }> {
-      const gemini = p.name.startsWith("gemini");
-      const payload: Record<string, unknown> = gemini
-        ? toGeminiBody(messages, opts.json, p.name === "gemini" && action === "ask")
-        : { model: p.models[0], messages, ...(opts.json ? { response_format: { type: "json_object" } } : {}) };
+      const payload: Record<string, unknown> = { model: p.models[0], messages, ...(opts.json ? { response_format: { type: "json_object" } } : {}) };
       if (p.name === "groq") payload.reasoning_format = "hidden";      // solo la risposta finale, senza ragionamento
       let res: Response;
       try {
         res = await fetch(p.url, {
           method: "POST",
-          headers: gemini ? { "content-type": "application/json", "x-goog-api-key": p.key } : { "content-type": "application/json", authorization: `Bearer ${p.key}` },
+          headers: { "content-type": "application/json", authorization: `Bearer ${p.key}` },
           body: JSON.stringify(payload),
           signal: AbortSignal.timeout(Math.max(5_000, opts.timeoutMs)),
         });
@@ -262,9 +230,6 @@ ${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i alle
         if (res.status === 400 && payload.reasoning_format && /reasoning/i.test(t)) {
           return callProvider({ ...p, name: "groq-plain" }, messages, opts);
         }
-        if (res.status === 400 && p.name === "gemini" && /thinking/i.test(t)) {
-          return callProvider({ ...p, name: "gemini-plain" }, messages, opts);
-        }
         // limite al minuto del piano gratuito (es. due giudici nello stesso minuto): il servizio dice tra quanto riprovare
         if (res.status === 429) {
           const header = Number(res.headers.get("retry-after"));
@@ -276,9 +241,7 @@ ${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i alle
       }
       // deno-lint-ignore no-explicit-any
       const data: any = await res.json();
-      const text = stripThinking(gemini
-        ? String(data?.candidates?.[0]?.content?.parts?.filter((x: { thought?: boolean }) => !x.thought).map((x: { text?: string }) => x.text ?? "").join("\n") ?? "")
-        : String(data?.choices?.[0]?.message?.content ?? ""));
+      const text = stripThinking(String(data?.choices?.[0]?.message?.content ?? ""));
       if (!text || (opts.validate && !opts.validate(text))) {
         console.error(`${p.label}: risposta inutilizzabile`, text.slice(0, 500));
         return { ok: false, error: `${p.label} non ha restituito una risposta utilizzabile` };
@@ -288,25 +251,22 @@ ${images.length ? `### Immagini allegate\nTrovi ${images.length} immagine/i alle
       return { ok: true, text, model };
     }
 
-    // Prova i servizi in ordine (principale, poi riserva) dentro il tempo totale
+    // Chiama Groq dentro il tempo totale (l'elenco dei servizi ne ha uno solo dal 09/12/2026)
     async function callAI(messages: ChatMessage[], opts: { json: boolean; validate?: (t: string) => boolean }): Promise<AIResult> {
       const errors: string[] = [];
       const what = action === "ask" ? "chat" : "suggerimento";
       for (let i = 0; i < providers.length; i++) {
-        const last = i === providers.length - 1;
         const left = remaining() - 2_000;
         if (left < 5_000) break;
-        const timeoutMs = last ? left : Math.min(PRIMARY_TIMEOUT_MS[action === "ask" ? "ask" : "suggest"], left - RESERVE_MIN_MS);
-        let r = await callProvider(providers[i], messages, { ...opts, timeoutMs });
-        // principale al limite al minuto: se l'attesa è breve conviene aspettare e riprovare lui
-        // (la riserva gratuita è spesso sovraccarica e lenta)
+        let r = await callProvider(providers[i], messages, { ...opts, timeoutMs: left });
+        // al limite al minuto: se l'attesa non è troppo lunga si aspetta e si riprova
         const wait = r.ok ? 0 : r.retryAfterMs ?? 0;
-        if (i === 0 && wait > 0 && wait <= MAX_RATE_WAIT_MS && remaining() - wait > PRIMARY_TIMEOUT_MS.ask + RESERVE_MIN_MS) {
+        if (wait > 0 && wait <= MAX_RATE_WAIT_MS && remaining() - wait > 30_000) {
           console.log(`${providers[i].label}: attendo ${Math.round(wait / 1000)} s per il limite al minuto e riprovo`);
           await logEvent(db, "info", `${providers[i].label} al limite di richieste al minuto: attesa di ${Math.round(wait / 1000)} s e nuovo tentativo (${what})`);
           await new Promise((ok) => setTimeout(ok, wait));
           const left2 = remaining() - 2_000;
-          r = await callProvider(providers[i], messages, { ...opts, timeoutMs: last ? left2 : Math.min(PRIMARY_TIMEOUT_MS[action === "ask" ? "ask" : "suggest"], left2 - RESERVE_MIN_MS) });
+          r = await callProvider(providers[i], messages, { ...opts, timeoutMs: left2 });
         }
         if (r.ok) {
           if (i > 0) await logEvent(db, "warning", `Risposta dalla riserva ${r.model} (${what}) in ${Math.round((Date.now() - startedAt) / 1000)} s; il principale: ${errors.join("; ")}`);

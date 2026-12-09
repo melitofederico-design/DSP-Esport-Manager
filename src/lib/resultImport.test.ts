@@ -182,6 +182,17 @@ describe("mergeReads (uno o due PNG della schermata del gioco)", () => {
     const other = read([g(5, "Qualcunaltro"), g(6, "P6")]);
     expect(mergeReads([first, other]).notes[0]).toMatch(/Posizione 5/);
   });
+  it("secondo PNG con righe sfasate: si tengono i piloti del primo, solo un'informazione", () => {
+    const names = ["Aquila", "Bisonte", "Castoro", "Delfino", "Ermellino", "Falco", "Gazzella", "Istrice"];
+    const a = read(names.slice(0, 6).map((n, i) => g(i + 1, n)));
+    // il secondo PNG ripete 4-6 ma letto sfasato di una riga (e con 7-8 nuove)
+    const b = read([g(4, "Ermellino"), g(5, "Delfino", { gap: "+99,000" }), g(6, "Falco"), g(7, "Gazzella"), g(8, "Istrice")]);
+    const m = mergeReads([a, b]);
+    expect(m.rows.map((r) => r.driver)).toEqual(names);
+    expect(m.rows[4].gap).toBe("+5,000");
+    expect(m.notes.filter((n) => /Posizione|distacco/.test(n))).toEqual([]);
+    expect(m.info?.[0]).toMatch(/PNG n\. 2 ripete le posizioni 4, 5 ma con le righe sfasate/);
+  });
   it("Gara e Sprint mescolate, o categorie diverse: avviso", () => {
     expect(mergeReads([first, read(second.rows, { kind: "sprint" })]).notes[0]).toMatch(/Gara, l'altro una Sprint/);
     expect(mergeReads([first, read(second.rows, { series: "F2" })]).notes[0]).toMatch(/categorie diverse/);
