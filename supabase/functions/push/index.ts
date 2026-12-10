@@ -73,7 +73,7 @@ Deno.serve(async (req) => {
       const { data: claimed } = await db.from("push_outbox").update({ attempts: it.attempts + 1 })
         .eq("id", it.id).eq("attempts", it.attempts).is("sent_at", null).select("id");
       if (!claimed?.length) continue;
-      const { data: users } = await db.rpc("push_recipients", { p_audience: it.audience });
+      const { data: users } = await db.rpc("push_recipients", { p_audience: it.audience, p_kind: it.kind });  // salta chi l'ha spenta (0067)
       const ids = ((users ?? []) as unknown[]).map((u) => (typeof u === "string" ? u : Object.values(u as object)[0])) as string[];
       const { data: devs } = ids.length ? await db.from("push_devices").select("id, token").in("user_id", ids) : { data: [] };
       let ok = 0, gone = 0;
