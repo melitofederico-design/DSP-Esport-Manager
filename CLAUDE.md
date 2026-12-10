@@ -85,8 +85,12 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   iscritto a un'altra categoria della stagione → Sostituto; non iscritto → Sostituto, segnalato.
 - **Giro veloce**: è di chi ha fatto davvero il giro più veloce (il tempo in viola). Il punto bonus vale solo se
   quel pilota è classificato ed è arrivato entro i primi 10 (impostazione della stagione `fastest_lap_top_n`);
-  se il giro in viola è dall'11° in poi, o di un ritirato, il punto **non va a nessuno** (non passa al più veloce
-  tra i primi 10). Lo calcola il database (`dsp.calc_session`); l'app avvisa soltanto.
+  se il giro in viola è dall'11° in poi, o di un ritirato, **non si segna niente** (né il tempo né il punto, e non passa
+  al più veloce tra i primi 10: scelta DSP del 10/12/2026). Il punto lo calcola il database (`dsp.calc_session`).
+- **Lettura dei PNG** (scelta DSP del 10/12/2026): servono posizione, pilota, scuderia, griglia, soste, giro migliore
+  (per il viola) e tempo/distacco (il 1° il tempo totale, gli altri il distacco dal 1°). La colonna dei **punti non si
+  legge**: li calcola il regolamento (25-18-15-12-10-8-6-4-2-1). La **scuderia** degli iscritti è sempre quella
+  dell'iscrizione; quella del PNG serve solo per chi non è iscritto alla categoria.
 - **Assenze** (scelta DSP del 09/12/2026): dopo la lettura dei PNG gli iscritti ufficiali che non compaiono vanno in
   fondo come DNP, con il controllo delle indisponibilità. Indisponibilità mancante o segnata dopo le 20:00 del giorno
   di gara → la sanzione (1 punto patente; dalla 2ª sanzione non annullata anche ultima posizione al GP successivo) si

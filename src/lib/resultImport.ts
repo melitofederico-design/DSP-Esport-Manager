@@ -153,22 +153,23 @@ function mergeRaceReads(reads: OcrResult[], rules: ReadRules = {}): MergedRead {
   if (noGap.length) notes.push(`Posizion${noGap.length > 1 ? "i" : "e"} ${noGap.join(", ")}: nel PNG al posto del distacco c'è la penalità. Scrivi il distacco a mano (quello del gioco comprende già la penalità) oppure aggiungi uno screenshot della stessa schermata fatto qualche secondo dopo.`);
 
   // giro veloce: chi l'ha fatto davvero, cioè il tempo in viola (se più PNG ne segnalano uno, il più basso);
-  // senza il viola (lettura dell'IA) il giro migliore più basso di tutta la classifica. Il punto bonus vale solo
-  // entro i primi N e da classificato: se l'ha fatto un pilota più indietro o ritirato non va a nessuno
-  // (lo calcola il database, dsp.calc_session; qui solo l'avviso). Pole: chi partiva 1° in griglia.
+  // senza il viola (lettura dell'IA) il giro migliore più basso di tutta la classifica. Vale solo entro i primi N
+  // e da classificato: se l'ha fatto un pilota più indietro o ritirato non si segna (né il tempo né il punto
+  // bonus, scelta DSP del 10/12/2026). Pole: chi partiva 1° in griglia.
   const info: string[] = [...overlapInfo];
   const byLap = (a: OcrRow, b: OcrRow) => lapMs(a.best ?? "") - lapMs(b.best ?? "");
   const fl = rows.filter((r) => r.fastest).sort(byLap)[0]
     ?? rows.filter((r) => !r.missing && lapMs(r.best ?? "") < Infinity).sort(byLap)[0];
   if (fl && !fastestLapEligible(fl.pos!, fl.gap, rules.fastestTopN)) {
-    info.push(`Giro più veloce di ${fl.driver} (${outLabel(fl.pos!, fl.gap)}): ${rules.fastestTopN ? `fuori dai primi ${rules.fastestTopN}` : "non classificato"}, il punto bonus non va a nessuno.`);
+    info.push(`Giro più veloce di ${fl.driver} (${outLabel(fl.pos!, fl.gap)}): ${rules.fastestTopN ? `fuori dai primi ${rules.fastestTopN}` : "non classificato"}, il giro veloce non si segna (né tempo né punto bonus).`);
   }
+  const flOk = fl && fastestLapEligible(fl.pos!, fl.gap, rules.fastestTopN) ? fl : null;
   const poles = rows.filter((r) => r.grid === "1");
   if (poles.length > 1) notes.push("Più piloti risultano partiti 1° in griglia: scegli la pole a mano.");
   notes.push(...checks);
   return {
     ...base, rows, notes, info,
-    fastestLap: fl ? { name: fl.driver, time: fl.best ?? "" } : null,
+    fastestLap: flOk ? { name: flOk.driver, time: flOk.best ?? "" } : null,
     pole: poles.length === 1 ? { name: poles[0].driver, time: "" } : null,
   };
 }
@@ -271,12 +272,15 @@ export function ocrRowsToLines(rows: OcrRow[], driverCands: Candidate<string>[],
 
 // Scuderia mancante (l'IA non l'ha letta, o non combacia con nessuna): si prende da quella dell'iscrizione del pilota
 // alla categoria. Solo per piloti già riconosciuti; i sostituti di un'altra categoria restano da scegliere a mano.
+// Scuderia: per gli iscritti attivi della categoria è sempre quella dell'iscrizione (le scuderie sono fisse,
+// scelta DSP del 10/12/2026); quella letta nel PNG serve solo per chi non è iscritto (sostituti).
+// "filled" = iscritti la cui scuderia non era letta nel PNG o era diversa.
 export function fillTeamsFromEntries(lines: Line[], entries: { driver_id?: unknown; team_id?: unknown; status?: unknown }[]): { lines: Line[]; filled: number } {
   let filled = 0;
   const out = lines.map((l) => {
-    if (l.team_id || !l.driver_id) return l;
+    if (!l.driver_id) return l;
     const e = entries.find((x) => x.driver_id === l.driver_id && x.team_id && x.status === "active");
-    if (!e) return l;
+    if (!e || l.team_id === String(e.team_id)) return l;
     filled++;
     return { ...l, team_id: String(e.team_id) };
   });

@@ -333,7 +333,7 @@ export default function Results() {
       r.kind && r.kind !== kind ? `Attenzione: il PNG sembra una ${r.kind === "sprint" ? "Sprint" : "Gara"}, ma hai selezionato ${kind === "sprint" ? "la Sprint" : "la Gara"}.` : "",
       // il gioco F1 scrive "FORMULA 1" anche quando si corre la F2 DSP: si avvisa solo se il PNG dice F2/F3
       r.series && r.series !== "F1" && catCode && r.series !== catCode.toUpperCase() ? `Attenzione: il PNG è di ${r.series.replace("F", "Formula ")}, ma hai selezionato la categoria ${catCode}.` : "",
-      withTeams.filled ? `Scuderia presa dall'iscrizione per ${withTeams.filled} piloti (non letta nel PNG): controlla.` : "",
+      withTeams.filled ? `Scuderia presa dall'iscrizione per ${withTeams.filled} piloti (nel PNG non si leggeva o era diversa).` : "",
       ...rolesSummary(out),
       ...absenceTexts(absent, (id) => String(driverName(id)), unknown, String(event?.starts_on ?? "")),
       ...aw.texts,
@@ -362,13 +362,17 @@ export default function Results() {
       : `Pilota del giorno non riconosciuto${r.awards.dotd[0] ? ` (letto "${r.awards.dotd[0]}")` : ""}: sceglilo a mano con "Modifica" in "Pole, giro veloce, pilota del giorno".`);
     // giro più veloce dai premi (chi l'ha fatto davvero): se è fuori dai primi N o ritirato il punto bonus
     // non va a nessuno (lo calcola il database), e si avvisa una volta sola
-    if (fl && !fastestNow) setMeta((m) => (m.fastest_lap_driver_id ? m : { ...m, fastest_lap_driver_id: fl }));
-    if (fl && fastestNow && fl !== fastestNow) texts.push(`Attenzione: nei premi il giro più veloce è di ${driverName(fl)}, nella classifica di ${driverName(fastestNow)}. Controlla.`);
+    // fuori dai primi N o ritirato: il giro veloce non si segna (né tempo né punto, scelta DSP del 10/12/2026)
     const flIdx = fl ? ls.findIndex((l) => l.driver_id === fl) : -1;
+    const flOut = flIdx >= 0 && !fastestLapEligible(flIdx + 1, ls[flIdx].gap_text, kind === "race" ? flTopN : null);
     let flInfo = false;
-    if (flIdx >= 0 && !fastestLapEligible(flIdx + 1, ls[flIdx].gap_text, kind === "race" ? flTopN : null)) {
+    if (flOut) {
       flInfo = true;
-      texts.push(`Giro più veloce di ${driverName(fl)} (${outLabel(flIdx + 1, ls[flIdx].gap_text)}): ${flTopN ? `fuori dai primi ${flTopN}` : "non classificato"}, il punto bonus non va a nessuno.`);
+      setMeta((m) => (m.fastest_lap_driver_id === fl ? { ...m, fastest_lap_driver_id: "", fastest_lap_time: "" } : m));
+      texts.push(`Giro più veloce di ${driverName(fl)} (${outLabel(flIdx + 1, ls[flIdx].gap_text)}): ${flTopN ? `fuori dai primi ${flTopN}` : "non classificato"}, il giro veloce non si segna (né tempo né punto bonus).`);
+    } else {
+      if (fl && !fastestNow) setMeta((m) => (m.fastest_lap_driver_id ? m : { ...m, fastest_lap_driver_id: fl }));
+      if (fl && fastestNow && fl !== fastestNow) texts.push(`Attenzione: nei premi il giro più veloce è di ${driverName(fl)}, nella classifica di ${driverName(fastestNow)}. Controlla.`);
     }
     const first = ls.find((l) => l.driver_id)?.driver_id;
     if (win && first && ls.length > 1 && win !== first) texts.push(`Attenzione: nei premi ha vinto ${driverName(win)}, nella classifica è primo ${driverName(first)}. La schermata dei premi è di questa gara?`);

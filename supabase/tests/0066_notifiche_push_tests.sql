@@ -42,11 +42,11 @@ begin
   -- 7-8: una richiesta da accettare mette in coda la notifica per gli amministratori
   insert into dsp.discord_link_requests (discord_user_id, discord_name, typed_nickname, pending_action)
     values ('123456789012345678', 'prova#0001', 'ZZ_Nuovo', 'absent');
-  select audience || '|' || title || '|' || body into t from dsp.push_outbox where kind = 'discord_link' order by created_at desc limit 1;
-  r := r || ((case when t like 'admin|Nuovo pilota su Discord da confermare|«ZZ_Nuovo» segna un''assenza%' then 'OK     ' else 'FALLITO' end)
+  select audience || '|' || page || '|' || title || '|' || body into t from dsp.push_outbox where kind = 'discord_link' order by created_at desc limit 1;
+  r := r || ((case when t like 'admin|race_control/absences|Nuovo pilota su Discord da confermare|«ZZ_Nuovo» segna un''assenza%' then 'OK     ' else 'FALLITO' end)
              || ' 7 nuovo pilota su Discord: notifica in coda per gli amministratori (' || coalesce(t, '-') || ')');
   insert into dsp.driver_requests (profile_id, requested_nickname) values (g1, 'ZZ_Registrato');
-  select count(*) into n from dsp.push_outbox where kind = 'driver_request' and body like '«ZZ_Registrato»%';
+  select count(*) into n from dsp.push_outbox where kind = 'driver_request' and page = 'registry/requests' and body like '«ZZ_Registrato»%';
   r := r || ((case when n = 1 then 'OK     ' else 'FALLITO' end) || ' 8 nuova richiesta di registrazione: notifica in coda');
 
   -- 9: anonimi e staff non leggono la coda

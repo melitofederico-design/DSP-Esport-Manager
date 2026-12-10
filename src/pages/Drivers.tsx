@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { takeTab, useOpenTab } from "../lib/deepLink";
 import CrudPage, { Row } from "../components/CrudPage";
 import DriverTag from "../components/DriverTag";
 import DriverRequests from "../components/DriverRequests";
@@ -30,7 +31,10 @@ export default function Drivers({ registry = false }: { registry?: boolean }) {
   const { profile, can } = useAuth();
   const isAdmin = profile?.role === "admin";
   const canManage = can("drivers", "update");
-  const [tab, setTab] = useState<"entries" | "drivers" | "contacts" | "requests">(registry || isLmu ? "drivers" : "entries");
+  const [tab, setTab] = useState<"entries" | "drivers" | "contacts" | "requests">(() =>
+    (registry && takeTab("registry") === "requests" ? "requests" : registry || isLmu ? "drivers" : "entries"));
+  // notifica "nuova richiesta di registrazione": apre le richieste di accesso in Anagrafica iscritti
+  useOpenTab(registry ? "registry" : "drivers", (t) => { if (registry && t === "requests") setTab("requests"); });
   // Le Mans Ultimate non ha stagioni (niente iscrizioni); l'anagrafica generale non ha iscrizioni
   useEffect(() => { if ((isLmu || registry) && tab === "entries") setTab("drivers"); }, [isLmu, registry, tab]);
   const [tick, setTick] = useState(0);

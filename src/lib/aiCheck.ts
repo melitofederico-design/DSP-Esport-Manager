@@ -28,7 +28,7 @@ export function needsAiCheck(rows: OcrRow[], rowsSeen: number): string[] {
   rows.forEach((r) => {
     const first = r.pos === 1;
     const out = /^(DNF|DSQ|DNP)$/.test(r.gap);
-    if (!okNum(r.grid) || !okNum(r.pit) || !okNum(r.points)) why.push(`${r.pos}: numeri`);
+    if (!okNum(r.grid) || !okNum(r.pit)) why.push(`${r.pos}: numeri`);
     if (!okLap(r.best ?? "") && !out) why.push(`${r.pos}: giro migliore`);
     if (!okTime(r.gap, first) && !r.penalty) why.push(`${r.pos}: distacco`);
     if (r.driver.replace(/[^A-Za-z0-9]/g, "").length < 3) why.push(`${r.pos}: nome`);
