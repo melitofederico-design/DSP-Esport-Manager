@@ -2,6 +2,10 @@
 // I dati inseriti dallo staff (nomi, note, decisioni, regolamenti) NON si traducono.
 // Per aggiungere un testo: copia la frase italiana com'è nell'app e scrivi l'inglese.
 export const EN: Record<string, string> = {
+  "Scegli prima il pilota nella colonna \"Pilota\" (o \"Nuovo pilota\" se non è in anagrafica).": "First choose the driver in the \"Driver\" column (or \"New driver\" if they are not in the registry).",
+  "Il nickname scritto su Discord è vuoto: crea il pilota in Anagrafica.": "The nickname typed on Discord is empty: create the driver in the Registry.",
+  "Esiste già un pilota \"{0}\": sceglilo dall'elenco.": "A driver \"{0}\" already exists: choose them from the list.",
+  "+ Nuovo pilota:": "+ New driver:",
   "Nuovo pilota su Discord da confermare": "New Discord driver to confirm",
   "Chi segna un'assenza o si offre come sostituto senza essere ancora collegato. Apre Race Control → Indisponibilità e assenze.": "Someone marks an absence or offers to substitute without being linked yet. Opens Race Control → Unavailability and absences.",
   "Nuova richiesta di registrazione": "New registration request",

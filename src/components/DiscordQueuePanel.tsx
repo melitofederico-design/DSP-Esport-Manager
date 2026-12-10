@@ -6,6 +6,8 @@ import AbsenceQueue, { useQueue } from "./AbsenceQueue";
 
 // Assenze e sostituti da Discord (migrazione 0054): fila per gara, richieste di collegamento
 // dei piloti che usano il bot per la prima volta. Testo e impostazioni del bot: pagina Indisponibilità (Comunicazione).
+const NEW = "__nuovo__";
+
 export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; drivers: Row[] }) {
   const { can, profile } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -75,12 +77,28 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
     if (error) return setMsg({ ok: false, text: error.message });
     setTick((t) => t + 1); void refreshDiscord(current);
   }
+  // Il messaggio compare in cima alla pagina: sul telefono, con la tabella più in basso, non si vedeva
+  // e sembrava che "Conferma" non facesse niente (10/12/2026). Ora l'esito si mostra anche sulla riga.
+  const [rowMsg, setRowMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
   async function decide(r: Row, approve: boolean) {
-    const driver = choice[r.id as string] ?? (r.suggested_driver as string) ?? "";
-    if (approve && !driver) return setMsg({ ok: false, text: "Scegli il pilota da collegare." });
-    const { data, error } = await supabase.rpc("discord_link_decide", { p_request: r.id, p_driver: driver || null, p_approve: approve });
-    if (error) return setMsg({ ok: false, text: error.message });
-    setMsg({ ok: true, text: String(data ?? (approve ? "Collegamento confermato." : "Richiesta rifiutata.")) });
+    const id = r.id as string;
+    const show = (m: { ok: boolean; text: string }) => { setMsg(m); setRowMsg((x) => ({ ...x, [id]: m })); };
+    let driver = choice[id] ?? (r.suggested_driver as string) ?? "";
+    if (approve && !driver) return show({ ok: false, text: "Scegli prima il pilota nella colonna \"Pilota\" (o \"Nuovo pilota\" se non è in anagrafica)." });
+    if (approve && driver === NEW) {
+      // Pilota non ancora in anagrafica: lo crea con il nickname scritto su Discord (F1, patente iniziale 5).
+      const name = String(r.typed_nickname ?? "").trim();
+      if (!name) return show({ ok: false, text: "Il nickname scritto su Discord è vuoto: crea il pilota in Anagrafica." });
+      const ins = await supabase.from("drivers").insert({ nickname: name, games: ["f1"], licence_points: 5,
+        notes: "Creato dalla conferma di una richiesta Discord: controlla il nickname." }).select("id").single();
+      if (ins.error) return show({ ok: false, text: /duplicate|unique/i.test(ins.error.message) ? `Esiste già un pilota "${name}": sceglilo dall'elenco.` : ins.error.message });
+      driver = ins.data.id as string;
+    }
+    setBusy(true);
+    const { data, error } = await supabase.rpc("discord_link_decide", { p_request: id, p_driver: driver || null, p_approve: approve });
+    setBusy(false);
+    if (error) return show({ ok: false, text: error.message });
+    show({ ok: true, text: String(data ?? (approve ? "Collegamento confermato." : "Richiesta rifiutata.")) });
     setTick((t) => t + 1);
     if (approve) void refreshDiscord(r.pending_event as string);
   }
@@ -136,11 +154,13 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
                     <td>{r.pending_action === "absent" ? "assenza" : r.pending_action === "offer" ? "sostituire" : "—"} · {evName(r.pending_event)} · {new Date(r.requested_at as string).toLocaleString("it-IT")}</td>
                     <td><select value={choice[r.id as string] ?? (r.suggested_driver as string) ?? ""} onChange={(e) => setChoice({ ...choice, [r.id as string]: e.target.value })}>
                       <option value="">— scegli —</option>
+                      {r.typed_nickname ? <option value={NEW}>+ Nuovo pilota: {String(r.typed_nickname)}</option> : null}
                       {drivers.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}
                     </select>{r.suggested_driver ? <span className="muted"> (proposto: {nick(r.suggested_driver)})</span> : null}</td>
                     <td className="actions">
-                      <button className="btn small primary" onClick={() => void decide(r, true)}>Conferma</button>
-                      <button className="btn small" onClick={() => void decide(r, false)}>Rifiuta</button>
+                      <button className="btn small primary" disabled={busy} onClick={() => void decide(r, true)}>Conferma</button>
+                      <button className="btn small" disabled={busy} onClick={() => void decide(r, false)}>Rifiuta</button>
+                      {rowMsg[r.id as string] && <div className={rowMsg[r.id as string].ok ? "ok" : "alert"}>{rowMsg[r.id as string].text}</div>}
                     </td>
                   </tr>
                 ))}
