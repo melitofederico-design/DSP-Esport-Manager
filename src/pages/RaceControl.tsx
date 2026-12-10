@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { takeTab, useOpenTab } from "../lib/deepLink";
 import type { Row } from "../components/CrudPage";
 import AbsencesPanel from "../components/AbsencesPanel";
 import MediaLinks from "../components/MediaLinks";
@@ -65,7 +66,9 @@ export default function RaceControl() {
   const [mode, setMode] = useState<"" | "import">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [tick, setTick] = useState(0);
-  const [tab, setTab] = useState<"reports" | "absences">("reports");
+  const [tab, setTab] = useState<"reports" | "absences">(() => (takeTab("race_control") === "absences" ? "absences" : "reports"));
+  // notifica "nuovo pilota su Discord da confermare": apre la scheda delle assenze
+  useOpenTab("race_control", (t) => { if (t === "absences" || t === "reports") setTab(t); });
   const [prefill, setPrefill] = useState<{ reportId: string; n: number; fields: Row; suggestionId: string | null } | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [decOpen, setDecOpen] = useState<string | null>(null);

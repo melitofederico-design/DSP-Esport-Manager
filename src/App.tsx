@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { useOpenPage } from "./lib/deepLink";
 import { useAuth } from "./lib/auth";
 import { MODULES } from "./lib/permissions";
 import Login from "./components/Login";
@@ -52,6 +53,18 @@ export default function App() {
   const [page, setPage] = useState("dashboard");
   const [menuOpen, setMenuOpen] = useState(false);   // menu laterale su telefono
   const { games, game, setGameId } = useGame();
+  // notifica toccata (anche mentre l'app si sta ancora aprendo): si apre la pagina indicata,
+  // passando a F1 se la pagina è solo F1 (Race Control)
+  const [outside, setOutside] = useState<string | null>(null);
+  useOpenPage(setOutside);
+  useEffect(() => {
+    if (!outside || loading || !profile) return;
+    const f1 = games.find((g) => g.code !== "lmu");
+    if (outside === "race_control" && game?.code === "lmu" && f1) setGameId(f1.id);
+    setPage(outside);
+    setMenuOpen(false);
+    setOutside(null);
+  }, [outside, loading, profile, games, game, setGameId]);
 
   // la lingua salvata nel profilo vale su ogni computer
   useEffect(() => { if (profile?.language && profile.language !== getLang()) setLang(profile.language); }, [profile?.language]);

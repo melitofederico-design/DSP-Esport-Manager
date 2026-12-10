@@ -339,7 +339,7 @@ async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd
     b.drv[0] = nameStart(hd, pitch, (x) => columnMax(img, x, y - pitch * 0.3, y + pitch * 0.3));
     return b;
   });
-  const total = ys.length * 8;
+  const total = ys.length * 7;
   let done = 0;
   const tick = () => onProgress?.(++done, total);
   type K = keyof (typeof boxes)[number];
@@ -372,7 +372,8 @@ async function readGameTable(img: HTMLImageElement, w: Worker, words: Word[], hd
   const position = assignPositions(pos);
   const grid = await strict("grid", "0123456789", digits, okNum);
   const pit = await strict("pit", "0123456789", digits, okNum);
-  const pts = await strict("pts", "0123456789", digits, okNum);
+  // la colonna PTI. non si legge: i punti li calcola il regolamento DSP (scelta del 10/12/2026)
+  const pts = boxes.map(() => "");
   const best = await strict("best", "0123456789:.,", cleanLap, okLap);
   // tempo, oppure la penalità che il gioco mostra al suo posto ("x1 (+3 sec.)"): la penalità si legge meglio a scala 2
   const TIME_WL = "0123456789:.,+ giroGIRORITSQNPDFLAPlapx()sec";

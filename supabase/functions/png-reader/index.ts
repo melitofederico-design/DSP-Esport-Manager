@@ -34,10 +34,12 @@ Trascrivi OGNI riga visibile, dall'alto in basso, ESATTAMENTE come è scritta (n
 - "time": il testo della colonna TEMPO così com'è: tempo del vincitore ("42:34,350"), distacco ("+0,511"),
   giri di ritardo ("+1 giro"), "RIT", "SQ", "NP", oppure la penalità se al posto del tempo c'è la penalità ("x1 (+3 sec.)").
 - "best": il giro migliore ("1:20,495"), "" se non c'è.
-- numeri interi per pos, grid, pits, points; null se la casella non si legge.
+- numeri interi per pos, grid, pits; null se la casella non si legge.
+- "points": metti SEMPRE null (i punti li calcola il regolamento DSP, la colonna PTI. non serve).
+- "team": la scuderia della colonna SCUDERIA, scritta come nel gioco ("" se non si legge).
 Se una casella non si legge con certezza, metti null (numeri) o "" (testi).
-Ogni riga è un elenco di 7 valori in quest'ordine: [pos, driver, grid, pits, best, time, points] (la scuderia non serve).
-Rispondi SOLO con JSON compatto: {"rows":[[1,"Nome",1,2,"1:20,495","42:34,350",25],[2,"Nome",5,1,"1:20,718","+0,511",18]]}`,
+Ogni riga è un elenco di 8 valori in quest'ordine: [pos, driver, grid, pits, best, time, points, team].
+Rispondi SOLO con JSON compatto: {"rows":[[1,"Nome",1,2,"1:20,495","42:34,350",null,"Scuderia"],[2,"Nome",5,1,"1:20,718","+0,511",null,"Scuderia"]]}`,
   awards: `Questa immagine è la schermata dei premi di fine gara del videogioco F1 (in italiano): cinque riquadri da sinistra a destra,
 VITTORIA, GIRO PIÙ VELOCE, PILOTA DEL GIORNO, MAGGIOR NUMERO DI SORPASSI, PILOTA PIÙ LEALE. In ogni riquadro c'è il nome del pilota
 (sopra la scuderia scritta in maiuscolo). Trascrivi i nomi ESATTAMENTE come sono scritti (senza simboli), "" se non si legge.
@@ -52,12 +54,13 @@ Se "race": "rows" con OGNI riga visibile, dall'alto in basso; ogni riga è un el
   [pos, driver, grid, pits, best, time, points, team]. "driver" il nome come scritto (senza bandiera e simboli), rispettando
   maiuscole, cifre e trattini bassi; "best" il giro migliore ("1:20,495", "" se non c'è); "time" il testo della colonna
   TEMPO così com'è: tempo del vincitore ("42:34,350"), distacco ("+0,511"), "+1 giro", "RIT", "SQ", "NP", oppure la
-  penalità se al posto del tempo c'è la penalità ("x1 (+3 sec.)"); numeri interi per pos, grid, pits, points;
+  penalità se al posto del tempo c'è la penalità ("x1 (+3 sec.)"); numeri interi per pos, grid, pits;
+  "points" SEMPRE null (i punti li calcola il regolamento DSP, la colonna PTI. non serve);
   "team" la scuderia della colonna SCUDERIA, scritta come nel gioco ("" se non si legge).
 Se "qualifying": "pole": [pos della PRIMA riga visibile, "pilota", "giro migliore"].
 Se "awards": "winner", "fastest", "dotd" (i nomi nei riquadri VITTORIA, GIRO PIÙ VELOCE, PILOTA DEL GIORNO).
 Casella che non si legge con certezza: null (numeri) o "" (testi).
-Rispondi SOLO con JSON compatto, per esempio {"type":"race","title":"...","rows":[[1,"Nome",1,2,"1:20,495","42:34,350",25,"Scuderia"]]}`,
+Rispondi SOLO con JSON compatto, per esempio {"type":"race","title":"...","rows":[[1,"Nome",1,2,"1:20,495","42:34,350",null,"Scuderia"]]}`,
 };
 
 // deno-lint-ignore no-explicit-any

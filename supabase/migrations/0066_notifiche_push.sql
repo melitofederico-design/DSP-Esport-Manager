@@ -65,7 +65,7 @@ create table if not exists dsp.push_outbox (
   title       text not null,
   body        text not null,
   audience    text not null default 'admin' check (audience in ('admin')),
-  page        text,                         -- pagina dell'app da aprire
+  page        text,                         -- pagina/scheda dell'app da aprire toccando la notifica
   created_at  timestamptz not null default now(),
   sent_at     timestamptz,
   attempts    integer not null default 0,
@@ -109,7 +109,7 @@ begin
     '«' || coalesce(nullif(new.typed_nickname, ''), new.discord_name, 'qualcuno') || '» '
       || case new.pending_action when 'absent' then 'segna un''assenza' when 'offer' then 'si offre come sostituto' else 'chiede il collegamento' end
       || coalesce(' · ' || v_ev, '') || '. Conferma in Race Control → Indisponibilità e assenze.',
-    'admin', 'race_control');
+    'admin', 'race_control/absences');
   return new;
 end $$;
 revoke all on function dsp.push_on_discord_link() from public, anon, authenticated;
@@ -122,8 +122,8 @@ language plpgsql security definer set search_path = dsp, public as $$
 begin
   if new.status <> 'pending' then return new; end if;
   perform dsp.push_enqueue('driver_request', 'Nuova richiesta di registrazione',
-    '«' || new.requested_nickname || '» chiede di essere collegato come pilota. Decidi in Piloti → Richieste.',
-    'admin', 'drivers');
+    '«' || new.requested_nickname || '» chiede di essere collegato come pilota. Decidi in Anagrafica iscritti → Richieste di accesso piloti.',
+    'admin', 'registry/requests');
   return new;
 end $$;
 revoke all on function dsp.push_on_driver_request() from public, anon, authenticated;
