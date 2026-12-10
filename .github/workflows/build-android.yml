@@ -64,6 +64,39 @@ jobs:
           cp -r src-tauri/android-icons/res/. "$RES"/
           ls "$RES"/mipmap-xxxhdpi
 
+      - name: Notifiche push (Firebase)
+        # Il permesso del componente notifiche vale solo su Android: il file si crea qui, non nel repository
+        # (la build Windows non ha il componente). Firebase si attiva solo se c'è il secret GOOGLE_SERVICES_JSON.
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          cat > src-tauri/capabilities/push.json <<'JSON'
+          {
+            "identifier": "push",
+            "description": "Notifiche push agli amministratori (solo Android)",
+            "windows": ["main"],
+            "platforms": ["android"],
+            "permissions": ["notifications:default"]
+          }
+          JSON
+          if [ -z "${GOOGLE_SERVICES_JSON:-}" ]; then
+            echo "::notice::GOOGLE_SERVICES_JSON non impostato: l'app si compila senza notifiche push."
+            exit 0
+          fi
+          G=src-tauri/gen/android
+          printf '%s' "$GOOGLE_SERVICES_JSON" > "$G/app/google-services.json"
+          node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" "$G/app/google-services.json"
+          # classpath del plugin Google Services accanto a quello di Android Gradle
+          grep -q 'com.google.gms:google-services' "$G/build.gradle.kts" || \
+            sed -i '0,/classpath("com.android.tools.build:gradle/s//classpath("com.google.gms:google-services:4.4.2")\n        &/' "$G/build.gradle.kts"
+          grep -q 'com.google.gms:google-services' "$G/build.gradle.kts"
+          grep -q 'com.google.gms.google-services' "$G/app/build.gradle.kts" || \
+            printf '\napply(plugin = "com.google.gms.google-services")\n' >> "$G/app/build.gradle.kts"
+          echo "VITE_PUSH=1" >> "$GITHUB_ENV"
+          echo "Firebase attivo: notifiche push incluse."
+
       - name: Compila l'APK
         run: npx tauri android build --apk -t aarch64 armv7 --ci
         env:

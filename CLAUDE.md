@@ -61,7 +61,7 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
 
 - Si pubblicano con lo strumento Supabase `deploy_edge_function` (file completo).
 - `verify_jwt`: **true** per `race-control-ai`, `png-reader`, `discord-post`, `admin-users`; **false** per tutte le altre
-  (`twitch`, `discord-bot`, `lmu-sync`, `segnalazioni-sync`, `calendario`, `registrazione`, `aggiornamenti`, `auth-bridge`:
+  (`twitch`, `discord-bot`, `lmu-sync`, `segnalazioni-sync`, `calendario`, `registrazione`, `aggiornamenti`, `auth-bridge`, `push`:
   si autenticano da sole). Non cambiarlo.
 - Prima: `deno check` (in questo ambiente `esm.sh` può essere bloccato: usa una import map che lo
   rimanda a `npm:@supabase/supabase-js@2`). Dopo: controlla nei log di Supabase le prime chiamate.
