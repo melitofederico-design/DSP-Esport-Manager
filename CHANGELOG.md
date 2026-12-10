@@ -4,6 +4,16 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.60.0 – 10/12/2026
+
+- **Notifiche sul telefono per gli amministratori** (app Android): quando arriva una richiesta da accettare arriva una notifica, anche ad app chiusa. Toccandola si apre subito la pagina giusta:
+  - nuovo pilota su Discord da confermare → Race Control → Indisponibilità e assenze;
+  - nuova richiesta di registrazione → Anagrafica iscritti → Richieste di accesso piloti.
+  Dopo l'aggiornamento entra nell'app Android con email e password e accetta il permesso delle notifiche.
+- **Impostazioni → Notifiche** (amministratori): scegli quali notifiche ricevere, vedi i tuoi telefoni registrati (e puoi toglierli) e attiva le notifiche su questo telefono.
+- **Lettura dei PNG più semplice**: la colonna dei punti non si legge più, i punti li calcola il regolamento (25-18-15-12-10-8-6-4-2-1). La scuderia dei piloti iscritti è sempre quella dell'iscrizione; quella del PNG serve solo per i sostituti.
+- **Giro veloce**: se il tempo in viola è di un pilota arrivato dall'11° posto in poi, o ritirato, il giro veloce non si segna (né il tempo né il punto) e non passa a nessun altro.
+
 ### 0.59.0 – 10/12/2026
 
 - **Controllo presenze dopo la lettura dei PNG**: i piloti ufficiali iscritti che non compaiono nella classifica del gioco vengono aggiunti in fondo come **DNP**. Per ognuno l'app dice se aveva segnato l'indisponibilità in tempo (entro le 20:00 del giorno di gara), in ritardo o per niente. Se un pilota "da scegliere a mano" è uno di loro, basta sceglierlo nella sua riga e la riga DNP sparisce da sola.
