@@ -7,11 +7,13 @@ import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import { useTheme } from "../lib/theme";
 import { accountLabel, isUsernameEmail } from "../lib/username";
+import { PUSH_KINDS, pushEnabled, registerPush, wantsPush } from "../lib/push";
 
-type Tab = "profile" | "appearance" | "updates";
+type Tab = "profile" | "appearance" | "notifications" | "updates";
 const TABS: { key: Tab; label: string; icon: string; hint: string }[] = [
   { key: "profile", label: "Profilo", icon: "profile", hint: "Nome, avatar e password" },
   { key: "appearance", label: "Aspetto", icon: "appearance", hint: "Tema e lingua" },
+  { key: "notifications", label: "Notifiche", icon: "bell", hint: "Avvisi sul telefono" },
   { key: "updates", label: "Aggiornamenti", icon: "update", hint: "Versione dell'app" },
 ];
 type Msg = { ok: boolean; text: string } | null;
@@ -37,14 +39,16 @@ function resizeImage(file: File): Promise<string> {
   });
 }
 
-// Pagina Impostazioni (staff e piloti), a schede: Profilo, Aspetto, Aggiornamenti.
+// Pagina Impostazioni (staff e piloti), a schede: Profilo, Aspetto, Notifiche (solo amministratori), Aggiornamenti.
 export default function Settings({ roleLabel }: { roleLabel: string }) {
+  const { profile } = useAuth();
   const [tab, setTab] = useState<Tab>("profile");
-  const t = TABS.find((x) => x.key === tab)!;
+  const tabs = TABS.filter((x) => x.key !== "notifications" || wantsPush(profile));
+  const t = tabs.find((x) => x.key === tab) ?? tabs[0];
   return (
     <div className="settings">
       <nav className="settings-tabs" role="tablist" aria-label="Impostazioni">
-        {TABS.map((x) => (
+        {tabs.map((x) => (
           <button key={x.key} role="tab" aria-selected={tab === x.key} className={tab === x.key ? "on" : ""} onClick={() => setTab(x.key)}>
             <NavIcon k={x.icon} />
             <span><strong>{x.label}</strong><small>{x.hint}</small></span>
@@ -55,6 +59,7 @@ export default function Settings({ roleLabel }: { roleLabel: string }) {
         <header className="settings-head"><h2>{t.label}</h2><p className="muted">{t.hint}</p></header>
         {tab === "profile" && <ProfileTab roleLabel={roleLabel} />}
         {tab === "appearance" && <AppearanceTab />}
+        {tab === "notifications" && <NotificationsTab />}
         {tab === "updates" && <UpdatesTab />}
       </section>
     </div>
@@ -237,6 +242,81 @@ function UpdatesTab() {
           {state === "new" && download
             ? <button className="btn primary" onClick={() => void installUpdate(download).catch((e) => { setState("error"); setText(String(e)); })}>Aggiorna ora</button>
             : <button className="btn primary" disabled={state === "checking"} onClick={() => void check()}>{state === "checking" ? "Controllo…" : "Cerca aggiornamenti"}</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Notifiche push (amministratori): quali ricevere, attivazione su questo telefono, telefoni registrati.
+// Le scelte valgono per l'account, su tutti i telefoni (dsp.push_preferences, migrazione 0067).
+function NotificationsTab() {
+  const { profile } = useAuth();
+  const [muted, setMuted] = useState<string[] | null>(null);
+  const [devices, setDevices] = useState<{ id: string; platform: string; created_at: string; last_seen_at: string }[]>([]);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    const { data: p } = await supabase.from("push_preferences").select("muted_kinds").maybeSingle();
+    setMuted(((p as { muted_kinds?: string[] } | null)?.muted_kinds) ?? []);
+    const { data: d } = await supabase.from("push_devices").select("id, platform, created_at, last_seen_at").order("last_seen_at", { ascending: false });
+    setDevices((d ?? []) as typeof devices);
+  }
+  useEffect(() => { void load(); }, []);
+
+  async function toggle(kind: string, on: boolean) {
+    const next = on ? (muted ?? []).filter((k) => k !== kind) : [...(muted ?? []), kind];
+    setMuted(next); setMsg(null);
+    const { data, error } = await supabase.rpc("push_set_preferences", { p_muted: next });
+    if (error) { setMsg({ ok: false, text: error.message }); return void load(); }
+    setMuted((data as string[]) ?? next);
+    setMsg({ ok: true, text: on ? "Notifica attivata." : "Notifica disattivata." });
+  }
+
+  async function activate() {
+    if (!profile) return;
+    setBusy(true); setMsg(null);
+    const r = await registerPush(profile.id, true);
+    setBusy(false);
+    setMsg(r === "ok" ? { ok: true, text: "Questo telefono riceve le notifiche." }
+      : r === "denied" ? { ok: false, text: "Permesso negato: attiva le notifiche di DSP eSport Manager nelle impostazioni di Android, poi riprova." }
+      : r === "off" ? { ok: false, text: "Le notifiche arrivano solo sull'app Android aggiornata." }
+      : { ok: false, text: "Attivazione non riuscita: riprova tra poco." });
+    await load();
+  }
+
+  async function remove(id: string) {
+    const { error } = await supabase.from("push_devices").delete().eq("id", id);
+    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: "Telefono tolto: non riceverà più notifiche (finché non le riattivi da lì)." });
+    await load();
+  }
+  const when = (s: string) => new Date(s).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+  return (
+    <div className="settings-stack">
+      <div className="set-card">
+        <div className="set-card-head"><h3>Quali notifiche ricevere</h3><span className="muted small">Valgono su tutti i tuoi telefoni</span></div>
+        {muted === null ? <p className="muted">Caricamento…</p> : PUSH_KINDS.map((k) => (
+          <label key={k.key} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+            <input type="checkbox" style={{ marginTop: 4 }} checked={!muted.includes(k.key)} onChange={(e) => void toggle(k.key, e.target.checked)} />
+            <span><strong>{k.label}</strong><br /><span className="muted small">{k.hint}</span></span>
+          </label>
+        ))}
+      </div>
+      <div className="set-card">
+        <div className="set-card-head"><h3>Telefoni che ricevono le notifiche</h3><span className="muted small">Solo app Android</span></div>
+        {devices.length === 0
+          ? <p className="muted" style={{ margin: 0 }}>Nessun telefono registrato.{pushEnabled ? " Premi \"Attiva su questo telefono\"." : " Entra dall'app Android per attivarle."}</p>
+          : devices.map((d) => (
+            <div key={d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <span>Telefono Android<br /><span className="muted small">Registrato il {when(d.created_at)} · ultimo accesso {when(d.last_seen_at)}</span></span>
+              <button className="btn" onClick={() => void remove(d.id)}>Rimuovi</button>
+            </div>
+          ))}
+        <div className="set-actions">
+          <Note m={msg} />
+          {pushEnabled && <button className="btn primary" disabled={busy} onClick={() => void activate()}>{busy ? "Attivazione…" : "Attiva su questo telefono"}</button>}
         </div>
       </div>
     </div>
