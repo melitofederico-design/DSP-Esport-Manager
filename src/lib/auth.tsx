@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { registerPush, wantsPush } from "./push";
 import { isOAuthSession } from "./oauth";
 
 export type Profile = {
@@ -81,6 +82,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try { sessionStorage.setItem("dsp.login.notice", "Lo staff entra con email e password. Discord e Google sono solo per i piloti."); } catch { /* ignora */ }
       void supabase.auth.signOut();
     }
+  }, [session, profile]);
+
+  // Android: il telefono di un amministratore si registra per le notifiche push delle richieste da accettare
+  useEffect(() => {
+    if (session && wantsPush(profile) && !isOAuthSession(session.access_token)) void registerPush(session.user.id);
   }, [session, profile]);
 
   const uid = session?.user.id;

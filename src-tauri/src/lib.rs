@@ -327,6 +327,9 @@ pub fn run() {
     // Android: apertura di indirizzi web e salvataggio dei file esportati (il resto lo fa l'app web dentro la WebView)
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![open_url, save_file_android]);
+    // Android: notifiche push agli amministratori (Firebase)
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_notifications::init());
     builder
         .run(tauri::generate_context!())
         .expect("errore all'avvio di DSP eSport Manager");
