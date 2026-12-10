@@ -95,11 +95,15 @@ const pickText = (v: string | null | undefined, d: string, max: number) => {
 };
 
 // Un messaggio per tutta la settimana di gare: un riquadro (embed) e una fila di pulsanti per ogni gara
-export function buildWeekMessage(items: WeekItem[], texts: Texts = {}) {
+// roles: per categoria (F1, F2…) l'id del ruolo Discord da menzionare in cima al messaggio (scelta DSP del 10/12/2026).
+// Si menzionano solo i ruoli delle gare ancora aperte; Discord avvisa solo alla pubblicazione, non alle modifiche.
+export function buildWeekMessage(items: WeekItem[], texts: Texts = {}, roles: Record<string, string> = {}) {
   const sorted = [...items].sort((a, b) => a.ev.starts_on.localeCompare(b.ev.starts_on) || a.ev.code.localeCompare(b.ev.code)).slice(0, 5);
   const allClosed = sorted.every((i) => i.closed);
-  // niente @everyone/@here o menzioni: allowed_mentions è vuoto, quindi il testo non avvisa nessuno
-  const content = allClosed ? pickText(texts.closed, DEFAULT_TEXTS.closed, 1800) : pickText(texts.intro, DEFAULT_TEXTS.intro, 1800);
+  // niente @everyone/@here: si avvisano solo i ruoli delle categorie indicati nelle impostazioni
+  const roleIds = allClosed ? [] : [...new Set(sorted.filter((i) => !i.closed).map((i) => roles[i.ev.code]).filter((r): r is string => !!r && /^[0-9]{17,20}$/.test(r)))];
+  const text = allClosed ? pickText(texts.closed, DEFAULT_TEXTS.closed, 1800) : pickText(texts.intro, DEFAULT_TEXTS.intro, 1800);
+  const content = roleIds.length ? `${roleIds.map((r) => `<@&${r}>`).join(" ")}\n${text}` : text;
   const lbl = (c: string, v: string | null | undefined, d: string) => `${c} · ${pickText(v, d, 60)}`.slice(0, 80);
   const embeds = sorted.map((i) => ({
     title: `${safe(i.ev.code)} · Round ${i.ev.round_number ?? "?"} – ${safe(i.ev.title)} · ${fmtDay(i.ev.starts_on)}${i.ev.start_time ? ` ${String(i.ev.start_time).slice(0, 5)}` : ""}`.slice(0, 250),
@@ -124,7 +128,7 @@ export function buildWeekMessage(items: WeekItem[], texts: Texts = {}) {
       ],
     };
   });
-  return { content, embeds, components, allowed_mentions: { parse: [] } };
+  return { content, embeds, components, allowed_mentions: roleIds.length ? { parse: [] as string[], roles: roleIds } : { parse: [] as string[] } };
 }
 
 // ---------------------------------------------------------------- quando pubblicare

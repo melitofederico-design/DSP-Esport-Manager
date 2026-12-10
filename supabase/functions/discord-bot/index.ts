@@ -85,6 +85,29 @@ async function texts(db: Db): Promise<Texts> {
   return { intro: data?.msg_intro, closed: data?.msg_closed, btn_absent: data?.btn_absent, btn_offer: data?.btn_offer, btn_cancel: data?.btn_cancel };
 }
 
+// Ruoli da menzionare per categoria: nelle impostazioni c'è il nome del ruolo (es. "categoria F1"),
+// qui si trova il suo id tra i ruoli del server del canale. Un ruolo non trovato si salta (niente menzione).
+async function roleIds(db: Db, channelId: string): Promise<{ ids: Record<string, string>; missing: string[] }> {
+  const { data } = await db.from("availability_settings").select("mention_roles").eq("id", 1).maybeSingle();
+  const want = (data?.mention_roles ?? {}) as Record<string, string>;
+  const out: Record<string, string> = {}, missing: string[] = [];
+  const entries = Object.entries(want).filter(([, v]) => String(v ?? "").trim());
+  if (!entries.length) return { ids: out, missing };
+  try {
+    const ch = await discord(`/channels/${channelId}`);
+    const roles = (await discord(`/guilds/${ch.guild_id}/roles`)) as { id: string; name: string }[];
+    const norm = (s: string) => s.trim().replace(/^@/, "").toLowerCase();
+    for (const [code, v] of entries) {
+      const val = String(v).trim();
+      const hit = /^[0-9]{17,20}$/.test(val) ? val : roles.find((r) => norm(r.name) === norm(val))?.id;
+      if (hit) out[code] = hit; else missing.push(`${code}: ruolo "${val}" non trovato`);
+    }
+  } catch (e) {
+    missing.push(`ruoli non letti (${(e as Error).message})`);
+  }
+  return { ids: out, missing };
+}
+
 // Riscrive il messaggio (settimanale) in cui si trova la gara, se è stato pubblicato
 async function refreshPost(db: Db, eventId: string): Promise<string | null> {
   const { data: post } = await db.from("discord_race_posts").select("*").eq("event_id", eventId).maybeSingle();
@@ -94,7 +117,7 @@ async function refreshPost(db: Db, eventId: string): Promise<string | null> {
   try {
     const items = await weekItems(db, ids);
     if (!items.length) return null;
-    await discord(`/channels/${post.channel_id}/messages/${post.message_id}`, { method: "PATCH", body: JSON.stringify(buildWeekMessage(items, await texts(db))) });
+    await discord(`/channels/${post.channel_id}/messages/${post.message_id}`, { method: "PATCH", body: JSON.stringify(buildWeekMessage(items, await texts(db), (await roleIds(db, post.channel_id)).ids)) });
     for (const i of items) {
       await db.from("discord_race_posts").update({ refreshed_at: new Date().toISOString(), closed: i.closed, last_error: null }).eq("event_id", i.ev.id);
     }
@@ -110,10 +133,11 @@ async function refreshPost(db: Db, eventId: string): Promise<string | null> {
 async function postWeek(db: Db, channelId: string, eventIds: string[]): Promise<string> {
   const items = await weekItems(db, eventIds);
   if (!items.length) throw new Error("gara non trovata");
-  const msg = await discord(`/channels/${channelId}/messages`, { method: "POST", body: JSON.stringify(buildWeekMessage(items, await texts(db))) });
+  const roles = await roleIds(db, channelId);
+  const msg = await discord(`/channels/${channelId}/messages`, { method: "POST", body: JSON.stringify(buildWeekMessage(items, await texts(db), roles.ids)) });
   const now = new Date().toISOString();
   await db.from("discord_race_posts").upsert(items.map((i) => ({ event_id: i.ev.id, channel_id: channelId, message_id: msg.id, posted_at: now, closed: i.closed, last_error: null })));
-  return items.map((i) => `${i.ev.code} R${i.ev.round_number ?? "?"}`).join(" + ");
+  return items.map((i) => `${i.ev.code} R${i.ev.round_number ?? "?"}`).join(" + ") + (roles.missing.length ? ` (menzioni: ${roles.missing.join("; ")})` : "");
 }
 
 // Gare (non annullate) dal mese prima a tre settimane dopo: servono per sapere quando pubblicare

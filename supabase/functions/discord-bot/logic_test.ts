@@ -109,3 +109,17 @@ Deno.test("dopo una pausa: giorni prima della prima gara della settimana", () =>
   const cancelled: Race[] = [...races.slice(0, 3), { id: "x", starts_on: "2026-12-09", status: "cancelled" }, races[4]];
   assertEquals(publishAt(cancelled, "2026-12-14", 5), "2026-12-08 00:01");
 });
+
+Deno.test("menzione dei ruoli di categoria solo per le gare aperte", () => {
+  const R1 = "123456789012345678", R2 = "223456789012345678";
+  const m = buildWeekMessage([{ ev: f1, queue: [], closed: false }, { ev: f2, queue: [], closed: false }], {}, { F1: R1, F2: R2 });
+  assertEquals(m.content.startsWith(`<@&${R1}> <@&${R2}>\n`), true);
+  assertEquals(m.allowed_mentions, { parse: [], roles: [R1, R2] });
+  const one = buildWeekMessage([{ ev: f1, queue: [], closed: true }, { ev: f2, queue: [], closed: false }], {}, { F1: R1, F2: R2 });
+  assertEquals(one.allowed_mentions, { parse: [], roles: [R2] });
+  const closed = buildWeekMessage([{ ev: f1, queue: [], closed: true }], {}, { F1: R1 });
+  assertEquals(closed.allowed_mentions, { parse: [] });
+  assertEquals(closed.content.includes("<@&"), false);
+  const bad = buildWeekMessage([{ ev: f1, queue: [], closed: false }], {}, { F1: "@everyone" });
+  assertEquals(bad.allowed_mentions, { parse: [] });
+});
