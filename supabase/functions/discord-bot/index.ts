@@ -174,6 +174,60 @@ async function tick(db: Db) {
   return { ok: true, out };
 }
 
+// ---------------------------------------------------------------- abbinamento membri del server ↔ anagrafica
+// Solo dal database (x-dsp-cron, azione "members_match"): propone, per ogni pilota senza Discord, il membro del
+// server più somigliante. Scrive solo le proposte (discord_member_matches): l'anagrafica la cambia un amministratore.
+async function membersMatch(db: Db) {
+  const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
+  if (!st?.channel_id) throw new Error("manca il canale delle indisponibilità");
+  const ch = await discord(`/channels/${st.channel_id}`);
+  // deno-lint-ignore no-explicit-any
+  const members: any[] = [];
+  for (let after = "0"; ;) {
+    const page = await discord(`/guilds/${ch.guild_id}/members?limit=1000&after=${after}`);
+    members.push(...page);
+    if (page.length < 1000) break;
+    after = page[page.length - 1].user.id;
+  }
+  const { data: drivers } = await db.from("drivers").select("id, nickname, registered_nickname, discord_user_id");
+  const { data: aliases } = await db.from("driver_aliases").select("driver_id, alias");
+  const linked = new Set((drivers ?? []).map((d: { discord_user_id: string | null }) => d.discord_user_id).filter(Boolean));
+  const people = members.filter((m) => !m.user?.bot && !linked.has(m.user.id)).map((m) => ({
+    id: String(m.user.id), username: String(m.user.username ?? ""), display: String(m.nick ?? m.user.global_name ?? m.user.username ?? ""),
+    names: [m.nick, m.user.global_name, m.user.username].filter((x) => x && String(x).trim().length >= 2).map(String),
+  }));
+  type P = { driver_id: string; discord_user_id: string; discord_username: string; discord_display: string; score: number; matched_on: string };
+  const best: P[] = [];
+  for (const d of (drivers ?? []).filter((x: { discord_user_id: string | null }) => !x.discord_user_id)) {
+    const mine = [d.nickname, d.registered_nickname, ...(aliases ?? []).filter((a: { driver_id: string }) => a.driver_id === d.id).map((a: { alias: string }) => a.alias)]
+      .filter((x) => x && String(x).trim().length >= 2).map(String);
+    const scored = people.map((p) => {
+      let s = 0, on = "";
+      for (const a of mine) for (const b of p.names) { const v = similarity(a, b); if (v > s) { s = v; on = `${a} ↔ ${b}`; } }
+      return { p, s, on };
+    }).sort((a, b) => b.s - a.s);
+    const [b1, b2] = scored;
+    if (!b1 || b1.s < 0.8 || (b2 && b1.s - b2.s < 0.08)) continue;
+    best.push({ driver_id: d.id, discord_user_id: b1.p.id, discord_username: b1.p.username, discord_display: b1.p.display, score: Math.round(b1.s * 1000) / 1000, matched_on: b1.on });
+  }
+  // lo stesso membro proposto per più piloti: resta solo il più somigliante (a pari merito nessuno)
+  const byMember = new Map<string, P[]>();
+  for (const p of best) byMember.set(p.discord_user_id, [...(byMember.get(p.discord_user_id) ?? []), p]);
+  const keep = [...byMember.values()].flatMap((l) => {
+    const s = [...l].sort((a, b) => b.score - a.score);
+    return s.length > 1 && s[0].score - s[1].score < 0.05 ? [] : [s[0]];
+  });
+  await db.from("discord_member_matches").delete().eq("status", "proposed");
+  const { data: done } = await db.from("discord_member_matches").select("driver_id").neq("status", "proposed");
+  const decided = new Set((done ?? []).map((r: { driver_id: string }) => r.driver_id));
+  const rows = keep.filter((p) => !decided.has(p.driver_id));
+  if (rows.length) {
+    const { error } = await db.from("discord_member_matches").insert(rows);
+    if (error) throw new Error(error.message);
+  }
+  return { members: members.length, without_discord: (drivers ?? []).filter((x: { discord_user_id: string | null }) => !x.discord_user_id).length, proposals: rows.length };
+}
+
 // ---------------------------------------------------------------- clic dei piloti
 const reply = (content: string) => json(200, { type: 4, data: { content, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
 const later = (p: Promise<unknown>) => {
@@ -270,6 +324,10 @@ Deno.serve(async (req) => {
     if (cron) {
       const { data: p } = await db.from("twitch_private").select("cron_token").eq("id", 1).single();
       if (!p || p.cron_token !== cron) return json(401, { error: "Codice interno non valido" });
+      const cb = await req.json().catch(() => ({}));
+      if (cb?.action === "members_match") {
+        try { return json(200, await membersMatch(db)); } catch (e) { return json(200, { error: (e as Error).message }); }
+      }
       return json(200, await tick(db));
     }
     // 3) Dall'app
