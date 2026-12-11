@@ -23,6 +23,7 @@ create policy discord_member_matches_admin on dsp.discord_member_matches
   for select to authenticated using (dsp.is_admin());
 revoke all on dsp.discord_member_matches from public, anon;
 grant select on dsp.discord_member_matches to authenticated;
+grant select, insert, update, delete on dsp.discord_member_matches to service_role;  -- il bot scrive le proposte
 
 -- Applica le proposte indicate (solo amministratori): scrive ID e utente Discord nei piloti che non li hanno.
 create or replace function dsp.discord_member_match_apply(p_drivers uuid[])
