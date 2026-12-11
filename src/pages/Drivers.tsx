@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { takeTab, useOpenTab } from "../lib/deepLink";
+import { clearPrefill, openTarget, peekPrefill, takeTab, useOpenTab } from "../lib/deepLink";
+import { supabase } from "../lib/supabase";
 import CrudPage, { Row } from "../components/CrudPage";
 import DriverTag from "../components/DriverTag";
 import DriverRequests from "../components/DriverRequests";
@@ -31,6 +32,25 @@ export default function Drivers({ registry = false }: { registry?: boolean }) {
   const { profile, can } = useAuth();
   const isAdmin = profile?.role === "admin";
   const canManage = can("drivers", "update");
+  // Arrivo da "Nuovi piloti su Discord" (Race Control): scheda del nuovo pilota già compilata; salvata, si collega
+  // alla richiesta Discord e si torna alle indisponibilità (scelta DSP del 11/12/2026)
+  const [fromDiscord] = useState(() => (registry ? peekPrefill("registry") : null));
+  const [newDriver, setNewDriver] = useState<Row | null>(null);
+  useEffect(() => {
+    if (!fromDiscord) return;
+    clearPrefill();
+    const { link_request: _r, ...values } = fromDiscord;
+    setNewDriver(values as Row);
+  }, [fromDiscord]);
+  const [linkMsg, setLinkMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function linkCreated(id: string) {
+    const req = fromDiscord?.link_request as string | undefined;
+    if (!req) return;
+    const { data, error } = await supabase.rpc("discord_link_decide", { p_request: req, p_driver: id, p_approve: true });
+    if (error) return setLinkMsg({ ok: false, text: `Pilota creato, ma il collegamento a Discord non è riuscito: ${error.message}. Confermalo da Race Control → Indisponibilità e assenze.` });
+    setLinkMsg({ ok: true, text: String(data ?? "Collegato.") });
+    openTarget({ page: "race_control", tab: "absences" });
+  }
   const [tab, setTab] = useState<"entries" | "drivers" | "contacts" | "requests">(() =>
     (registry && takeTab("registry") === "requests" ? "requests" : registry || isLmu ? "drivers" : "entries"));
   // notifica "nuova richiesta di registrazione": apre le richieste di accesso in Anagrafica iscritti
@@ -143,6 +163,8 @@ export default function Drivers({ registry = false }: { registry?: boolean }) {
 
       {tab === "drivers" && (
         <>
+        {fromDiscord && <p className="small-note">Nuovo pilota dalla richiesta Discord di <strong>{String(fromDiscord.nickname ?? "")}</strong>: controlla i campi e salva. Il pilota viene collegato a Discord e la sua scelta registrata con l'ora del primo clic.</p>}
+        {linkMsg && <p className={linkMsg.ok ? "ok" : "alert"}>{linkMsg.text}</p>}
         <p className="small-note">{registry
           ? "Tutti gli iscritti DSP, di qualunque gioco: ogni persona è una sola scheda. Nella scheda scegli a quali giochi partecipa."
           : `Solo chi gioca a ${game?.name ?? "questo gioco"}. Per aggiungere qui un iscritto già presente, spunta il gioco nella sua scheda (anche da Anagrafica iscritti).`}</p>
@@ -150,6 +172,7 @@ export default function Drivers({ registry = false }: { registry?: boolean }) {
           title={registry ? "Iscritti" : `Piloti ${game?.name ?? ""}`} table="drivers" module="drivers" orderBy="nickname" newLabel="Nuovo pilota"
           scope={(q) => (showAll || !code ? q : q.contains("games", [code]))} reloadKey={`${code}|${showAll}|${tick}`}
           defaults={{ active: true, licence_points: isLmu || registry ? null : 5, games: !registry && code ? [code] : [] }} warnings={driverWarnings} onChanged={() => setTick((t) => t + 1)}
+          openNew={newDriver} onCreated={fromDiscord ? (id) => void linkCreated(id) : undefined}
           fields={[
             { key: "nickname", label: "Nickname", required: true },
             { key: "games", label: "Giochi", type: "multi", options: games.map((g) => ({ value: g.code, label: g.name })), help: "Si aggiungono anche da soli: iscrizione a una stagione F1, presenza o equipaggio Le Mans Ultimate." },

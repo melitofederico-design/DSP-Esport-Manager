@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Row } from "./CrudPage";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
+import { openWithData } from "../lib/deepLink";
 import AbsenceQueue, { useQueue } from "./AbsenceQueue";
 
 // Assenze e sostituti da Discord (migrazione 0054): fila per gara, richieste di collegamento
@@ -83,16 +84,20 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
   async function decide(r: Row, approve: boolean) {
     const id = r.id as string;
     const show = (m: { ok: boolean; text: string }) => { setMsg(m); setRowMsg((x) => ({ ...x, [id]: m })); };
-    let driver = choice[id] ?? (r.suggested_driver as string) ?? "";
+    // senza un pilota proposto (non è in anagrafica) la scelta predefinita è "Nuovo pilota in anagrafica"
+    const driver = choice[id] ?? (r.suggested_driver as string) ?? NEW;
     if (approve && !driver) return show({ ok: false, text: "Scegli prima il pilota nella colonna \"Pilota\" (o \"Nuovo pilota\" se non è in anagrafica)." });
     if (approve && driver === NEW) {
-      // Pilota non ancora in anagrafica: lo crea con il nickname scritto su Discord (F1, patente iniziale 5).
+      // Pilota non ancora in anagrafica: si apre Anagrafica iscritti con la scheda già compilata con quello che
+      // si sa da Discord; al salvataggio il pilota viene collegato a questa richiesta (scelta DSP del 11/12/2026).
       const name = String(r.typed_nickname ?? "").trim();
-      if (!name) return show({ ok: false, text: "Il nickname scritto su Discord è vuoto: crea il pilota in Anagrafica." });
-      const ins = await supabase.from("drivers").insert({ nickname: name, games: ["f1"], licence_points: 5,
-        notes: "Creato dalla conferma di una richiesta Discord: controlla il nickname." }).select("id").single();
-      if (ins.error) return show({ ok: false, text: /duplicate|unique/i.test(ins.error.message) ? `Esiste già un pilota "${name}": sceglilo dall'elenco.` : ins.error.message });
-      driver = ins.data.id as string;
+      if (!can("drivers", "create")) return show({ ok: false, text: "Serve il permesso Piloti → Crea per aggiungere un pilota in anagrafica." });
+      openWithData({ page: "registry", tab: "drivers" }, {
+        link_request: id, nickname: name, games: ["f1"], licence_points: 5, active: true,
+        discord_username: String(r.discord_name ?? "").trim() || null, discord_user_id: r.discord_user_id ?? null,
+        notes: `Creato dalla richiesta Discord del ${new Date(r.requested_at as string).toLocaleString("it-IT")}: controlla il nickname.`,
+      });
+      return;
     }
     setBusy(true);
     const { data, error } = await supabase.rpc("discord_link_decide", { p_request: id, p_driver: driver || null, p_approve: approve });
@@ -152,9 +157,9 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
                     <td>{(r.discord_name as string) || r.discord_user_id}</td>
                     <td><strong>{r.typed_nickname}</strong></td>
                     <td>{r.pending_action === "absent" ? "assenza" : r.pending_action === "offer" ? "sostituire" : "—"} · {evName(r.pending_event)} · {new Date(r.requested_at as string).toLocaleString("it-IT")}</td>
-                    <td><select value={choice[r.id as string] ?? (r.suggested_driver as string) ?? ""} onChange={(e) => setChoice({ ...choice, [r.id as string]: e.target.value })}>
+                    <td><select value={choice[r.id as string] ?? (r.suggested_driver as string) ?? NEW} onChange={(e) => setChoice({ ...choice, [r.id as string]: e.target.value })}>
                       <option value="">— scegli —</option>
-                      {r.typed_nickname ? <option value={NEW}>+ Nuovo pilota: {String(r.typed_nickname)}</option> : null}
+                      <option value={NEW}>+ Nuovo pilota in anagrafica{r.typed_nickname ? `: ${String(r.typed_nickname)}` : ""}</option>
                       {drivers.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}
                     </select>{r.suggested_driver ? <span className="muted"> (proposto: {nick(r.suggested_driver)})</span> : null}</td>
                     <td className="actions">

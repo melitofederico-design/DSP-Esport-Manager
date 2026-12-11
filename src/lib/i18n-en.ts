@@ -2,10 +2,14 @@
 // I dati inseriti dallo staff (nomi, note, decisioni, regolamenti) NON si traducono.
 // Per aggiungere un testo: copia la frase italiana com'è nell'app e scrivi l'inglese.
 export const EN: Record<string, string> = {
+  "Serve il permesso Piloti → Crea per aggiungere un pilota in anagrafica.": "You need the Drivers → Create permission to add a driver to the registry.",
+  "Creato dalla richiesta Discord del {0}: controlla il nickname.": "Created from the Discord request of {0}: check the nickname.",
+  "+ Nuovo pilota in anagrafica": "+ New driver in the registry",
+  "Pilota creato, ma il collegamento a Discord non è riuscito: {0}. Confermalo da Race Control → Indisponibilità e assenze.": "Driver created, but linking to Discord failed: {0}. Confirm it from Race Control → Unavailability and absences.",
+  "Collegato.": "Linked.",
+  "Nuovo pilota dalla richiesta Discord di": "New driver from the Discord request of",
+  ": controlla i campi e salva. Il pilota viene collegato a Discord e la sua scelta registrata con l'ora del primo clic.": ": check the fields and save. The driver is linked to Discord and their choice is recorded with the time of the first click.",
   "Scegli prima il pilota nella colonna \"Pilota\" (o \"Nuovo pilota\" se non è in anagrafica).": "First choose the driver in the \"Driver\" column (or \"New driver\" if they are not in the registry).",
-  "Il nickname scritto su Discord è vuoto: crea il pilota in Anagrafica.": "The nickname typed on Discord is empty: create the driver in the Registry.",
-  "Esiste già un pilota \"{0}\": sceglilo dall'elenco.": "A driver \"{0}\" already exists: choose them from the list.",
-  "+ Nuovo pilota:": "+ New driver:",
   "Nuovo pilota su Discord da confermare": "New Discord driver to confirm",
   "Chi segna un'assenza o si offre come sostituto senza essere ancora collegato. Apre Race Control → Indisponibilità e assenze.": "Someone marks an absence or offers to substitute without being linked yet. Opens Race Control → Unavailability and absences.",
   "Nuova richiesta di registrazione": "New registration request",

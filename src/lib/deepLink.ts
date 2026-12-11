@@ -18,11 +18,30 @@ export function openTarget(t: Target): void {
 }
 
 /** Scheda richiesta per questa pagina (una volta sola), da usare come valore iniziale. */
+// React (in sviluppo) chiama due volte l'inizializzazione dello stato: la seconda lettura subito dopo
+// riceve la stessa scheda.
+let taken: { t: Target; at: number } | null = null;
 export function takeTab(page: string): string | undefined {
-  if (pending?.page !== page) return undefined;
+  if (pending?.page !== page) return taken?.t.page === page && Date.now() - taken.at < 1000 ? taken.t.tab : undefined;
   const tab = pending.tab;
+  taken = { t: pending, at: Date.now() };
   pending = null;
   return tab;
+}
+
+// Dati da precompilare nella pagina di destinazione (es. nuovo pilota da una richiesta Discord):
+// li legge la pagina all'apertura, una volta sola.
+let prefill: { page: string; data: Record<string, unknown> } | null = null;
+export function openWithData(t: Target, data: Record<string, unknown>): void {
+  prefill = { page: t.page, data };
+  openTarget(t);
+}
+// Lettura senza consumarli (React può chiamare due volte l'inizializzazione): si cancellano con clearPrefill.
+export function peekPrefill(page: string): Record<string, unknown> | null {
+  return prefill?.page === page ? prefill.data : null;
+}
+export function clearPrefill(): void {
+  prefill = null;
 }
 
 /** App: cambia pagina quando arriva una destinazione. */

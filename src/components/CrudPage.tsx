@@ -29,6 +29,8 @@ type Props = {
   defaults?: Row;            // valori iniziali di una nuova riga
   warnings?: (rows: Row[]) => string[];  // AVVISI (mai divieti)
   onChanged?: () => void;
+  openNew?: Row | null;      // apre subito il modulo "Nuovo" con questi valori già scritti
+  onCreated?: (id: string) => void;  // dopo il salvataggio di una riga nuova
   reloadKey?: unknown;
   newLabel?: string;
   searchText?: (row: Row) => string;      // testo aggiuntivo su cui cercare (es. nome collegato)
@@ -93,6 +95,15 @@ export default function CrudPage(p: Props) {
     setForm(toForm(p.fields, row ?? { ...Object.fromEntries(p.fields.filter((f) => f.type === "checkbox").map((f) => [f.key, false])), ...(p.defaults ?? {}) }));
   }
 
+  // Modulo "Nuovo" già compilato (arrivo da un'altra pagina)
+  useEffect(() => {
+    if (!p.openNew) return;
+    setMsg(null);
+    setEditing({});
+    setForm(toForm(p.fields, { ...Object.fromEntries(p.fields.filter((f) => f.type === "checkbox").map((f) => [f.key, false])), ...(p.defaults ?? {}), ...p.openNew }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.openNew]);
+
   async function save() {
     if (!editing) return;
     const missing = p.fields.filter((f) => f.required && (form[f.key] === "" || form[f.key] === null || form[f.key] === undefined));
@@ -107,8 +118,15 @@ export default function CrudPage(p: Props) {
         if (error) throw new Error(error.message);
         if (!data || data.length === 0) throw new Error("Riga non salvata: un altro utente l'ha modificata nel frattempo (o non hai il permesso). Chiudi, ricarica e riprova.");
       } else {
-        const { error } = await supabase.from(table).insert({ ...(p.defaults ?? {}), ...values });
-        if (error) throw new Error(error.message);
+        const row = { ...(p.defaults ?? {}), ...values };
+        if (p.onCreated) {
+          const { data, error } = await supabase.from(table).insert(row).select("id").single();
+          if (error) throw new Error(error.message);
+          if (data?.id) p.onCreated(String(data.id));
+        } else {
+          const { error } = await supabase.from(table).insert(row);
+          if (error) throw new Error(error.message);
+        }
       }
       setEditing(null);
       setMsg({ ok: true, text: "Salvato." });
