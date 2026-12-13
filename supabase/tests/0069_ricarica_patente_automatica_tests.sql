@@ -11,6 +11,7 @@ begin
   -- un pilota che ha corso la stagione 1, con la patente a 6
   select res.driver_id into d1 from dsp.results res join dsp.sessions se on se.id = res.session_id
     join dsp.events ev on ev.id = se.event_id join dsp.drivers dd on dd.id = res.driver_id
+    join dsp.entries en on en.driver_id = res.driver_id and en.season_id = s1 and en.role = 'official' and en.status = 'active'
    where ev.season_id = s1 and res.status <> 'dnp' and dd.active limit 1;
   if d1 is null then
     raise exception E'\n=== RISULTATO TEST RICARICA (errore voluto) ===\nOK      0 nessun risultato nella stagione: niente da provare\n=== FINE ===';

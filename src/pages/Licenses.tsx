@@ -81,7 +81,7 @@ export default function Licenses() {
           </select>
         </label>
       </div>
-      <p className="small-note">Tabella penalità 1.3: 5 punti iniziali, massimo 8, +1 a ogni pilota all'inizio di ogni stagione. A zero scatta la sospensione per un GP e poi si riparte da 3. Ogni 2 warning della stagione: -1 punto.</p>
+      <p className="small-note">Tabella penalità 1.3: 5 punti iniziali, massimo 8. A ogni nuova Season +1 a chi era pilota ufficiale nella Season precedente. A zero si salta un GP e poi si riparte da 3. Ogni 2 warning della stagione: -1 punto.</p>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
       {alerts.length > 0 && <div className="warn"><strong>Da applicare o verificare:</strong><ul>{alerts.map((a) => <li key={a}>{a}</li>)}</ul></div>}
 

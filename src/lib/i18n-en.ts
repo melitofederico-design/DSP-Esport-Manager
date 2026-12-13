@@ -583,7 +583,7 @@ export const EN: Record<string, string> = {
   "Registro operazioni": "Activity log",
   "Regolamenti": "Regulations",
   "Regolamento 7.5: se il pilota si è ritirato nella Sprint, scegli la prima gara utile.": "Regulation 7.5: if the driver retired in the Sprint, choose the first eligible race.",
-  "Tabella penalità 1.3: 5 punti iniziali, massimo 8, +1 a ogni pilota all'inizio di ogni stagione. A zero scatta la sospensione per un GP e poi si riparte da 3. Ogni 2 warning della stagione: -1 punto.": "Penalty table 1.3: 5 starting points, maximum 8, +1 for every driver at the start of each season. At zero the driver is suspended for one GP and then restarts from 3. Every 2 warnings in the season: -1 point.",
+  "Tabella penalità 1.3: 5 punti iniziali, massimo 8. A ogni nuova Season +1 a chi era pilota ufficiale nella Season precedente. A zero si salta un GP e poi si riparte da 3. Ogni 2 warning della stagione: -1 punto.": "Penalty table 1.3: 5 starting points, maximum 8. At each new Season +1 for whoever was an official driver in the previous Season. At zero the driver sits out one GP and then restarts from 3. Every 2 warnings in the season: -1 point.",
   "Rendi admin": "Make admin",
   "Rendi guest": "Make guest",
   "Rendi ufficiale": "Make official",

@@ -21,6 +21,12 @@ begin
   select balance, resets into b, z from dsp.licence_state(d_att);
   r := r || ((case when b = 3 and z = 1 then 'OK     ' else 'FALLITO' end) || ' 1 patente azzerata: sospensione e ripartenza da 3 (' || b || ')');
 
+  -- 2-3 valgono solo fino alla 0073 (poi la ricarica va ai soli ufficiali della Season precedente: test 0073)
+  if position('official' in pg_get_functiondef('dsp.licence_recharge_run(uuid,boolean)'::regprocedure)) > 0 then
+    insert into dsp.seasons (id, championship_id, name, status, created_at) values (s2, ch, 'ZZ Season di prova', 'active', now() + interval '1 second');
+    raise exception E'\n=== RISULTATO TEST PATENTE TABELLA PENALITÀ (errore voluto: i dati di prova sono stati annullati) ===\n%\nOK      2-5 sostituiti dal test 0073\n=== FINE ===',
+      array_to_string(r, E'\n');
+  end if;
   -- 2: nuova stagione attiva: +1 a ogni pilota attivo, anche senza gare corse
   insert into dsp.seasons (id, championship_id, name, status, created_at) values (s2, ch, 'ZZ Season di prova', 'active', now() + interval '1 second');
   select balance into b from dsp.licence_state(d_att);
