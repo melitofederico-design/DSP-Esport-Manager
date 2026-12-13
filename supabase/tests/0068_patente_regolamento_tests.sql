@@ -22,10 +22,12 @@ begin
   select balance into b from dsp.licence_state(d2);
   r := r || ((case when b = 5 then 'OK     ' else 'FALLITO' end) || ' 2 con apertura 7, -2 -> 5');
 
-  -- 3: azzeramento -> si riparte da 2
+  -- 3: azzeramento -> si riparte da 3 (Tabella penalità 1.3, migrazione 0072)
   insert into dsp.licence_movements (driver_id, season_id, delta, kind, reason) values (d2, s1, -6, 'manual', 'prova');
   select balance, resets into b, z from dsp.licence_state(d2);
-  r := r || ((case when b = 2 and z = 1 then 'OK     ' else 'FALLITO' end) || ' 3 patente azzerata: riparte da 2');
+  -- prima della 0072 si ripartiva da 2, dopo da 3 (il test gira sia subito dopo la 0068 sia alla fine)
+  ok := z = 1 and b = case when position('b := 3' in pg_get_functiondef('dsp.licence_state(uuid)'::regprocedure)) > 0 then 3 else 2 end;
+  r := r || ((case when ok then 'OK     ' else 'FALLITO' end) || ' 3 patente azzerata: riparte da ' || b);
 
   -- 4-6: ricarica (solo amministratori, anteprima senza effetti, una volta sola)
   perform set_config('request.jwt.claims', json_build_object('sub', a1, 'role', 'authenticated')::text, true);

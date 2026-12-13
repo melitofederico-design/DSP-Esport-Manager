@@ -12,7 +12,7 @@ const KIND: Record<string, string> = {
   recharge: "Ricarica", manual: "Rettifica manuale",
 };
 
-// Patente a punti (regolamento 9): saldo calcolato dai movimenti, massimo 8, a 0 squalifica e ripartenza da 2
+// Patente a punti (regolamento 9): saldo calcolato dai movimenti, massimo 8, a 0 sospensione per un GP e ripartenza da 3 (Tabella penalità 1.3)
 export default function Licenses() {
   const { can } = useAuth();
   const s = useSeasons();
@@ -64,7 +64,7 @@ export default function Licenses() {
 
   const alerts = rows.flatMap((r) => [
     ...(r.back_of_grid > 0 ? [`${r.nickname}: ${r.back_of_grid} partenz${r.back_of_grid > 1 ? "e" : "a"} dall'ultima posizione (reprimende o decisione)`] : []),
-    ...(r.resets > 0 ? [`${r.nickname}: patente azzerata ${r.resets > 1 ? `${r.resets} volte` : ""} (ultima il ${new Date(r.last_reset_at).toLocaleDateString("it-IT")}): squalifica al GP successivo, ripartito da 2 punti`] : []),
+    ...(r.resets > 0 ? [`${r.nickname}: patente azzerata ${r.resets > 1 ? `${r.resets} volte` : ""} (ultima il ${new Date(r.last_reset_at).toLocaleDateString("it-IT")}): sospeso per il GP successivo, ripartito da 3 punti`] : []),
   ]);
   const driverName = (id: unknown) => drivers.rows.find((d) => d.id === id)?.nickname ?? "?";
 
@@ -81,7 +81,7 @@ export default function Licenses() {
           </select>
         </label>
       </div>
-      <p className="small-note">Regolamento 9: 5 punti iniziali, massimo 8. A zero scatta la squalifica per il GP successivo e si riparte da 2. Ogni 2 warning della stagione: -1 punto.</p>
+      <p className="small-note">Tabella penalità 1.3: 5 punti iniziali, massimo 8, +1 a ogni pilota all'inizio di ogni stagione. A zero scatta la sospensione per un GP e poi si riparte da 3. Ogni 2 warning della stagione: -1 punto.</p>
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
       {alerts.length > 0 && <div className="warn"><strong>Da applicare o verificare:</strong><ul>{alerts.map((a) => <li key={a}>{a}</li>)}</ul></div>}
 

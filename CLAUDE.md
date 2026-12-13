@@ -96,8 +96,10 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   di gara → la sanzione (1 punto patente; dalla 2ª sanzione non annullata anche ultima posizione al GP successivo) si
   registra **da sola** al salvataggio della Gara, solo per i GP da Suzuka (14/12/2026) in poi (`dsp.absence_auto_sanctions`).
   Superamento delle assenze consentite e oltre 5 assenze restano proposte da confermare.
-- **Patente** (regolamento 9): un nuovo pilota senza apertura parte da 5; massimo 8; a 0 squalifica al GP successivo e
-  si riparte da 2. **Ricarica** (scelta DSP del 10/12/2026): all'inizio di **ogni Season** (quando una stagione diventa
-  "attiva") chi ha corso la Season precedente riceve **+1** da solo, una volta sola (`dsp.season_started_recharge`).
+- **Patente** (Tabella Penalità F1 25, punto 1.3, scelta DSP del 13/12/2026: vale sul regolamento 9): un nuovo pilota
+  senza apertura parte da 5; massimo 8; a 0 **sospensione per un GP** e dal GP successivo si riparte da **3**.
+  **Ricarica**: all'inizio di **ogni Season** (quando una stagione diventa "attiva") **ogni pilota attivo** riceve **+1**
+  da solo, una volta sola (`dsp.season_started_recharge`, migrazione 0072). La tabella è in `dsp.regulations` (chiave
+  `penalita`) e la legge l'IA di Race Control.
 - I controlli sportivi sono avvisi, mai blocchi; gli amministratori possono correggere tutto a mano.
 - L'IA di Race Control propone soltanto: la decisione la registra sempre un giudice.

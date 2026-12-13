@@ -10,7 +10,8 @@ begin
   select id, championship_id into s1, ch from dsp.seasons order by created_at limit 1;
   -- un pilota che ha corso la stagione 1, con la patente a 6
   select res.driver_id into d1 from dsp.results res join dsp.sessions se on se.id = res.session_id
-    join dsp.events ev on ev.id = se.event_id where ev.season_id = s1 and res.status <> 'dnp' limit 1;
+    join dsp.events ev on ev.id = se.event_id join dsp.drivers dd on dd.id = res.driver_id
+   where ev.season_id = s1 and res.status <> 'dnp' and dd.active limit 1;
   if d1 is null then
     raise exception E'\n=== RISULTATO TEST RICARICA (errore voluto) ===\nOK      0 nessun risultato nella stagione: niente da provare\n=== FINE ===';
   end if;
@@ -26,7 +27,7 @@ begin
   -- 2: diventa attiva: +1 a chi ha corso la precedente
   update dsp.seasons set status = 'active' where id = s2;
   select balance into b from dsp.licence_state(d1);
-  r := r || ((case when b = b0 + 1 then 'OK     ' else 'FALLITO' end) || ' 2 stagione attiva: +1 a chi ha corso la precedente (' || b0 || ' -> ' || b || ')');
+  r := r || ((case when b = b0 + 1 then 'OK     ' else 'FALLITO' end) || ' 2 stagione attiva: +1 al pilota (' || b0 || ' -> ' || b || ')');
 
   -- 3: riattivarla non la ripete
   update dsp.seasons set status = 'archived' where id = s2;
