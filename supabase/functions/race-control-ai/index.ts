@@ -26,6 +26,7 @@
 // NON passa dalle policy RLS: controlla a mano, come "caller" (con il token di chi chiama), se la
 // categoria della segnalazione è permessa, chiamando dsp.category_allowed(...).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { type Reg, regulationsForAi } from "./regs.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -162,7 +163,7 @@ Deno.serve(async (req) => {
     if (action === "suggest" && !drivers.some((d) => d.id === driverId)) return json(400, { error: "Il pilota scelto non è coinvolto in questa segnalazione" });
 
     const { data: regs } = await db.from("regulations").select("key,title,content");
-    const regolamento = (regs ?? []).map((r: { title: string; content: string }) => `### ${r.title}\n${r.content}`).join("\n\n---\n\n");
+    const regolamento = regulationsForAi((regs ?? []) as Reg[]);
 
     // 5) Allegati: immagini (fino a 4); video e altri link restano link per il giudice
     const allMediaUrls: string[] = [...(report.media_urls ?? []), ...((defenses ?? []).flatMap((d) => d.media_urls ?? []))];
@@ -187,7 +188,7 @@ Deno.serve(async (req) => {
     const episodeText = `Sei un assistente che aiuta i giudici di gara della community DSP eSport (F1 26) a valutare una segnalazione.
 Scrivi SEMPRE in italiano. NON decidi tu: proponi solo un'analisi (e, se richiesto, dei valori), che un giudice umano potrà accettare, modificare o ignorare prima di registrare la decisione ufficiale.
 
-### Regolamento DSP (testo integrale)
+### Regolamento DSP (capitoli utili per giudicare e Tabella penalità)
 ${regolamento || "(nessun regolamento caricato)"}
 
 ### Segnalazione ${report.code ?? ""}
