@@ -175,6 +175,77 @@ async function tick(db: Db) {
 }
 
 // ---------------------------------------------------------------- abbinamento membri del server ↔ anagrafica
+// Solo dal database (x-dsp-cron, azione "server_structure"): fotografia in sola lettura del server (categorie,
+// canali, ruoli e permessi), per valutarne l'organizzazione. Niente messaggi e niente nomi di persone: dei membri
+// si contano solo quanti hanno ciascun ruolo; dei permessi per singolo utente si dice solo quanti sono.
+const PERMS: [string, bigint][] = [
+  ["Amministratore", 1n << 3n], ["Gestire server", 1n << 5n], ["Gestire canali", 1n << 4n], ["Gestire ruoli", 1n << 28n],
+  ["Espellere", 1n << 1n], ["Bannare", 1n << 2n], ["Timeout", 1n << 40n], ["Gestire messaggi", 1n << 13n],
+  ["Vedere canale", 1n << 10n], ["Inviare messaggi", 1n << 11n], ["Leggere cronologia", 1n << 16n],
+  ["Menzionare tutti", 1n << 17n], ["Incorporare link", 1n << 14n], ["Allegare file", 1n << 15n],
+  ["Thread pubblici", 1n << 35n], ["Collegarsi (voce)", 1n << 20n], ["Parlare", 1n << 21n], ["Trasmettere", 1n << 9n],
+  ["Gestire eventi", 1n << 33n], ["Gestire webhook", 1n << 29n], ["Log controllo", 1n << 7n],
+];
+const permNames = (bits: string | undefined) => {
+  const b = BigInt(bits ?? "0");
+  if (b & (1n << 3n)) return ["Amministratore"];
+  return PERMS.filter(([, v]) => (b & v) === v).map(([n]) => n);
+};
+const CH_TYPE: Record<number, string> = { 0: "testo", 2: "vocale", 4: "categoria", 5: "annunci", 13: "palco", 15: "forum", 16: "media" };
+
+async function serverStructure(db: Db) {
+  const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
+  if (!st?.channel_id) throw new Error("manca il canale delle indisponibilità");
+  const ch = await discord(`/channels/${st.channel_id}`);
+  const g = ch.guild_id as string;
+  const guild = await discord(`/guilds/${g}?with_counts=true`);
+  const roles = (await discord(`/guilds/${g}/roles`)) as { id: string; name: string; position: number; permissions: string; hoist: boolean; mentionable: boolean; managed: boolean; color: number }[];
+  const roleName = new Map(roles.map((r) => [r.id, r.id === g ? "@everyone" : r.name]));
+  // deno-lint-ignore no-explicit-any
+  const members: any[] = [];
+  for (let after = "0"; ;) {
+    const page = await discord(`/guilds/${g}/members?limit=1000&after=${after}`);
+    members.push(...page);
+    if (page.length < 1000) break;
+    after = page[page.length - 1].user.id;
+  }
+  const count = new Map<string, number>();
+  let bots = 0, noRole = 0;
+  for (const m of members) {
+    if (m.user?.bot) bots++;
+    if (!m.roles?.length) noRole++;
+    for (const r of m.roles ?? []) count.set(r, (count.get(r) ?? 0) + 1);
+  }
+  // deno-lint-ignore no-explicit-any
+  const channels = (await discord(`/guilds/${g}/channels`)) as any[];
+  const me = await discord(`/users/@me`);
+  // deno-lint-ignore no-explicit-any
+  const ow = (c: any) => {
+    // deno-lint-ignore no-explicit-any
+    const list = (c.permission_overwrites ?? []) as any[];
+    return {
+      ruoli: list.filter((o) => o.type === 0).map((o) => ({ ruolo: roleName.get(o.id) ?? "?", consente: permNames(o.allow), nega: permNames(o.deny) })),
+      utenti_singoli: list.filter((o) => o.type === 1 && o.id !== me.id).length,
+      bot_dsp: list.some((o) => o.type === 1 && o.id === me.id),
+    };
+  };
+  const cats = channels.filter((c) => c.type === 4).sort((a, b) => a.position - b.position);
+  const shape = (c: { [k: string]: unknown }) => ({
+    nome: c.name, tipo: CH_TYPE[c.type as number] ?? String(c.type),
+    argomento: c.topic ? String(c.topic).slice(0, 120) : undefined,
+    lento: c.rate_limit_per_user || undefined, nsfw: c.nsfw || undefined, permessi: ow(c),
+  });
+  return {
+    server: { nome: guild.name, membri: guild.approximate_member_count, online: guild.approximate_presence_count, membri_letti: members.length, bot: bots, senza_ruoli: noRole,
+      verifica: guild.verification_level, filtro_contenuti: guild.explicit_content_filter, notifiche_predefinite: guild.default_message_notifications === 0 ? "tutti i messaggi" : "solo menzioni",
+      community: (guild.features ?? []).includes("COMMUNITY"), boost: guild.premium_tier, mfa_moderatori: guild.mfa_level === 1 },
+    ruoli: roles.sort((a, b) => b.position - a.position).map((r) => ({ nome: roleName.get(r.id), membri: r.id === g ? members.length : count.get(r.id) ?? 0,
+      separato: r.hoist || undefined, menzionabile: r.mentionable || undefined, di_un_bot: r.managed || undefined, colore: r.color ? `#${r.color.toString(16).padStart(6, "0")}` : undefined, permessi: permNames(r.permissions) })),
+    senza_categoria: channels.filter((c) => c.type !== 4 && !c.parent_id).sort((a, b) => a.position - b.position).map(shape),
+    categorie: cats.map((k) => ({ ...shape(k), canali: channels.filter((c) => c.parent_id === k.id).sort((a, b) => a.position - b.position).map(shape) })),
+  };
+}
+
 // Solo dal database (x-dsp-cron, azione "members_match"): propone, per ogni pilota senza Discord, il membro del
 // server più somigliante. Scrive solo le proposte (discord_member_matches): l'anagrafica la cambia un amministratore.
 async function membersMatch(db: Db) {
@@ -325,6 +396,9 @@ Deno.serve(async (req) => {
       const { data: p } = await db.from("twitch_private").select("cron_token").eq("id", 1).single();
       if (!p || p.cron_token !== cron) return json(401, { error: "Codice interno non valido" });
       const cb = await req.json().catch(() => ({}));
+      if (cb?.action === "server_structure") {
+        try { return json(200, await serverStructure(db)); } catch (e) { return json(200, { error: (e as Error).message }); }
+      }
       if (cb?.action === "members_match") {
         try { return json(200, await membersMatch(db)); } catch (e) { return json(200, { error: (e as Error).message }); }
       }
