@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { realName } from "../lib/discordNames";
 import type { Row } from "./CrudPage";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
@@ -9,16 +10,8 @@ import AbsenceQueue, { useQueue } from "./AbsenceQueue";
 // dei piloti che usano il bot per la prima volta. Testo e impostazioni del bot: pagina Indisponibilità (Comunicazione).
 const NEW = "__nuovo__";
 
-// "Mario Rossi" / "Jacopo Calabrò" → nome e cognome; nickname (con numeri, _, "DSP", una sola parola) → null
 // Scuderia che il pilota ha indicato su Discord (richieste con assenza, scelta DSP del 14/12/2026)
 const teamOf = (r: Record<string, unknown>) => ((r.typed_team as { name?: string } | null)?.name ?? null);
-
-export function realName(t: string): string | null {
-  const s = t.replace(/\s+/g, " ").trim();
-  if (!/^[A-ZÀ-Ý][a-zà-ÿ']+( [A-ZÀ-Ý][a-zà-ÿ']+){1,3}$/.test(s)) return null;
-  if (/^(DSP|TST|TMR|OD|HW)\b/i.test(s)) return null;
-  return s;
-}
 
 export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; drivers: Row[] }) {
   const { can, profile } = useAuth();

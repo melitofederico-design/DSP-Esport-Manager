@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { realName } from "./DiscordQueuePanel";
+import { realName } from "./discordNames";
 
 describe("realName (nome e cognome dal nome Discord)", () => {
   it("riconosce nome e cognome", () => {
