@@ -309,7 +309,18 @@ async function membersMatch(db: Db, min = 0.8) {
 }
 
 // ---------------------------------------------------------------- clic dei piloti
-const reply = (content: string) => json(200, { type: 4, data: { content, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+const reply = (content: string, components: unknown[] = []) =>
+  json(200, { type: 4, data: { content, flags: EPHEMERAL, allowed_mentions: { parse: [] }, ...(components.length ? { components } : {}) } });
+
+// Scuderia sconosciuta (scelta DSP del 14/12/2026): il pilota la indica da un elenco (solo lui la vede).
+// customId: "dsp:team:req:<richiesta>" (pilota nuovo) o "dsp:team:ent:<gara>" (iscrizione senza scuderia).
+async function teamPicker(db: Db, customId: string) {
+  const { data: teams } = await db.from("teams").select("id, name").order("name");
+  if (!teams?.length) return [];
+  return [{ type: 1, components: [{ type: 3, custom_id: customId, placeholder: "Per quale scuderia corri?",
+    options: (teams as { id: string; name: string }[]).slice(0, 25).map((t) => ({ label: t.name.slice(0, 100), value: t.id })) }] }];
+}
+const TEAM_ASK = "\n\n**Per quale scuderia corri?** Sceglila qui sotto: serve allo staff per trovarti il sostituto.";
 const later = (p: Promise<unknown>) => {
   // deno-lint-ignore no-explicit-any
   const rt = (globalThis as any).EdgeRuntime;
@@ -333,16 +344,40 @@ async function onInteraction(db: Db, it: any): Promise<Response> {
     const { data: pending } = await db.from("discord_link_requests").select("id").eq("discord_user_id", uid).eq("status", "pending").maybeSingle();
     if (pending) return reply("Hai già una richiesta in attesa: lo staff la conferma a breve.");
     const guess = await guessDriver(db, typed);
-    const { error } = await db.from("discord_link_requests").insert({
+    const { data: req, error } = await db.from("discord_link_requests").insert({
       discord_user_id: uid, discord_name: name || null, typed_nickname: typed, suggested_driver: guess,
       pending_event: m[2], pending_action: m[1] === "abs" ? "absent" : "offer",
-    });
-    if (error) return reply("Non è stato possibile registrare la richiesta, riprova tra poco.");
-    return reply(`Grazie! È la prima volta: lo staff deve confermare che sei **${safe(typed)}**. ` +
-      `La tua scelta (${m[1] === "abs" ? "assenza" : "disponibilità a sostituire"}) resta registrata con l'ora di adesso e comparirà in elenco appena confermata.`);
+    }).select("id").single();
+    if (error || !req) return reply("Non è stato possibile registrare la richiesta, riprova tra poco.");
+    const text = `Grazie! È la prima volta: lo staff deve confermare che sei **${safe(typed)}**. ` +
+      `La tua scelta (${m[1] === "abs" ? "assenza" : "disponibilità a sostituire"}) resta registrata con l'ora di adesso e comparirà in elenco appena confermata.`;
+    // assenza di un pilota che il sistema non conosce: la scuderia la indica lui (chi sostituisce corre per la scuderia dell'assente)
+    if (m[1] === "abs") return reply(text + TEAM_ASK, await teamPicker(db, `dsp:team:req:${req.id}`));
+    return reply(text);
   }
 
   if (it.type !== 3) return reply("Azione non supportata.");
+  const tm = /^dsp:team:(req|ent):([0-9a-f-]{36})$/.exec(String(it.data?.custom_id ?? ""));
+  if (tm) {
+    const team = String(it.data?.values?.[0] ?? "");
+    if (!UUID.test(tm[2]) || !UUID.test(team)) return reply("Scelta non valida.");
+    const { data: t } = await db.from("teams").select("name").eq("id", team).maybeSingle();
+    if (!t) return reply("Scuderia non trovata.");
+    let err: string | null = null;
+    if (tm[1] === "req") {
+      // solo chi ha fatto la richiesta, e finché lo staff non l'ha decisa
+      const { data: rq } = await db.from("discord_link_requests").update({ typed_team_id: team, updated_at: new Date().toISOString() })
+        .eq("id", tm[2]).eq("discord_user_id", uid).eq("status", "pending").select("id").maybeSingle();
+      if (!rq) err = "La richiesta non è più in attesa: per la scuderia scrivi allo staff.";
+    } else {
+      const { data: drv } = await db.from("drivers").select("id").eq("discord_user_id", uid).maybeSingle();
+      if (!drv) err = "Non risulti collegato a nessun pilota DSP.";
+      else ({ data: err } = await db.rpc("discord_entry_set_team", { p_event: tm[2], p_driver: drv.id, p_team: team }));
+      if (!err) later(refreshPost(db, tm[2]));
+    }
+    // il messaggio con l'elenco viene sostituito dalla conferma (solo il pilota lo vede)
+    return json(200, { type: 7, data: { content: err ?? `Scuderia indicata: **${safe(t.name)}**. Grazie!`, components: [], allowed_mentions: { parse: [] } } });
+  }
   const m = /^dsp:(abs|off|out):([0-9a-f-]{36})$/.exec(String(it.data?.custom_id ?? ""));
   if (!m || !UUID.test(m[2])) return reply("Pulsante non valido.");
   const [, act, eventId] = m;
@@ -381,6 +416,7 @@ async function onInteraction(db: Db, it: any): Promise<Response> {
   const where = me ? ` Sei ${me.pos}° ${me.kind === "absent" ? "tra gli assenti" : "tra chi può sostituire"}` +
     `${me.paired_nickname ? (me.kind === "absent" ? `, sostituito da ${safe(me.paired_nickname)}` : `, al posto di ${safe(me.paired_nickname)}`) : ""}.` : "";
   later(refreshPost(db, eventId));
+  if (act === "abs" && me && !me.team_name) return reply(`${done}${where}${TEAM_ASK}`, await teamPicker(db, `dsp:team:ent:${eventId}`));
   return reply(`${done}${where}`);
 }
 

@@ -10,6 +10,9 @@ import AbsenceQueue, { useQueue } from "./AbsenceQueue";
 const NEW = "__nuovo__";
 
 // "Mario Rossi" / "Jacopo Calabrò" → nome e cognome; nickname (con numeri, _, "DSP", una sola parola) → null
+// Scuderia che il pilota ha indicato su Discord (richieste con assenza, scelta DSP del 14/12/2026)
+const teamOf = (r: Record<string, unknown>) => ((r.typed_team as { name?: string } | null)?.name ?? null);
+
 export function realName(t: string): string | null {
   const s = t.replace(/\s+/g, " ").trim();
   if (!/^[A-ZÀ-Ý][a-zà-ÿ']+( [A-ZÀ-Ý][a-zà-ÿ']+){1,3}$/.test(s)) return null;
@@ -39,7 +42,7 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
     const [st, po, rq] = await Promise.all([
       supabase.from("availability_settings").select("*").eq("id", 1).maybeSingle(),
       supabase.from("discord_race_posts").select("*"),
-      can("drivers", "update") ? supabase.from("discord_link_requests").select("*").eq("status", "pending").order("requested_at") : Promise.resolve({ data: [] }),
+      can("drivers", "update") ? supabase.from("discord_link_requests").select("*, typed_team:teams!discord_link_requests_typed_team_id_fkey(name)").eq("status", "pending").order("requested_at") : Promise.resolve({ data: [] }),
     ]);
     setSettings((st.data ?? null) as Row | null);
     setPosts((po.data ?? []) as Row[]);
@@ -105,7 +108,8 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
         discord_username: String(r.discord_name ?? "").trim() || null, discord_user_id: r.discord_user_id ?? null,
         // il nome su Discord sembra "Nome Cognome": lo propone come nome e cognome (lo staff lo controlla prima di salvare)
         ...(realName(String(r.discord_name ?? "")) ? { full_name: realName(String(r.discord_name ?? "")) } : {}),
-        notes: `Creato dalla richiesta Discord del ${new Date(r.requested_at as string).toLocaleString("it-IT")}: controlla il nickname.`,
+        notes: `Creato dalla richiesta Discord del ${new Date(r.requested_at as string).toLocaleString("it-IT")}: controlla il nickname.` +
+          (teamOf(r) ? ` Scuderia indicata dal pilota: ${teamOf(r)} (da mettere nell'iscrizione).` : ""),
       });
       return;
     }
@@ -166,7 +170,8 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
                   <tr key={r.id as string}>
                     <td>{(r.discord_name as string) || r.discord_user_id}</td>
                     <td><strong>{r.typed_nickname}</strong></td>
-                    <td>{r.pending_action === "absent" ? "assenza" : r.pending_action === "offer" ? "sostituire" : "—"} · {evName(r.pending_event)} · {new Date(r.requested_at as string).toLocaleString("it-IT")}</td>
+                    <td>{r.pending_action === "absent" ? "assenza" : r.pending_action === "offer" ? "sostituire" : "—"} · {evName(r.pending_event)} · {new Date(r.requested_at as string).toLocaleString("it-IT")}
+                      {teamOf(r) ? <><br /><span className="muted">Scuderia indicata: <strong>{teamOf(r)}</strong></span></> : r.pending_action === "absent" ? <><br /><span className="muted">Scuderia non ancora indicata</span></> : null}</td>
                     <td><select value={choice[r.id as string] ?? (r.suggested_driver as string) ?? NEW} onChange={(e) => setChoice({ ...choice, [r.id as string]: e.target.value })}>
                       <option value="">— scegli —</option>
                       <option value={NEW}>+ Nuovo pilota in anagrafica{r.typed_nickname ? `: ${String(r.typed_nickname)}` : ""}</option>
