@@ -4,6 +4,17 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.61.0 – 14/12/2026
+
+- **Nuovi piloti da Discord più veloci da confermare** (Race Control → Indisponibilità e assenze, "Nuovi piloti su Discord"):
+  - se il pilota non è in anagrafica, la colonna Pilota propone già "+ Nuovo pilota in anagrafica". Premendo **Conferma** si apre l'Anagrafica con la scheda già compilata: nickname, Discord, F1, patente 5 e, se il pilota li ha indicati, nome e cognome, scuderia e piattaforma. Dopo **Salva** il pilota viene collegato e la sua assenza o disponibilità resta registrata con l'ora del primo clic;
+  - l'esito di Conferma (o l'avviso se manca qualcosa) compare sulla riga, accanto ai pulsanti;
+  - si vedono la scuderia e la piattaforma che il pilota ha scelto su Discord.
+- **Scuderia e piattaforma dal pilota**: se il sistema non le conosce, quando segna l'assenza su Discord il bot le chiede al pilota con un elenco. Quelle già scritte dallo staff non cambiano mai.
+- **Patente** (Tabella Penalità F1 25): un nuovo pilota parte da 5 punti; a 0 punti salta un GP e poi riparte da 3; all'inizio di ogni Season riceve +1 da solo, una volta sola e fino a 8, chi era pilota ufficiale nella Season precedente. Le note delle pagine Patenti e dell'area pilota sono aggiornate.
+- **Indisponibilità su Discord**: il messaggio della settimana menziona i ruoli @categoria F1 e @categoria f2 delle gare aperte.
+- **Race Control, suggerimento IA**: all'IA vanno solo le parti utili dei regolamenti e la Tabella penalità, così non va più in errore per testo troppo lungo.
+
 ### 0.60.0 – 10/12/2026
 
 - **Notifiche sul telefono per gli amministratori** (app Android): quando arriva una richiesta da accettare arriva una notifica, anche ad app chiusa. Toccandola si apre subito la pagina giusta:
