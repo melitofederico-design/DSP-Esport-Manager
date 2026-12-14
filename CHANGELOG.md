@@ -4,6 +4,11 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.61.1 – 14/12/2026
+
+- **Lettura dei PNG senza penalità**: la colonna delle penalità del gioco non si legge più, "Pen. gioco" resta vuota e si scrive a mano solo se serve (il distacco del gioco comprende già la penalità). Nella schermata DSP non si leggono più nemmeno i punti: li calcola il regolamento. Lettura un po' più veloce.
+- **Gioco dei piloti**: ai piloti storici della Hall of Fame e a quelli entrati dai risultati è stato aggiunto F1; d'ora in poi il gioco si aggiunge da solo anche quando un pilota entra nei risultati di una gara o nella Hall of Fame.
+
 ### 0.61.0 – 14/12/2026
 
 - **Nuovi piloti da Discord più veloci da confermare** (Race Control → Indisponibilità e assenze, "Nuovi piloti su Discord"):
