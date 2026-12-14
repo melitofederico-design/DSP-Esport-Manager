@@ -248,7 +248,11 @@ async function serverStructure(db: Db) {
 
 // Solo dal database (x-dsp-cron, azione "members_match"): propone, per ogni pilota senza Discord, il membro del
 // server più somigliante. Scrive solo le proposte (discord_member_matches): l'anagrafica la cambia un amministratore.
-async function membersMatch(db: Db) {
+// min: somiglianza minima (0.8 di norma; più bassa per una ricerca più larga, sempre solo proposte).
+// Conta anche il nome e cognome dell'anagrafica e il nome contenuto per intero (es. "NASRO" in "nasro_77").
+const squash = (t: string) => t.toLowerCase().replace(/^dsp[\s_-]*/, "").replace(/[^a-z0-9]/g, "");
+
+async function membersMatch(db: Db, min = 0.8) {
   const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
   if (!st?.channel_id) throw new Error("manca il canale delle indisponibilità");
   const ch = await discord(`/channels/${st.channel_id}`);
@@ -260,7 +264,7 @@ async function membersMatch(db: Db) {
     if (page.length < 1000) break;
     after = page[page.length - 1].user.id;
   }
-  const { data: drivers } = await db.from("drivers").select("id, nickname, registered_nickname, discord_user_id");
+  const { data: drivers } = await db.from("drivers").select("id, nickname, registered_nickname, full_name, discord_user_id");
   const { data: aliases } = await db.from("driver_aliases").select("driver_id, alias");
   const linked = new Set((drivers ?? []).map((d: { discord_user_id: string | null }) => d.discord_user_id).filter(Boolean));
   const people = members.filter((m) => !m.user?.bot && !linked.has(m.user.id)).map((m) => ({
@@ -270,15 +274,20 @@ async function membersMatch(db: Db) {
   type P = { driver_id: string; discord_user_id: string; discord_username: string; discord_display: string; score: number; matched_on: string };
   const best: P[] = [];
   for (const d of (drivers ?? []).filter((x: { discord_user_id: string | null }) => !x.discord_user_id)) {
-    const mine = [d.nickname, d.registered_nickname, ...(aliases ?? []).filter((a: { driver_id: string }) => a.driver_id === d.id).map((a: { alias: string }) => a.alias)]
+    const mine = [d.nickname, d.registered_nickname, d.full_name, ...(aliases ?? []).filter((a: { driver_id: string }) => a.driver_id === d.id).map((a: { alias: string }) => a.alias)]
       .filter((x) => x && String(x).trim().length >= 2).map(String);
     const scored = people.map((p) => {
       let s = 0, on = "";
-      for (const a of mine) for (const b of p.names) { const v = similarity(a, b); if (v > s) { s = v; on = `${a} ↔ ${b}`; } }
+      for (const a of mine) for (const b of p.names) {
+        let v = similarity(a, b);
+        const na = squash(a), nb = squash(b);
+        if (na.length >= 4 && nb.length >= 4 && (nb.includes(na) || na.includes(nb))) v = Math.max(v, 0.85);
+        if (v > s) { s = v; on = `${a} ↔ ${b}`; }
+      }
       return { p, s, on };
     }).sort((a, b) => b.s - a.s);
     const [b1, b2] = scored;
-    if (!b1 || b1.s < 0.8 || (b2 && b1.s - b2.s < 0.08)) continue;
+    if (!b1 || b1.s < min || (b2 && b1.s - b2.s < 0.08)) continue;
     best.push({ driver_id: d.id, discord_user_id: b1.p.id, discord_username: b1.p.username, discord_display: b1.p.display, score: Math.round(b1.s * 1000) / 1000, matched_on: b1.on });
   }
   // lo stesso membro proposto per più piloti: resta solo il più somigliante (a pari merito nessuno)
@@ -400,7 +409,7 @@ Deno.serve(async (req) => {
         try { return json(200, await serverStructure(db)); } catch (e) { return json(200, { error: (e as Error).message }); }
       }
       if (cb?.action === "members_match") {
-        try { return json(200, await membersMatch(db)); } catch (e) { return json(200, { error: (e as Error).message }); }
+        try { return json(200, await membersMatch(db, Number(cb.min) > 0 ? Math.max(0.5, Number(cb.min)) : 0.8)); } catch (e) { return json(200, { error: (e as Error).message }); }
       }
       return json(200, await tick(db));
     }
