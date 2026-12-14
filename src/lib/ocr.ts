@@ -471,7 +471,7 @@ async function readDspLayout(img: HTMLImageElement, w: Worker, onProgress?: (don
   const rowBox = (i: number, col: [number, number]): Box =>
     box(col[0], lay.y0 + lay.rh * i + 2, col[1], lay.y0 + lay.rh * (i + 1) - 2);
 
-  const total = lay.rows * 8 + 4;
+  const total = lay.rows * 5 + 4;
   let done = 0;
   const tick = () => onProgress?.(++done, total);
 
@@ -479,11 +479,11 @@ async function readDspLayout(img: HTMLImageElement, w: Worker, onProgress?: (don
   await w.setParameters({ tessedit_pageseg_mode: PSM_LINE, tessedit_char_whitelist: "" });
   const title = await read(w, cell(img, box(...lay.title))); tick();
   if (!/RESULT|RISULTAT|RACE|SPRINT|GARA|ROUND|GRAND|PRIX|\bGP\b|F[123]\b/i.test(title)) throw new Error(NOT_RECOGNIZED);
-  const drv: string[] = [], team: string[] = [], pen: string[] = [];
+  // colonne penalità, punti e bonus non si leggono (scelte DSP del 10/12 e 14/12/2026)
+  const drv: string[] = [], team: string[] = [];
   for (let i = 0; i < lay.rows; i++) {
     drv.push(await read(w, cell(img, rowBox(i, lay.cols.drv)))); tick();
     team.push(await read(w, cell(img, rowBox(i, lay.cols.team)))); tick();
-    pen.push(await read(w, cell(img, rowBox(i, lay.cols.pen)))); tick();
   }
   const left = await read(w, cell(img, box(...lay.foot.left))); tick();
   const right = await read(w, cell(img, box(...lay.foot.right))); tick();
@@ -499,8 +499,6 @@ async function readDspLayout(img: HTMLImageElement, w: Worker, onProgress?: (don
   const gap = await num(lay.cols.gap, "0123456789:,.+LapDNFPSQ/- ");
   const grid = await num(lay.cols.grid, "0123456789-");
   const pit = await num(lay.cols.pit, "0123456789-");
-  const pts = await num(lay.cols.pts, "0123456789");
-  const bon = await num(lay.cols.bon, "+0123456789");
   await w.setParameters({ tessedit_char_whitelist: "" });
 
   const rows: OcrRow[] = [];
@@ -512,10 +510,10 @@ async function readDspLayout(img: HTMLImageElement, w: Worker, onProgress?: (don
       team: team[i],
       grid: grid[i].replace(/\D/g, ""),
       pit: pit[i].replace(/\D/g, ""),
-      penalty: cleanPenalty(pen[i]),
+      penalty: "",
       gap: cleanGap(gap[i], i === 0),
-      points: pts[i].replace(/\D/g, ""),
-      bonus: cleanBonus(bon[i]),
+      points: "",
+      bonus: "",
     });
   }
 
@@ -549,18 +547,4 @@ function cleanGap(t: string, first: boolean): string {
   if (/^[#4*]\d/.test(s) && !/^\d{1,2}[:.,]\d/.test(s)) s = "+" + s.slice(1);
   if (/^\d/.test(s) && !s.startsWith("+")) s = "+" + s;
   return s;
-}
-function cleanBonus(t: string): string {
-  const s = t.replace(/\s/g, "");
-  if (!s || s === "4" || s === "+") return "";   // "+" da solo, letto a volte come "4"
-  const m = /(\d)$/.exec(s);
-  return m ? `+${m[1]}` : "";
-}
-// Penalità del gioco: "+5 Sec", "+10 Sec"... (la S viene letta a volte come 5: "+105ec" -> "+10 Sec")
-function cleanPenalty(t: string): string {
-  if (/DSQ/i.test(t)) return "DSQ";
-  const d = (/(\d+)/.exec(t) ?? [])[1];
-  if (!d) return "";
-  const n = d.startsWith("5") ? "5" : d.slice(0, 2);
-  return `+${n} Sec`;
 }
