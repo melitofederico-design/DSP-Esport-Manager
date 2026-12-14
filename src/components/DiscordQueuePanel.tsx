@@ -9,6 +9,14 @@ import AbsenceQueue, { useQueue } from "./AbsenceQueue";
 // dei piloti che usano il bot per la prima volta. Testo e impostazioni del bot: pagina Indisponibilità (Comunicazione).
 const NEW = "__nuovo__";
 
+// "Mario Rossi" / "Jacopo Calabrò" → nome e cognome; nickname (con numeri, _, "DSP", una sola parola) → null
+export function realName(t: string): string | null {
+  const s = t.replace(/\s+/g, " ").trim();
+  if (!/^[A-ZÀ-Ý][a-zà-ÿ']+( [A-ZÀ-Ý][a-zà-ÿ']+){1,3}$/.test(s)) return null;
+  if (/^(DSP|TST|TMR|OD|HW)\b/i.test(s)) return null;
+  return s;
+}
+
 export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; drivers: Row[] }) {
   const { can, profile } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -95,6 +103,8 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
       openWithData({ page: "registry", tab: "drivers" }, {
         link_request: id, nickname: name, games: ["f1"], licence_points: 5, active: true,
         discord_username: String(r.discord_name ?? "").trim() || null, discord_user_id: r.discord_user_id ?? null,
+        // il nome su Discord sembra "Nome Cognome": lo propone come nome e cognome (lo staff lo controlla prima di salvare)
+        ...(realName(String(r.discord_name ?? "")) ? { full_name: realName(String(r.discord_name ?? "")) } : {}),
         notes: `Creato dalla richiesta Discord del ${new Date(r.requested_at as string).toLocaleString("it-IT")}: controlla il nickname.`,
       });
       return;
