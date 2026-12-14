@@ -320,7 +320,32 @@ async function teamPicker(db: Db, customId: string) {
   return [{ type: 1, components: [{ type: 3, custom_id: customId, placeholder: "Per quale scuderia corri?",
     options: (teams as { id: string; name: string }[]).slice(0, 25).map((t) => ({ label: t.name.slice(0, 100), value: t.id })) }] }];
 }
-const TEAM_ASK = "\n\n**Per quale scuderia corri?** Sceglila qui sotto: serve allo staff per trovarti il sostituto.";
+// Piattaforma sconosciuta (scelta DSP del 14/12/2026): come la scuderia, la indica il pilota.
+const PLATFORMS = ["PC", "PlayStation", "Xbox"];
+const platformPicker = (customId: string) => [{ type: 1, components: [{ type: 3, custom_id: customId, placeholder: "Da quale piattaforma giochi?",
+  options: PLATFORMS.map((p) => ({ label: p, value: p })) }] }];
+
+// Cosa manca ancora da indicare: per una richiesta (pilota nuovo) o per un pilota collegato in una gara
+async function missingPickers(db: Db, kind: "req" | "ent", id: string, uid: string): Promise<{ components: unknown[]; ask: string[] }> {
+  const components: unknown[] = [], ask: string[] = [];
+  if (kind === "req") {
+    const { data: rq } = await db.from("discord_link_requests").select("pending_action, typed_team_id, typed_platform").eq("id", id).eq("status", "pending").maybeSingle();
+    if (!rq) return { components, ask };
+    if (rq.pending_action === "absent" && !rq.typed_team_id) { components.push(...await teamPicker(db, `dsp:team:req:${id}`)); ask.push("la scuderia"); }
+    if (!rq.typed_platform) { components.push(...platformPicker(`dsp:plat:req:${id}`)); ask.push("la piattaforma"); }
+    return { components, ask };
+  }
+  const { data: drv } = await db.from("drivers").select("id, platform").eq("discord_user_id", uid).maybeSingle();
+  if (!drv) return { components, ask };
+  const q = await queueOf(db, id).catch(() => [] as QueueRow[]);
+  const me = q.find((x) => x.driver_id === drv.id);
+  if (me?.kind === "absent" && !me.team_name) { components.push(...await teamPicker(db, `dsp:team:ent:${id}`)); ask.push("la scuderia"); }
+  if (!drv.platform) { components.push(...platformPicker(`dsp:plat:ent:${id}`)); ask.push("la piattaforma"); }
+  return { components, ask };
+}
+const askText = (ask: string[]) => ask.length
+  ? `\n\n**Indica ${ask.join(" e ")}** qui sotto: ${ask.includes("la scuderia") ? "serve allo staff per trovarti il sostituto" : "serve allo staff per l'anagrafica"}.`
+  : "";
 const later = (p: Promise<unknown>) => {
   // deno-lint-ignore no-explicit-any
   const rt = (globalThis as any).EdgeRuntime;
@@ -351,12 +376,29 @@ async function onInteraction(db: Db, it: any): Promise<Response> {
     if (error || !req) return reply("Non è stato possibile registrare la richiesta, riprova tra poco.");
     const text = `Grazie! È la prima volta: lo staff deve confermare che sei **${safe(typed)}**. ` +
       `La tua scelta (${m[1] === "abs" ? "assenza" : "disponibilità a sostituire"}) resta registrata con l'ora di adesso e comparirà in elenco appena confermata.`;
-    // assenza di un pilota che il sistema non conosce: la scuderia la indica lui (chi sostituisce corre per la scuderia dell'assente)
-    if (m[1] === "abs") return reply(text + TEAM_ASK, await teamPicker(db, `dsp:team:req:${req.id}`));
-    return reply(text);
+    // pilota che il sistema non conosce: scuderia (solo per l'assenza: chi sostituisce corre per quella dell'assente) e piattaforma
+    const miss = await missingPickers(db, "req", req.id, uid);
+    return reply(text + askText(miss.ask), miss.components);
   }
 
   if (it.type !== 3) return reply("Azione non supportata.");
+  const pm = /^dsp:plat:(req|ent):([0-9a-f-]{36})$/.exec(String(it.data?.custom_id ?? ""));
+  if (pm) {
+    const plat = String(it.data?.values?.[0] ?? "");
+    if (!UUID.test(pm[2]) || !PLATFORMS.includes(plat)) return reply("Scelta non valida.");
+    let err: string | null = null;
+    if (pm[1] === "req") {
+      const { data: rq } = await db.from("discord_link_requests").update({ typed_platform: plat, updated_at: new Date().toISOString() })
+        .eq("id", pm[2]).eq("discord_user_id", uid).eq("status", "pending").select("id").maybeSingle();
+      if (!rq) err = "La richiesta non è più in attesa: per la piattaforma scrivi allo staff.";
+    } else {
+      const { data: drv } = await db.from("drivers").select("id").eq("discord_user_id", uid).maybeSingle();
+      if (!drv) err = "Non risulti collegato a nessun pilota DSP.";
+      else ({ data: err } = await db.rpc("discord_driver_set_platform", { p_driver: drv.id, p_platform: plat }));
+    }
+    const miss = err ? { components: [], ask: [] as string[] } : await missingPickers(db, pm[1] as "req" | "ent", pm[2], uid);
+    return json(200, { type: 7, data: { content: err ?? `Piattaforma indicata: **${plat}**.${miss.ask.length ? askText(miss.ask) : " Grazie!"}`, components: miss.components, allowed_mentions: { parse: [] } } });
+  }
   const tm = /^dsp:team:(req|ent):([0-9a-f-]{36})$/.exec(String(it.data?.custom_id ?? ""));
   if (tm) {
     const team = String(it.data?.values?.[0] ?? "");
@@ -375,8 +417,9 @@ async function onInteraction(db: Db, it: any): Promise<Response> {
       else ({ data: err } = await db.rpc("discord_entry_set_team", { p_event: tm[2], p_driver: drv.id, p_team: team }));
       if (!err) later(refreshPost(db, tm[2]));
     }
-    // il messaggio con l'elenco viene sostituito dalla conferma (solo il pilota lo vede)
-    return json(200, { type: 7, data: { content: err ?? `Scuderia indicata: **${safe(t.name)}**. Grazie!`, components: [], allowed_mentions: { parse: [] } } });
+    // il messaggio con l'elenco viene sostituito dalla conferma (solo il pilota lo vede); resta ciò che manca ancora
+    const miss = err ? { components: [], ask: [] as string[] } : await missingPickers(db, tm[1] as "req" | "ent", tm[2], uid);
+    return json(200, { type: 7, data: { content: err ?? `Scuderia indicata: **${safe(t.name)}**.${miss.ask.length ? askText(miss.ask) : " Grazie!"}`, components: miss.components, allowed_mentions: { parse: [] } } });
   }
   const m = /^dsp:(abs|off|out):([0-9a-f-]{36})$/.exec(String(it.data?.custom_id ?? ""));
   if (!m || !UUID.test(m[2])) return reply("Pulsante non valido.");
@@ -416,7 +459,10 @@ async function onInteraction(db: Db, it: any): Promise<Response> {
   const where = me ? ` Sei ${me.pos}° ${me.kind === "absent" ? "tra gli assenti" : "tra chi può sostituire"}` +
     `${me.paired_nickname ? (me.kind === "absent" ? `, sostituito da ${safe(me.paired_nickname)}` : `, al posto di ${safe(me.paired_nickname)}`) : ""}.` : "";
   later(refreshPost(db, eventId));
-  if (act === "abs" && me && !me.team_name) return reply(`${done}${where}${TEAM_ASK}`, await teamPicker(db, `dsp:team:ent:${eventId}`));
+  if (act !== "out") {
+    const miss = await missingPickers(db, "ent", eventId, uid);
+    if (miss.components.length) return reply(`${done}${where}${askText(miss.ask)}`, miss.components);
+  }
   return reply(`${done}${where}`);
 }
 

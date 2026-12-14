@@ -13,6 +13,7 @@ export const EN: Record<string, string> = {
   "Nuovo pilota su Discord da confermare": "New Discord driver to confirm",
   "Scuderia indicata dal pilota: {0} (da mettere nell'iscrizione).": "Team stated by the driver: {0} (to be set in the entry).",
   "Scuderia indicata:": "Stated team:",
+  "Piattaforma indicata:": "Stated platform:",
   "Scuderia non ancora indicata": "Team not stated yet",
   "Chi segna un'assenza o si offre come sostituto senza essere ancora collegato. Apre Race Control → Indisponibilità e assenze.": "Someone marks an absence or offers to substitute without being linked yet. Opens Race Control → Unavailability and absences.",
   "Nuova richiesta di registrazione": "New registration request",

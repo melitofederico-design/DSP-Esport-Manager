@@ -108,6 +108,7 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
         discord_username: String(r.discord_name ?? "").trim() || null, discord_user_id: r.discord_user_id ?? null,
         // il nome su Discord sembra "Nome Cognome": lo propone come nome e cognome (lo staff lo controlla prima di salvare)
         ...(realName(String(r.discord_name ?? "")) ? { full_name: realName(String(r.discord_name ?? "")) } : {}),
+        ...(r.typed_platform ? { platform: String(r.typed_platform) } : {}),
         notes: `Creato dalla richiesta Discord del ${new Date(r.requested_at as string).toLocaleString("it-IT")}: controlla il nickname.` +
           (teamOf(r) ? ` Scuderia indicata dal pilota: ${teamOf(r)} (da mettere nell'iscrizione).` : ""),
       });
@@ -117,6 +118,10 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
     const { data, error } = await supabase.rpc("discord_link_decide", { p_request: id, p_driver: driver || null, p_approve: approve });
     setBusy(false);
     if (error) return show({ ok: false, text: error.message });
+    // piattaforma indicata dal pilota su Discord: va nella sua scheda solo se in anagrafica è ancora vuota
+    if (approve && r.typed_platform && driver) {
+      await supabase.from("drivers").update({ platform: String(r.typed_platform) }).eq("id", driver).is("platform", null);
+    }
     show({ ok: true, text: String(data ?? (approve ? "Collegamento confermato." : "Richiesta rifiutata.")) });
     setTick((t) => t + 1);
     if (approve) void refreshDiscord(r.pending_event as string);
@@ -171,7 +176,8 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
                     <td>{(r.discord_name as string) || r.discord_user_id}</td>
                     <td><strong>{r.typed_nickname}</strong></td>
                     <td>{r.pending_action === "absent" ? "assenza" : r.pending_action === "offer" ? "sostituire" : "—"} · {evName(r.pending_event)} · {new Date(r.requested_at as string).toLocaleString("it-IT")}
-                      {teamOf(r) ? <><br /><span className="muted">Scuderia indicata: <strong>{teamOf(r)}</strong></span></> : r.pending_action === "absent" ? <><br /><span className="muted">Scuderia non ancora indicata</span></> : null}</td>
+                      {teamOf(r) ? <><br /><span className="muted">Scuderia indicata: <strong>{teamOf(r)}</strong></span></> : r.pending_action === "absent" ? <><br /><span className="muted">Scuderia non ancora indicata</span></> : null}
+                      {r.typed_platform ? <><br /><span className="muted">Piattaforma indicata: <strong>{String(r.typed_platform)}</strong></span></> : null}</td>
                     <td><select value={choice[r.id as string] ?? (r.suggested_driver as string) ?? NEW} onChange={(e) => setChoice({ ...choice, [r.id as string]: e.target.value })}>
                       <option value="">— scegli —</option>
                       <option value={NEW}>+ Nuovo pilota in anagrafica{r.typed_nickname ? `: ${String(r.typed_nickname)}` : ""}</option>
