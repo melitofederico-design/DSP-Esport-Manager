@@ -70,19 +70,19 @@ describe("ocrRowsToLines", () => {
     expect(skipped).toEqual(["riga 4"]);
   });
 
-  it("somma i punti bonus e ignora i punti non numerici", () => {
+  it("non riporta i punti del PNG (li calcola il regolamento)", () => {
     const { lines } = ocrRowsToLines([
       row({ driver: "CarloOriglia", gap: "45:33,511", points: "25", bonus: "+1" }),
       row({ driver: "RickyRDV", gap: "+2,000", points: "18" }),
       row({ driver: "MarcoRossi", gap: "+3,000", points: "x" }),
       row({ driver: "CarloOriglia", gap: "DNF", points: "" }),
     ], dc, tc);
-    expect(lines.map((l) => l.png_points)).toEqual(["26", "18", "", ""]);
+    expect(lines.map((l) => l.png_points)).toEqual(["", "", "", ""]);
   });
 
-  it("riporta wild card e dati della riga; team sconosciuto resta vuoto", () => {
+  it("riporta wild card e dati della riga, senza la penalità; team sconosciuto resta vuoto", () => {
     const { lines } = ocrRowsToLines([row({ driver: "RickyRDV", wildCard: true, team: "Squadra Inventata", grid: "3", pit: "1", penalty: "+5s", gap: "45:00,000" })], dc, tc);
-    expect(lines[0]).toMatchObject({ role: "wild_card", team_id: "", grid: "3", pits: "1", game_penalty: "+5s", gap_text: "45:00,000" });
+    expect(lines[0]).toMatchObject({ role: "wild_card", team_id: "", grid: "3", pits: "1", game_penalty: "", gap_text: "45:00,000" });
   });
 });
 

@@ -254,16 +254,16 @@ export function ocrRowsToLines(rows: OcrRow[], driverCands: Candidate<string>[],
     if (row.pos === undefined && d.score < DRIVER_EMPTY && g?.status === "dnp") { skipped.push(`riga ${row.pos ?? i + 1}`); return; }
     const sure = d.score >= DRIVER_SURE && d.score - d.second >= DRIVER_MARGIN;
     const t = bestMatch(row.team, teamCands);
-    const raw = row.points === "" ? null : Number(row.points) + (row.bonus ? Number(row.bonus.replace("+", "")) : 0);
-    const pts = plausiblePngPoints(raw, row.pos ?? out.length + 1, g?.status);
     const driverId = sure ? (d.value ?? "") : "";
     out.push({
       driver_id: driverId,
       team_id: t.score >= TEAM_SURE ? (t.value ?? "") : "",
       // ruolo dalle iscrizioni (ufficiale / wild card / sostituto); vecchio PNG DSP: l'asterisco segna la wild card
       role: row.wildCard ? "wild_card" : (driverId && roleOf?.(driverId)) || "official",
-      gap_text: row.gap, grid: row.grid, pits: row.pit, game_penalty: row.penalty,
-      png_points: pts === null ? "" : String(pts), notes: "",
+      // penalità e punti del PNG non si riportano (scelte DSP del 10/12 e 14/12/2026): i punti li calcola il
+      // regolamento, la penalità è già dentro il distacco del gioco; restano solo da scrivere a mano se servono
+      gap_text: row.gap, grid: row.grid, pits: row.pit, game_penalty: "",
+      png_points: "", notes: "",
       read: sure ? undefined : (d === d1 && alt ? alt : name),
     });
   });
