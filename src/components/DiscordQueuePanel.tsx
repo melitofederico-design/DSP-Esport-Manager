@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
+import { realName } from "../lib/discordNames";
 import type { Row } from "./CrudPage";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
+import { openWithData } from "../lib/deepLink";
 import AbsenceQueue, { useQueue } from "./AbsenceQueue";
 
 // Assenze e sostituti da Discord (migrazione 0054): fila per gara, richieste di collegamento
 // dei piloti che usano il bot per la prima volta. Testo e impostazioni del bot: pagina Indisponibilità (Comunicazione).
+const NEW = "__nuovo__";
+
+// Scuderia che il pilota ha indicato su Discord (richieste con assenza, scelta DSP del 14/12/2026)
+const teamOf = (r: Record<string, unknown>) => ((r.typed_team as { name?: string } | null)?.name ?? null);
+
 export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; drivers: Row[] }) {
   const { can, profile } = useAuth();
   const isAdmin = profile?.role === "admin";
@@ -28,7 +35,7 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
     const [st, po, rq] = await Promise.all([
       supabase.from("availability_settings").select("*").eq("id", 1).maybeSingle(),
       supabase.from("discord_race_posts").select("*"),
-      can("drivers", "update") ? supabase.from("discord_link_requests").select("*").eq("status", "pending").order("requested_at") : Promise.resolve({ data: [] }),
+      can("drivers", "update") ? supabase.from("discord_link_requests").select("*, typed_team:teams!discord_link_requests_typed_team_id_fkey(name)").eq("status", "pending").order("requested_at") : Promise.resolve({ data: [] }),
     ]);
     setSettings((st.data ?? null) as Row | null);
     setPosts((po.data ?? []) as Row[]);
@@ -75,12 +82,40 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
     if (error) return setMsg({ ok: false, text: error.message });
     setTick((t) => t + 1); void refreshDiscord(current);
   }
+  // Il messaggio compare in cima alla pagina: sul telefono, con la tabella più in basso, non si vedeva
+  // e sembrava che "Conferma" non facesse niente (10/12/2026). Ora l'esito si mostra anche sulla riga.
+  const [rowMsg, setRowMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
   async function decide(r: Row, approve: boolean) {
-    const driver = choice[r.id as string] ?? (r.suggested_driver as string) ?? "";
-    if (approve && !driver) return setMsg({ ok: false, text: "Scegli il pilota da collegare." });
-    const { data, error } = await supabase.rpc("discord_link_decide", { p_request: r.id, p_driver: driver || null, p_approve: approve });
-    if (error) return setMsg({ ok: false, text: error.message });
-    setMsg({ ok: true, text: String(data ?? (approve ? "Collegamento confermato." : "Richiesta rifiutata.")) });
+    const id = r.id as string;
+    const show = (m: { ok: boolean; text: string }) => { setMsg(m); setRowMsg((x) => ({ ...x, [id]: m })); };
+    // senza un pilota proposto (non è in anagrafica) la scelta predefinita è "Nuovo pilota in anagrafica"
+    const driver = choice[id] ?? (r.suggested_driver as string) ?? NEW;
+    if (approve && !driver) return show({ ok: false, text: "Scegli prima il pilota nella colonna \"Pilota\" (o \"Nuovo pilota\" se non è in anagrafica)." });
+    if (approve && driver === NEW) {
+      // Pilota non ancora in anagrafica: si apre Anagrafica iscritti con la scheda già compilata con quello che
+      // si sa da Discord; al salvataggio il pilota viene collegato a questa richiesta (scelta DSP del 11/12/2026).
+      const name = String(r.typed_nickname ?? "").trim();
+      if (!can("drivers", "create")) return show({ ok: false, text: "Serve il permesso Piloti → Crea per aggiungere un pilota in anagrafica." });
+      openWithData({ page: "registry", tab: "drivers" }, {
+        link_request: id, nickname: name, games: ["f1"], licence_points: 5, active: true,
+        discord_username: String(r.discord_name ?? "").trim() || null, discord_user_id: r.discord_user_id ?? null,
+        // il nome su Discord sembra "Nome Cognome": lo propone come nome e cognome (lo staff lo controlla prima di salvare)
+        ...(realName(String(r.discord_name ?? "")) ? { full_name: realName(String(r.discord_name ?? "")) } : {}),
+        ...(r.typed_platform ? { platform: String(r.typed_platform) } : {}),
+        notes: `Creato dalla richiesta Discord del ${new Date(r.requested_at as string).toLocaleString("it-IT")}: controlla il nickname.` +
+          (teamOf(r) ? ` Scuderia indicata dal pilota: ${teamOf(r)} (da mettere nell'iscrizione).` : ""),
+      });
+      return;
+    }
+    setBusy(true);
+    const { data, error } = await supabase.rpc("discord_link_decide", { p_request: id, p_driver: driver || null, p_approve: approve });
+    setBusy(false);
+    if (error) return show({ ok: false, text: error.message });
+    // piattaforma indicata dal pilota su Discord: va nella sua scheda solo se in anagrafica è ancora vuota
+    if (approve && r.typed_platform && driver) {
+      await supabase.from("drivers").update({ platform: String(r.typed_platform) }).eq("id", driver).is("platform", null);
+    }
+    show({ ok: true, text: String(data ?? (approve ? "Collegamento confermato." : "Richiesta rifiutata.")) });
     setTick((t) => t + 1);
     if (approve) void refreshDiscord(r.pending_event as string);
   }
@@ -133,14 +168,18 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
                   <tr key={r.id as string}>
                     <td>{(r.discord_name as string) || r.discord_user_id}</td>
                     <td><strong>{r.typed_nickname}</strong></td>
-                    <td>{r.pending_action === "absent" ? "assenza" : r.pending_action === "offer" ? "sostituire" : "—"} · {evName(r.pending_event)} · {new Date(r.requested_at as string).toLocaleString("it-IT")}</td>
-                    <td><select value={choice[r.id as string] ?? (r.suggested_driver as string) ?? ""} onChange={(e) => setChoice({ ...choice, [r.id as string]: e.target.value })}>
+                    <td>{r.pending_action === "absent" ? "assenza" : r.pending_action === "offer" ? "sostituire" : "—"} · {evName(r.pending_event)} · {new Date(r.requested_at as string).toLocaleString("it-IT")}
+                      {teamOf(r) ? <><br /><span className="muted">Scuderia indicata: <strong>{teamOf(r)}</strong></span></> : r.pending_action === "absent" ? <><br /><span className="muted">Scuderia non ancora indicata</span></> : null}
+                      {r.typed_platform ? <><br /><span className="muted">Piattaforma indicata: <strong>{String(r.typed_platform)}</strong></span></> : null}</td>
+                    <td><select value={choice[r.id as string] ?? (r.suggested_driver as string) ?? NEW} onChange={(e) => setChoice({ ...choice, [r.id as string]: e.target.value })}>
                       <option value="">— scegli —</option>
+                      <option value={NEW}>+ Nuovo pilota in anagrafica{r.typed_nickname ? `: ${String(r.typed_nickname)}` : ""}</option>
                       {drivers.map((d) => <option key={d.id} value={d.id}>{d.nickname}</option>)}
                     </select>{r.suggested_driver ? <span className="muted"> (proposto: {nick(r.suggested_driver)})</span> : null}</td>
                     <td className="actions">
-                      <button className="btn small primary" onClick={() => void decide(r, true)}>Conferma</button>
-                      <button className="btn small" onClick={() => void decide(r, false)}>Rifiuta</button>
+                      <button className="btn small primary" disabled={busy} onClick={() => void decide(r, true)}>Conferma</button>
+                      <button className="btn small" disabled={busy} onClick={() => void decide(r, false)}>Rifiuta</button>
+                      {rowMsg[r.id as string] && <div className={rowMsg[r.id as string].ok ? "ok" : "alert"}>{rowMsg[r.id as string].text}</div>}
                     </td>
                   </tr>
                 ))}

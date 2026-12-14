@@ -33,7 +33,7 @@ export function Licence(ctx: Ctx) {
           </div>
         ))}
       </div>
-      <p className="small-note">Regolamento 9: 5 punti iniziali, massimo 8. A zero scatta la squalifica per il GP successivo e si riparte da 2. Ogni 2 warning della stagione: -1 punto.</p>
+      <p className="small-note">Tabella penalità 1.3: 5 punti iniziali, massimo 8. A ogni nuova Season +1 a chi era pilota ufficiale nella Season precedente. A zero si salta un GP e poi si riparte da 3. Ogni 2 warning della stagione: -1 punto.</p>
       <Msg m={msg} />
       <section className="crud">
         <div className="row between"><h3>Decisioni dei giudici <span className="muted count">{(lic.data?.decisions ?? []).length}</span></h3></div>

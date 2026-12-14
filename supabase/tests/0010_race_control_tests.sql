@@ -93,10 +93,11 @@ begin
   select licence_points into v from dsp.drivers where id = d[2];
   r := r || ((case when v = 4 then 'OK     ' else 'FALLITO' end) || ' 10 annullando un warning su 3 ne restano 2: resta -1 (' || v || ')');
 
-  -- patente a zero: squalifica al GP successivo e si riparte da 2
+  -- patente a zero: sospensione per il GP successivo; si riparte da 2 (da 3 dopo la migrazione 0072, Tabella penalità 1.3)
   insert into dsp.decisions (event_id, driver_id, licence_points, reason) values (ev, d[3], 6, 'grave');
   select o.balance, o.resets into v, n from dsp.licence_overview(se) o where o.driver_id = d[3];
-  r := r || ((case when v = 2 and n = 1 then 'OK     ' else 'FALLITO' end) || ' 11 patente azzerata: riparte da 2 e risulta 1 azzeramento (' || v || ' punti)');
+  r := r || ((case when n = 1 and v = case when position('b := 3' in pg_get_functiondef('dsp.licence_state(uuid)'::regprocedure)) > 0 then 3 else 2 end
+                  then 'OK     ' else 'FALLITO' end) || ' 11 patente azzerata: ripartenza e 1 azzeramento (' || v || ' punti)');
 
   -- massimo 8
   insert into dsp.licence_movements (driver_id, season_id, delta, kind, reason) values (d[4], se, 10, 'recharge', 'test');
