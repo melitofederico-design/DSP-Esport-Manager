@@ -4,6 +4,10 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.61.3 – 15/12/2026
+
+- **Lettura dei PNG più sicura con immagini poco nitide** (per esempio screenshot del video di Twitch): se due piloti risultano partiti dalla stessa casella in griglia, o il tempo del vincitore è sotto i 10 minuti (una cifra persa), l'app chiede all'IA e usa il suo valore quando risolve l'errore, con un avviso da controllare. Per una lettura migliore usa le immagini esportate dal gioco o gli screenshot della console o del PC.
+
 ### 0.61.2 – 15/12/2026
 
 - **Lettura dei PNG uguale sul telefono e sul computer**: sul telefono i PNG non vanno più per primi all'IA. Si leggono come sul computer, casella per casella, con l'IA che controlla solo i dubbi e il giro veloce preso dal tempo in viola: stessa precisione del computer. Sul telefono la lettura è più lenta (un PNG alla volta, qualche minuto per una gara): se hai fretta, usa il computer.
