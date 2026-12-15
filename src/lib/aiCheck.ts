@@ -20,6 +20,18 @@ export type AiRowCompact = unknown[];
 const fromCompact = (a: AiRow | AiRowCompact): AiRow =>
   Array.isArray(a) ? { pos: a[0], driver: a[1], grid: a[2], pits: a[3], best: a[4], time: a[5], points: a[6], team: a[7] } : a;
 
+// Tempo del vincitore troppo breve per una gara (meno di 10 minuti): una cifra persa, es. "4:14,475" per "44:14,475"
+export function winnerTooShort(v: string): boolean {
+  const m = /^(?:(\d{1,2}):)?(\d{1,2}):\d{2}[.,]\d{3}$/.exec(v);
+  return !!m && !m[1] && Number(m[2]) < 10;
+}
+// Numeri di griglia ripetuti nella stessa schermata (due piloti non partono dalla stessa casella)
+const repeatedGrids = (rows: OcrRow[]) => {
+  const n = new Map<string, number>();
+  rows.forEach((r) => { if (okNum(r.grid)) n.set(r.grid, (n.get(r.grid) ?? 0) + 1); });
+  return new Set([...n].filter(([, c]) => c > 1).map(([g]) => g));
+};
+
 // Quando serve l'IA: solo se la lettura sul dispositivo ha dubbi (così si risparmiano tempo e richieste,
 // che con il piano gratuito sono limitate al minuto). Restituisce i motivi; vuoto = lettura completa.
 export function needsAiCheck(rows: OcrRow[], rowsSeen: number): string[] {
@@ -34,6 +46,10 @@ export function needsAiCheck(rows: OcrRow[], rowsSeen: number): string[] {
     if (r.driver.replace(/[^A-Za-z0-9]/g, "").length < 3) why.push(`${r.pos}: nome`);
   });
   if (gapOutliers(rows.map((r) => r.gap), rows.map((r) => r.pos ?? 0)).length) why.push("distacchi fuori ordine");
+  const rep = repeatedGrids(rows);
+  if (rep.size) why.push(`griglia ripetuta (${[...rep].join(", ")})`);
+  const w = rows.find((r) => r.pos === 1);
+  if (w && winnerTooShort(w.gap)) why.push("tempo del vincitore troppo breve");
   return why;
 }
 
@@ -62,6 +78,7 @@ export function applyAiRows(ocr: OcrRow[], aiRaw: (AiRow | AiRowCompact)[], mode
   const filled: string[] = [];
   const rows = ocr.map((r) => ({ ...r }));
   const gaps = rows.map((r) => r.gap), positions = rows.map((r) => r.pos ?? 0);
+  const repeated = repeatedGrids(rows);
   rows.forEach((r, i) => {
     const a = r.pos !== undefined ? byPos.get(r.pos) : undefined;
     if (!a) return;
@@ -73,7 +90,12 @@ export function applyAiRows(ocr: OcrRow[], aiRaw: (AiRow | AiRowCompact)[], mode
       if (!ok(o) && ok(v)) { r[key] = v; filled.push(`${r.pos} ${label}`); return; }
       if (ok(o) && ok(v)) notes.push(`Posizione ${r.pos}, ${label}: OCR "${o}", IA "${v}". Controlla sul PNG.`);
     };
-    field("griglia", "grid", okNum);
+    // griglia ripetuta (es. "1" letto al posto di "15"): vale quella dell'IA se nessun altro pilota parte da lì
+    const gAi = String(a.grid ?? "");
+    if (repeated.has(String(r.grid)) && okNum(gAi) && gAi !== r.grid && !rows.some((x, j) => j !== i && x.grid === gAi)) {
+      notes.push(`Posizione ${r.pos}, griglia: letta "${r.grid}" (ripetuta), presa quella dell'IA "${gAi}". Controlla sul PNG.`);
+      r.grid = gAi;
+    } else field("griglia", "grid", okNum);
     field("soste", "pit", okNum);
     field("punti", "points", okNum);
     field("giro migliore", "best", okLap);
@@ -82,6 +104,10 @@ export function applyAiRows(ocr: OcrRow[], aiRaw: (AiRow | AiRowCompact)[], mode
     // distacco
     if (a.gap && a.gap !== r.gap) {
       if (!okTime(r.gap, first) && okTime(a.gap, first)) { r.gap = a.gap; filled.push(`${r.pos} distacco`); }
+      else if (first && winnerTooShort(r.gap) && okTime(a.gap, true) && !winnerTooShort(a.gap)) {
+        notes.push(`Tempo del vincitore: letto "${r.gap}" (troppo breve per una gara), preso quello dell'IA "${a.gap}". Controlla sul PNG.`);
+        r.gap = a.gap;
+      }
       else if (okTime(r.gap, first) && okTime(a.gap, first)) {
         const [lo, hi] = gapBounds(gaps, positions, i, []);
         const fits = (v: string) => { const ms = gapMs(v, first); return ms === null || (ms >= lo && ms <= hi); };
