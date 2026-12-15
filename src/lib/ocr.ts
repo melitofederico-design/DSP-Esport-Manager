@@ -3,7 +3,7 @@
 import type { Worker } from "tesseract.js";   // la libreria si carica solo alla prima lettura di un PNG
 import { assignPositions, awardLines, cellBoxes, findAwardColumns, findAwardPanels, gapBounds, gapMs, gapOutliers, type AwardColumn, cleanLap, cleanName, cleanTeam, cleanTime, digits, findHeader, findQualiHeader, findRows, QUALI_NAME_FROM, isPurple, isQualifyingTitle, nameStart, okLap, okNum, okTime, parsePenalty, parseTitle, qualiCellBoxes, trimInvalidTail, type QualiHeader, type Word } from "./gameTable";
 import { gpOfTitle } from "./gpMatch";
-import { aiScreenToResult, applyAiAwards, applyAiRows, needsAiCheck, type AiAwards, type AiRow } from "./aiCheck";
+import { applyAiAwards, applyAiRows, needsAiCheck, type AiAwards, type AiRow } from "./aiCheck";
 
 type Box = [number, number, number, number]; // x0, y0, x1, y1 in pixel del modello
 type Layout = {
@@ -49,7 +49,6 @@ export type OcrResult = {
   // schermata dei premi: righe di testo lette in ogni riquadro (nome del pilota, scuderia...): il pilota si sceglie dopo
   awards?: { winner: string[]; fastest: string[]; dotd: string[] };
   notes?: string[];        // avvisi del confronto con l'IA
-  aiModel?: string;        // letta dall'IA come prima lettura (Android): quale modello
 };
 
 // Secondo lettore con l'IA (funzione server "png-reader"): riceve il ritaglio come data URL JPEG
@@ -175,21 +174,6 @@ export async function readResultImage(file: File, onProgress?: (done: number, to
   } finally {
     URL.revokeObjectURL(img.src);
     giveBack(w);
-  }
-}
-
-// Prima lettura con l'IA (su Android, dove la lettura sul dispositivo è lenta): l'immagine intera va alla
-// funzione "png-reader", che riconosce la schermata e la trascrive. Errore = l'app legge sul dispositivo.
-export async function readScreenWithAi(file: File, ai: AiReader): Promise<OcrResult> {
-  const img = await loadImage(file);
-  try {
-    const r = await startAi(ai, "screen", jpeg(img, [0, 0, img.naturalWidth, img.naturalHeight], 1800));
-    if (!r.ok) throw new Error(r.error);
-    const out = aiScreenToResult(r.data, r.model);
-    if (!out) throw new Error("schermata non riconosciuta dall'IA");
-    return { ...out, aiModel: r.model };
-  } finally {
-    URL.revokeObjectURL(img.src);
   }
 }
 
