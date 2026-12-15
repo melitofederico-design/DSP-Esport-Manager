@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiScreenToResult, aiToRow, applyAiAwards, applyAiRows } from "./aiCheck";
+import { aiScreenToResult, aiToRow, applyAiAwards, applyAiRows, needsAiCheck, winnerTooShort } from "./aiCheck";
 import type { OcrRow } from "./ocr";
 
 const row = (o: Partial<OcrRow>): OcrRow => ({ driver: "", wildCard: false, team: "", grid: "", pit: "", penalty: "", gap: "", points: "", bonus: "", ...o });
@@ -117,5 +117,29 @@ describe("aiScreenToResult (schermata intera letta dall'IA, prima lettura su And
     expect(aiScreenToResult({ type: "other" }, "G")).toBeNull();
     expect(aiScreenToResult({ type: "race", rows: [] }, "G")).toBeNull();
     expect(aiScreenToResult({ type: "awards", winner: "", dotd: "" }, "G")).toBeNull();
+  });
+});
+
+describe("griglia ripetuta e tempo del vincitore (lettura dal telefono, Suzuka 14/12/2026)", () => {
+  const row = (pos: number, grid: string, gap: string, best = "1:31,000") =>
+    ({ pos, driver: `Pilota${pos}`, wildCard: false, team: "", grid, pit: "2", penalty: "", gap, points: "", bonus: "", best });
+  it("chiama l'IA per una griglia ripetuta o un vincitore in meno di 10 minuti", () => {
+    expect(needsAiCheck([row(1, "1", "4:14,475"), row(2, "4", "+8,925")], 2)).toEqual(["tempo del vincitore troppo breve"]);
+    expect(needsAiCheck([row(12, "1", "+1:03,013"), row(16, "1", "DNF"), row(17, "19", "DNF")], 3)).toEqual(["griglia ripetuta (1)"]);
+    expect(winnerTooShort("44:14,475")).toBe(false);
+    expect(winnerTooShort("1:02:14,475")).toBe(false);
+  });
+  it("prende dall'IA la griglia ripetuta e il tempo del vincitore troppo breve", () => {
+    const { rows } = applyAiRows(
+      [row(1, "1", "4:14,475"), row(12, "1", "+1:03,013"), row(16, "1", "DNF")],
+      [[1, "Pilota1", 1, 2, "1:30,430", "44:14,475", null], [12, "Pilota12", 15, 3, "1:31,307", "+1:03,013", null], [16, "Pilota16", 11, 2, "1:31,308", "RIT", null]],
+      "Groq");
+    expect(rows.map((r) => r.grid)).toEqual(["1", "15", "11"]);
+    expect(rows[0].gap).toBe("44:14,475");
+  });
+  it("non tocca la griglia se il numero dell'IA è già di un altro pilota", () => {
+    const { rows } = applyAiRows([row(2, "4", "+1,000"), row(3, "4", "+2,000"), row(4, "6", "+3,000")],
+      [[2, "Pilota2", 4, 2, "", "+1,000", null], [3, "Pilota3", 6, 2, "", "+2,000", null]], "Groq");
+    expect(rows.map((r) => r.grid)).toEqual(["4", "4", "6"]);
   });
 });
