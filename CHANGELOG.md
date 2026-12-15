@@ -4,6 +4,10 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.61.2 – 15/12/2026
+
+- **Lettura dei PNG uguale sul telefono e sul computer**: sul telefono i PNG non vanno più per primi all'IA. Si leggono come sul computer, casella per casella, con l'IA che controlla solo i dubbi e il giro veloce preso dal tempo in viola: stessa precisione del computer. Sul telefono la lettura è più lenta (un PNG alla volta, qualche minuto per una gara): se hai fretta, usa il computer.
+
 ### 0.61.1 – 14/12/2026
 
 - **Lettura dei PNG senza penalità**: la colonna delle penalità del gioco non si legge più, "Pen. gioco" resta vuota e si scrive a mano solo se serve (il distacco del gioco comprende già la penalità). Nella schermata DSP non si leggono più nemmeno i punti: li calcola il regolamento. Lettura un po' più veloce.
