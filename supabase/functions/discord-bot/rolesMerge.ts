@@ -98,11 +98,12 @@ export function planMerge(guildId: string, roles: Role[], channels: Channel[], m
       return aff.map((m, i) => channelPerms(guildId, afterBase[i], m.id, after(m), list));
     };
     const rel = relevant(ch.type);
-    // costo: perdere un permesso o vedere un canale prima nascosto pesa molto; guadagnare altro poco
+    // costo: nessuno deve perdere un permesso (peso enorme: se serve si concede a tutti); vedere un canale prima
+    // nascosto pesa di più di un permesso in più (scelta DSP del 19/12/2026 per comunicati-f1 e calendari-f1)
     const count = (eff: bigint[], b: bigint) => eff.reduce((n, v, i) => {
       if (!(rel & b)) return n;
       const lost = before[i] & ~v & b, gain = v & ~before[i] & b;
-      return n + (lost ? 100 : 0) + (gain ? (b === VIEW ? 100 : 1) : 0);
+      return n + (lost ? 100000 : 0) + (gain ? (b === VIEW ? 100 : 1) : 0);
     }, 0);
     // prima "Vedere canale" (senza, il resto non conta), poi gli altri permessi
     for (const [, b] of [BITS[0], ...BITS.slice(1)]) {

@@ -20,11 +20,12 @@ Deno.test("canale nascosto a tutti tranne ai piloti F1: il nuovo ruolo lo rende 
   assertEquals(p.affected, 3);
 });
 
-Deno.test("solo i PC lo vedono: la differenza inevitabile viene segnalata", () => {
+Deno.test("solo i PC lo vedono: nessuno perde niente, il canale lo vedono tutti (chi non lo vedeva lo guadagna)", () => {
   const ow = [{ id: G, type: 0, allow: "0", deny: VIEW.toString() }, { id: "pc", type: 0, allow: VIEW.toString(), deny: "0" }];
   const p = planMerge(G, roles, [{ id: "c2", name: "academy-pc", type: 0, permission_overwrites: ow }], members, ["pc", "xb", "ps"]);
   assertEquals(p.diffs.length, 1);
-  assertEquals(p.diffs[0].members, 1);
+  assertEquals(p.diffs[0].members, 2);          // xbox e ps ora lo vedono
+  assertEquals(p.diffs[0].lost, []);            // nessuno perde niente
 });
 
 Deno.test("permessi effettivi: un ruolo che concede vince sul divieto di un altro ruolo", () => {
