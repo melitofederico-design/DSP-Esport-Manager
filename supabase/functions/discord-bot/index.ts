@@ -9,6 +9,7 @@
 //   e "post" (pubblica subito il messaggio della settimana della gara).
 // Il bot scrive con il token DISCORD_BOT_TOKEN (secret). Nei messaggi solo nickname e team.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { basePerms, channelPerms, names as permNamesOf, planMerge, relevant, type Role } from "./rolesMerge.ts";
 import { addDays, buildWeekMessage, type Texts, mondayOf, type EventInfo, planPosts, type QueueRow, type Race, ROME, safe, similarity, verifyDiscord, type WeekItem } from "./logic.ts";
 
 const cors = {
@@ -244,6 +245,185 @@ async function serverStructure(db: Db) {
     senza_categoria: channels.filter((c) => c.type !== 4 && !c.parent_id).sort((a, b) => a.position - b.position).map(shape),
     categorie: cats.map((k) => ({ ...shape(k), canali: channels.filter((c) => c.parent_id === k.id).sort((a, b) => a.position - b.position).map(shape) })),
   };
+}
+
+// Solo dal database (x-dsp-cron, azione "roles_merge_plan"): PROVA A SECCO, sola lettura (richiesta DSP del 19/12/2026).
+// Calcola come unire i ruoli indicati (es. "Pilota F1 PC/Xbox/PS") in uno nuovo senza che i membri notino differenze:
+// permessi del server e dei canali del nuovo ruolo, e le eventuali differenze inevitabili. Non cambia niente.
+async function rolesMergePlan(db: Db, oldNames: string[]) {
+  const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
+  if (!st?.channel_id) throw new Error("manca il canale delle indisponibilità");
+  const ch = await discord(`/channels/${st.channel_id}`);
+  const g = ch.guild_id as string;
+  const roles = (await discord(`/guilds/${g}/roles`)) as { id: string; name: string; permissions: string; position: number }[];
+  const norm = (s: string) => s.trim().toLowerCase();
+  const old = oldNames.map((n) => roles.find((r) => norm(r.name) === norm(n)));
+  if (old.some((r) => !r)) throw new Error(`ruoli non trovati: ${oldNames.filter((_, i) => !old[i]).join(", ")}`);
+  // deno-lint-ignore no-explicit-any
+  const members: any[] = [];
+  for (let after = "0"; ;) {
+    const page = await discord(`/guilds/${g}/members?limit=1000&after=${after}`);
+    members.push(...page);
+    if (page.length < 1000) break;
+    after = page[page.length - 1].user.id;
+  }
+  const channels = await discord(`/guilds/${g}/channels`);
+  const ids = old.map((r) => r!.id);
+  const plan = planMerge(g, roles, channels, members.map((m) => ({ id: String(m.user.id), roles: m.roles ?? [] })), ids);
+  const me = await discord(`/users/@me`);
+  const mine = members.find((m) => m.user.id === me.id);
+  const myTop = Math.max(0, ...roles.filter((r) => mine?.roles?.includes(r.id)).map((r) => r.position));
+  const myPerms = roles.filter((r) => r.id === g || mine?.roles?.includes(r.id)).reduce((a, r) => a | BigInt(r.permissions), 0n);
+  return {
+    vecchi_ruoli: old.map((r) => ({ nome: r!.name, posizione: r!.position, membri: members.filter((m) => m.roles?.includes(r!.id)).length })),
+    membri_interessati: plan.affected, con_piu_ruoli: plan.multi,
+    permessi_server_nuovo_ruolo: permNamesOf(BigInt(plan.rolePerms)),
+    canali_con_vecchie_impostazioni: plan.oldOverwriteChannels,
+    impostazioni_nuovo_ruolo: plan.overwrites.map((o) => ({ canale: o.name, consente: permNamesOf(BigInt(o.allow)), nega: permNamesOf(BigInt(o.deny)) })),
+    differenze_server: plan.serverDiffs,
+    differenze_canali: plan.diffs.map((d) => ({ canale: d.name, membri: d.members, guadagnano: d.gained, perdono: d.lost })),
+    bot: { posizione_ruolo: myTop, sopra_ai_vecchi: old.every((r) => r!.position < myTop),
+      amministratore: (myPerms & 8n) !== 0n, gestire_ruoli: (myPerms & (1n << 28n)) !== 0n, gestire_canali: (myPerms & (1n << 4n)) !== 0n },
+  };
+}
+
+// ---------------------------------------------------------------- unione dei ruoli: esecuzione a passi
+// Solo dal database (x-dsp-cron, azione "roles_merge", con "step"). Ogni passo si può ripetere e riprende da dove era
+// rimasto (i membri si fanno a gruppi, entro ~100 secondi per chiamata). Ordine: start → channels → members → verify →
+// cleanup_members → cleanup_channels. "rollback" rimette tutto come nella fotografia di partenza e toglie il nuovo ruolo.
+// I vecchi ruoli NON vengono cancellati (si fa a mano quando si è sicuri). Ogni modifica ha un motivo nel registro di Discord.
+const REASON = { "X-Audit-Log-Reason": encodeURIComponent("DSP: unione ruoli Pilota F1 (richiesta staff)") };
+async function dcall(path: string, init: RequestInit = {}) {
+  const token = Deno.env.get("DISCORD_BOT_TOKEN");
+  if (!token) throw new Error("manca il secret DISCORD_BOT_TOKEN");
+  for (let i = 0; i < 6; i++) {
+    const r = await fetch(`${API}${path}`, { ...init, headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json", ...REASON } });
+    if (r.status === 429) { const b = await r.json().catch(() => ({})); await new Promise((ok) => setTimeout(ok, Math.ceil((b?.retry_after ?? 1) * 1000) + 100)); continue; }
+    const body = r.status === 204 ? {} : await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`Discord ${r.status}${body?.message ? `: ${body.message}` : ""} (${init.method ?? "GET"} ${path.split("/").slice(0, 3).join("/")})`);
+    return body;
+  }
+  throw new Error("Discord: troppe richieste, riprova tra poco");
+}
+async function guildState(g: string) {
+  const roles = (await discord(`/guilds/${g}/roles`)) as (Role & { color: number; hoist: boolean; mentionable: boolean })[];
+  // deno-lint-ignore no-explicit-any
+  const members: any[] = [];
+  for (let after = "0"; ;) {
+    const page = await discord(`/guilds/${g}/members?limit=1000&after=${after}`);
+    members.push(...page);
+    if (page.length < 1000) break;
+    after = page[page.length - 1].user.id;
+  }
+  // deno-lint-ignore no-explicit-any
+  const channels = (await discord(`/guilds/${g}/channels`)) as any[];
+  return { roles, members: members.map((m) => ({ id: String(m.user.id), roles: (m.roles ?? []) as string[] })), channels };
+}
+
+async function rolesMerge(db: Db, step: string, oldNames: string[], newName: string) {
+  const started = Date.now();
+  const inTime = () => Date.now() - started < 100_000;
+  const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
+  const g = String((await discord(`/channels/${st?.channel_id}`)).guild_id);
+  const { data: open } = await db.from("discord_role_merges").select("*").not("step", "in", "(finito,annullato)").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const save = async (id: string, fields: Record<string, unknown>, line: string) => {
+    const { data: cur } = await db.from("discord_role_merges").select("log").eq("id", id).single();
+    await db.from("discord_role_merges").update({ ...fields, updated_at: new Date().toISOString(), log: [...(cur?.log ?? []), `${new Date().toISOString()} ${line}`] }).eq("id", id);
+  };
+  if (step === "status") return open ?? { nessuna_unione_in_corso: true };
+
+  if (step === "start") {
+    if (open) return { gia_in_corso: open.id, passo: open.step };
+    if (!newName.trim() || oldNames.length < 2) throw new Error("servono il nome del nuovo ruolo e almeno due ruoli da unire");
+    const { roles, members, channels } = await guildState(g);
+    const norm = (x: string) => x.trim().toLowerCase();
+    const old = oldNames.map((n) => roles.find((r) => norm(r.name) === norm(n)));
+    if (old.some((r) => !r)) throw new Error(`ruoli non trovati: ${oldNames.filter((_, i) => !old[i]).join(", ")}`);
+    if (roles.some((r) => norm(r.name) === norm(newName))) throw new Error(`esiste già un ruolo "${newName}"`);
+    const oldIds = old.map((r) => r!.id);
+    const plan = planMerge(g, roles, channels, members, oldIds);
+    if (plan.diffs.some((d) => d.lost.length)) throw new Error("la prova a secco segnala permessi persi: mi fermo");
+    const snapshot = {
+      members: Object.fromEntries(members.filter((m) => m.roles.some((r) => oldIds.includes(r))).map((m) => [m.id, m.roles.filter((r) => oldIds.includes(r))])),
+      overwrites: channels.flatMap((c) => (c.permission_overwrites ?? []).filter((o: { type: number; id: string }) => o.type === 0 && oldIds.includes(o.id))
+        .map((o: { id: string; allow: string; deny: string }) => ({ channel: c.id, role: o.id, allow: o.allow, deny: o.deny }))),
+      plan: plan.overwrites,
+    };
+    const main = old.slice().sort((a, b) => members.filter((m) => m.roles.includes(b!.id)).length - members.filter((m) => m.roles.includes(a!.id)).length)[0]!;
+    const created = await dcall(`/guilds/${g}/roles`, { method: "POST", body: JSON.stringify({
+      name: newName, permissions: plan.rolePerms, color: main.color, hoist: old.some((r) => r!.hoist), mentionable: old.some((r) => r!.mentionable) }) });
+    const top = Math.max(...old.map((r) => r!.position));
+    await dcall(`/guilds/${g}/roles`, { method: "PATCH", body: JSON.stringify([{ id: created.id, position: top + 1 }]) });
+    const { data: row } = await db.from("discord_role_merges").insert({ new_name: newName, old_names: oldNames, guild_id: g, new_role_id: created.id,
+      old_role_ids: oldIds, snapshot, step: "ruolo creato", log: [`${new Date().toISOString()} creato il ruolo ${newName}`] }).select("id").single();
+    return { creato: created.id, unione: row?.id, membri: Object.keys(snapshot.members).length, canali: plan.overwrites.length };
+  }
+
+  if (!open) throw new Error("nessuna unione in corso: prima il passo start");
+  const newId = String(open.new_role_id), oldIds = open.old_role_ids as string[];
+  const snap = open.snapshot as { members: Record<string, string[]>; overwrites: { channel: string; role: string; allow: string; deny: string }[]; plan: { channel: string; allow: string; deny: string }[] };
+
+  if (step === "channels") {
+    for (const o of snap.plan) await dcall(`/channels/${o.channel}/permissions/${newId}`, { method: "PUT", body: JSON.stringify({ type: 0, allow: o.allow, deny: o.deny }) });
+    await save(open.id, { step: "canali pronti" }, `impostazioni del nuovo ruolo in ${snap.plan.length} canali`);
+    return { canali: snap.plan.length };
+  }
+  // i vecchi ruoli si tolgono solo dopo la verifica, le loro impostazioni dei canali solo dopo i membri
+  if (step === "cleanup_members" && !/^(verificato|vecchi ruoli tolti)/.test(open.step)) throw new Error(`prima la verifica (passo attuale: ${open.step})`);
+  if (step === "cleanup_channels" && open.step !== "membri ripuliti") throw new Error(`prima vanno tolti i vecchi ruoli ai membri (passo attuale: ${open.step})`);
+  if (step === "members" || step === "cleanup_members" || step === "rollback") {
+    const { members } = await guildState(g);
+    const now = new Map(members.map((m) => [m.id, m.roles]));
+    let done = 0, left = 0, gone = 0;
+    for (const [uid, had] of Object.entries(snap.members)) {
+      const roles = now.get(uid);
+      if (!roles) { gone++; continue; }                       // uscito dal server nel frattempo
+      const todo = step === "members" ? (roles.includes(newId) ? [] : [["PUT", newId]])
+        : step === "cleanup_members" ? (roles.includes(newId) ? oldIds.filter((r) => roles.includes(r)).map((r) => ["DELETE", r]) : [])
+        : had.filter((r) => !roles.includes(r)).map((r) => ["PUT", r]);
+      if (!todo.length) continue;
+      if (!inTime()) { left++; continue; }
+      for (const [method, r] of todo) await dcall(`/guilds/${g}/members/${uid}/roles/${r}`, { method });
+      done++;
+    }
+    if (step === "rollback" && !left) {
+      for (const o of snap.overwrites) await dcall(`/channels/${o.channel}/permissions/${o.role}`, { method: "PUT", body: JSON.stringify({ type: 0, allow: o.allow, deny: o.deny }) });
+      await dcall(`/guilds/${g}/roles/${newId}`, { method: "DELETE" }).catch(() => null);
+      await save(open.id, { step: "annullato" }, `ripristinati ${done} membri e ${snap.overwrites.length} impostazioni; tolto il nuovo ruolo`);
+      return { annullato: true, membri: done, usciti: gone };
+    }
+    const label = step === "members" ? "nuovo ruolo dato" : step === "cleanup_members" ? "vecchi ruoli tolti" : "ripristino";
+    await save(open.id, { step: left ? `${label}: in corso` : step === "members" ? "membri pronti" : step === "cleanup_members" ? "membri ripuliti" : open.step }, `${label} a ${done} membri, ne restano ${left}`);
+    return { fatti: done, restano: left, usciti: gone };
+  }
+  if (step === "verify") {
+    // permessi di oggi (vecchi + nuovo ruolo) contro quelli che resteranno togliendo i vecchi: nessuno deve perdere niente
+    const { roles, members, channels } = await guildState(g);
+    const rmap = new Map(roles.map((r) => [r.id, r]));
+    const aff = members.filter((m) => m.roles.some((r) => oldIds.includes(r)));
+    const lost: Record<string, number> = {};
+    let noNew = 0;
+    for (const m of aff) {
+      if (!m.roles.includes(newId)) { noNew++; continue; }
+      const after = m.roles.filter((r) => !oldIds.includes(r));
+      const b0 = basePerms(g, rmap, m.roles), b1 = basePerms(g, rmap, after);
+      for (const c of channels) {
+        const ow = c.permission_overwrites ?? [];
+        const ow1 = ow.filter((o: { type: number; id: string }) => !(o.type === 0 && oldIds.includes(o.id)));
+        const l = channelPerms(g, b0, m.id, m.roles, ow) & ~channelPerms(g, b1, m.id, after, ow1) & relevant(c.type);
+        if (l) lost[c.name] = (lost[c.name] ?? 0) + 1;
+      }
+    }
+    const ok = !noNew && !Object.keys(lost).length;
+    await save(open.id, ok ? { step: "verificato" } : {}, ok ? "verifica: nessuno perde permessi" : `verifica NON superata: ${noNew} senza nuovo ruolo, canali ${JSON.stringify(lost)}`);
+    return { ok, senza_nuovo_ruolo: noNew, canali_con_perdite: lost };
+  }
+  if (step === "cleanup_channels") {
+    for (const o of snap.overwrites) await dcall(`/channels/${o.channel}/permissions/${o.role}`, { method: "DELETE" }).catch((e) => { if (!String(e).includes("404")) throw e; });
+    await save(open.id, { step: "finito" }, `tolte ${snap.overwrites.length} impostazioni dei vecchi ruoli dai canali; i vecchi ruoli restano (vuoti) finché lo staff non li cancella`);
+    return { tolte: snap.overwrites.length };
+  }
+  throw new Error(`passo sconosciuto: ${step}`);
 }
 
 // Solo dal database (x-dsp-cron, azione "members_match"): propone, per ogni pilota senza Discord, il membro del
@@ -489,6 +669,14 @@ Deno.serve(async (req) => {
       const cb = await req.json().catch(() => ({}));
       if (cb?.action === "server_structure") {
         try { return json(200, await serverStructure(db)); } catch (e) { return json(200, { error: (e as Error).message }); }
+      }
+      if (cb?.action === "roles_merge_plan") {
+        const list = Array.isArray(cb.roles) ? cb.roles.map(String).slice(0, 10) : [];
+        try { return json(200, await rolesMergePlan(db, list)); } catch (e) { return json(200, { error: (e as Error).message }); }
+      }
+      if (cb?.action === "roles_merge") {
+        const list = Array.isArray(cb.roles) ? cb.roles.map(String).slice(0, 10) : [];
+        try { return json(200, await rolesMerge(db, String(cb.step ?? "status"), list, String(cb.new_name ?? "").slice(0, 100))); } catch (e) { return json(200, { error: (e as Error).message }); }
       }
       if (cb?.action === "members_match") {
         try { return json(200, await membersMatch(db, Number(cb.min) > 0 ? Math.max(0.5, Number(cb.min)) : 0.8)); } catch (e) { return json(200, { error: (e as Error).message }); }
