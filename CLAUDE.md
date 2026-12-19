@@ -61,7 +61,7 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
 
 - Si pubblicano con lo strumento Supabase `deploy_edge_function` (file completo).
 - `verify_jwt`: **true** per `race-control-ai`, `png-reader`, `discord-post`, `admin-users`; **false** per tutte le altre
-  (`twitch`, `discord-bot`, `lmu-sync`, `segnalazioni-sync`, `calendario`, `registrazione`, `aggiornamenti`, `auth-bridge`, `push`:
+  (`twitch`, `discord-bot`, `lmu-sync`, `segnalazioni-sync`, `calendario`, `registrazione`, `aggiornamenti`, `auth-bridge`, `push`, `iscrizioni-sync`:
   si autenticano da sole). Non cambiarlo.
 - Prima: `deno check` (in questo ambiente `esm.sh` può essere bloccato: usa una import map che lo
   rimanda a `npm:@supabase/supabase-js@2`). Dopo: controlla nei log di Supabase le prime chiamate.
@@ -103,5 +103,10 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   riceve **+1** da solo, una volta sola, **solo chi era pilota ufficiale nella Season precedente** (non wild card né
   sostituti; `dsp.season_started_recharge`, migrazione 0073). La tabella è in `dsp.regulations` (chiave `penalita`)
   e la legge l'IA di Race Control; i punti 9.2 e 9.3 del Regolamento Campionati sono allineati.
+- **Iscrizioni dal modulo Google** (scelta DSP del 19/12/2026, migrazione 0079): la funzione `iscrizioni-sync` legge ogni
+  15 minuti il foglio delle risposte (id in `dsp.signup_settings`, **mai nel codice**: il repository è pubblico e il foglio
+  contiene email e telefoni) e `dsp.signups_import` confronta ogni risposta con l'anagrafica (email, telefono, Discord, ID EA,
+  nome e cognome): un solo pilota → aggiornato; nessuno → pilota nuovo aggiunto da solo; più piloti → "da verificare", nessuna
+  modifica. Chi si iscrive come staff o indica un ruolo va in `dsp.staff_members` (Amministrazione → Staff e iscrizioni).
 - I controlli sportivi sono avvisi, mai blocchi; gli amministratori possono correggere tutto a mano.
 - L'IA di Race Control propone soltanto: la decisione la registra sempre un giudice.
