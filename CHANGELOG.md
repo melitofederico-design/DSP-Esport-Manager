@@ -4,6 +4,14 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.62.0 – 19/12/2026
+
+- **Season 2 in calendario**: 11 round dal Bahrain (8 febbraio) al Canada (17 maggio), F1 il lunedì e F2 il mercoledì alle 22:15, gare Sprint in Austria e Belgio, i due Pre Season Test, le pause e il Pre Season Show del 1° febbraio. La stagione è in bozza: diventa quella attiva quando lo staff lo decide.
+- **Amministrazione → Staff e iscrizioni** (solo amministratori):
+  - **Staff**: l'elenco di chi aiuta DSP, con i ruoli. Si può aggiungere e modificare a mano; chi si iscrive come staff nel modulo della stagione viene aggiunto da solo.
+  - **Iscrizioni dal modulo**: le risposte del modulo Google d'iscrizione, controllate da sole ogni 15 minuti. Per ognuna l'app cerca il pilota per email, telefono, Discord, ID EA e nome e cognome: se lo trova aggiorna la sua scheda, se non trova nessuno lo aggiunge all'anagrafica, se ci sono più piloti possibili la segna "da verificare". Con "Importa adesso" il controllo parte subito.
+- **Discord**: i ruoli dei piloti sono stati uniti in "Pilota F1" e "Pilota Academy F1".
+
 ### 0.61.3 – 15/12/2026
 
 - **Lettura dei PNG più sicura con immagini poco nitide** (per esempio screenshot del video di Twitch): se due piloti risultano partiti dalla stessa casella in griglia, o il tempo del vincitore è sotto i 10 minuti (una cifra persa), l'app chiede all'IA e usa il suo valore quando risolve l'errore, con un avviso da controllare. Per una lettura migliore usa le immagini esportate dal gioco o gli screenshot della console o del PC.
