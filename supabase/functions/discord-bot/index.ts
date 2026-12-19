@@ -426,6 +426,43 @@ async function rolesMerge(db: Db, step: string, oldNames: string[], newName: str
   throw new Error(`passo sconosciuto: ${step}`);
 }
 
+// Solo dal database (x-dsp-cron, azione "roles_overlap"): chi ha insieme il ruolo da tenere e quello da togliere
+// (es. "Pilota F1" e "Pilota Academy F1", richiesta DSP del 19/12/2026). Senza "apply" è sola lettura: conta i membri e,
+// canale per canale, cosa perderebbero togliendo il secondo ruolo. Con "apply" toglie il ruolo solo se nessuno perde niente.
+async function rolesOverlap(db: Db, keepName: string, dropName: string, apply: boolean) {
+  const started = Date.now();
+  const inTime = () => Date.now() - started < 100_000;
+  const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
+  const g = String((await discord(`/channels/${st?.channel_id}`)).guild_id);
+  const { roles, members, channels } = await guildState(g);
+  const norm = (x: string) => x.trim().toLowerCase();
+  const keep = roles.find((r) => norm(r.name) === norm(keepName)), drop = roles.find((r) => norm(r.name) === norm(dropName));
+  if (!keep || !drop) throw new Error("ruoli non trovati");
+  const rmap = new Map(roles.map((r) => [r.id, r]));
+  const both = members.filter((m) => m.roles.includes(keep.id) && m.roles.includes(drop.id));
+  const lost: Record<string, number> = {};
+  for (const m of both) {
+    const after = m.roles.filter((r) => r !== drop.id);
+    const b0 = basePerms(g, rmap, m.roles), b1 = basePerms(g, rmap, after);
+    for (const c of channels) {
+      const ow = c.permission_overwrites ?? [];
+      const l = channelPerms(g, b0, m.id, m.roles, ow) & ~channelPerms(g, b1, m.id, after, ow) & relevant(c.type);
+      if (l) { const k = `${c.name} (${permNamesOf(l).join(", ")})`; lost[k] = (lost[k] ?? 0) + 1; }
+    }
+  }
+  const nDrop = members.filter((m) => m.roles.includes(drop.id)).length, nKeep = members.filter((m) => m.roles.includes(keep.id)).length;
+  const out = { con_entrambi: both.length, solo_da_togliere: nDrop - both.length, solo_da_tenere: nKeep - both.length, perdite: lost };
+  if (!apply) return out;
+  if (Object.keys(lost).length) throw new Error("ci sono perdite: non tolgo niente");
+  let done = 0, left = 0;
+  for (const m of both) {
+    if (!inTime()) { left++; continue; }
+    await dcall(`/guilds/${g}/members/${m.id}/roles/${drop.id}`, { method: "DELETE" });
+    done++;
+  }
+  return { ...out, tolti: done, restano: left };
+}
+
 // Solo dal database (x-dsp-cron, azione "members_match"): propone, per ogni pilota senza Discord, il membro del
 // server più somigliante. Scrive solo le proposte (discord_member_matches): l'anagrafica la cambia un amministratore.
 // min: somiglianza minima (0.8 di norma; più bassa per una ricerca più larga, sempre solo proposte).
@@ -677,6 +714,9 @@ Deno.serve(async (req) => {
       if (cb?.action === "roles_merge") {
         const list = Array.isArray(cb.roles) ? cb.roles.map(String).slice(0, 10) : [];
         try { return json(200, await rolesMerge(db, String(cb.step ?? "status"), list, String(cb.new_name ?? "").slice(0, 100))); } catch (e) { return json(200, { error: (e as Error).message }); }
+      }
+      if (cb?.action === "roles_overlap") {
+        try { return json(200, await rolesOverlap(db, String(cb.keep ?? ""), String(cb.drop ?? ""), cb.apply === true)); } catch (e) { return json(200, { error: (e as Error).message }); }
       }
       if (cb?.action === "members_match") {
         try { return json(200, await membersMatch(db, Number(cb.min) > 0 ? Math.max(0.5, Number(cb.min)) : 0.8)); } catch (e) { return json(200, { error: (e as Error).message }); }
