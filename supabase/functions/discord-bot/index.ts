@@ -451,7 +451,16 @@ async function rolesOverlap(db: Db, keepName: string, dropName: string, apply: b
     }
   }
   const nDrop = members.filter((m) => m.roles.includes(drop.id)).length, nKeep = members.filter((m) => m.roles.includes(keep.id)).length;
-  const out = { con_entrambi: both.length, solo_da_togliere: nDrop - both.length, solo_da_tenere: nKeep - both.length, perdite: lost };
+  // chi sono (solo se pochi): nome sul server e pilota DSP collegato, per lo staff
+  const elenco: { discord: string; pilota_dsp: string | null }[] = [];
+  if (both.length <= 30) {
+    for (const m of both) {
+      const mm = await discord(`/guilds/${g}/members/${m.id}`);
+      const { data: d } = await db.from("drivers").select("nickname").eq("discord_user_id", m.id).maybeSingle();
+      elenco.push({ discord: String(mm.nick ?? mm.user?.global_name ?? mm.user?.username ?? "?"), pilota_dsp: d?.nickname ?? null });
+    }
+  }
+  const out = { con_entrambi: both.length, elenco, solo_da_togliere: nDrop - both.length, solo_da_tenere: nKeep - both.length, perdite: lost };
   if (!apply) return out;
   if (Object.keys(lost).length) throw new Error("ci sono perdite: non tolgo niente");
   let done = 0, left = 0;
