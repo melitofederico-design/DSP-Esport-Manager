@@ -4,6 +4,12 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.62.1 – 20/12/2026
+
+- **Special events Le Mans Ultimate**: gli orari di partenza si vedono direttamente sulla scheda dell'evento (per esempio "Ven, Sab, Dom · 04:00 10:00 14:00 18:00 23:00"), in ora italiana. Per gli eventi non ancora annunciati c'è scritto "Orari non ancora pubblicati".
+- **Disegno dei circuiti aggiornato**: al posto dell'ovale ora ci sono le sagome vere di tutti i circuiti di Le Mans Ultimate, anche quelli dei DLC (Watkins Glen, Indianapolis, Daytona, Laguna Seca, Road Atlanta, Long Beach, Sebring, Fuji, Le Mans), e di Imola, Barcellona, Le Castellet, Austin, Montreal, Marina Bay, Spielberg, Budapest, Las Vegas, Città del Messico, Mugello, Shanghai e Monaco (utili anche per la Season 2). I disegni arrivano dai dati di OpenStreetMap (© OpenStreetMap contributors) e dal progetto open-source "f1-circuits" (licenza MIT).
+- **Correzione**: il Gran Premio di Spagna non prende più il disegno di Spa.
+
 ### 0.62.0 – 19/12/2026
 
 - **Season 2 in calendario**: 11 round dal Bahrain (8 febbraio) al Canada (17 maggio), F1 il lunedì e F2 il mercoledì alle 22:15, gare Sprint in Austria e Belgio, i due Pre Season Test, le pause e il Pre Season Show del 1° febbraio. La stagione è in bozza: diventa quella attiva quando lo staff lo decide.
