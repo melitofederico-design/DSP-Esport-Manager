@@ -2,6 +2,11 @@
 // I dati inseriti dallo staff (nomi, note, decisioni, regolamenti) NON si traducono.
 // Per aggiungere un testo: copia la frase italiana com'è nell'app e scrivi l'inglese.
 export const EN: Record<string, string> = {
+  "Autodromo Enzo e Dino Ferrari (Imola)": "Autodromo Enzo e Dino Ferrari (Imola)",
+  "Circuit Paul Ricard (Le Castellet)": "Circuit Paul Ricard (Le Castellet)",
+  "Hungaroring": "Hungaroring",
+  "Autodromo del Mugello": "Mugello Circuit",
+  "Circuit de la Sarthe (Le Mans)": "Circuit de la Sarthe (Le Mans)",
   "Staff e iscrizioni": "Staff and sign-ups",
   "Moderatore": "Moderator",
   "Giudice di gara": "Race steward",
