@@ -2,7 +2,7 @@
 // (progetto f1-circuits di Tomislav Bacinger, MIT License: https://github.com/bacinger/f1-circuits ,
 // derivato da OpenStreetMap), proiettate e scalate per i riquadri di Dashboard e Special events.
 // Non sono disegni a mano: sono la vera forma del circuito, solo semplificata e non in scala.
-// Dal 20/12/2026 anche Sebring, Road Atlanta, Fuji, Le Mans, Daytona (tracciato stradale), Laguna Seca e Long Beach vengono da OpenStreetMap
+// Dal 20/12/2026 anche Sebring, Road Atlanta, Fuji, Le Mans, Daytona (ovale), Laguna Seca e Long Beach vengono da OpenStreetMap
 // (© OpenStreetMap contributors, licenza ODbL: https://www.openstreetmap.org/copyright), con la stessa proiezione.
 // Circuiti senza dati reali (es. Daytona) mostrano la sagoma generica sotto: meglio onesta che inventata.
 
