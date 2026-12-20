@@ -527,6 +527,7 @@ export const EN: Record<string, string> = {
   "Operazione non possibile: ci sono altri dati collegati a questa riga (es. iscrizioni o eventi). Rimuovi prima quelli.": "Not possible: other data is linked to this row (e.g. entries or events). Remove those first.",
   "Ora": "Time",
   "Orari non ancora pubblicati": "Times not published yet",
+  "Orari di partenza (ora italiana)": "Start times (Italian time)",
   "Orario partenza gara (ora italiana)": "Race start time (Italian time)",
   "Ordine": "Order",
   "Ordine d'arrivo (come nel PNG)": "Finishing order (as in the PNG)",

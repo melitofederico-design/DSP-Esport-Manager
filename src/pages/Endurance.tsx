@@ -1,3 +1,4 @@
+import { slotsSummary } from "../lib/lmuSlots";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import CalendarFeed from "../components/CalendarFeed";
@@ -278,6 +279,9 @@ export default function Endurance() {
               </span>
               {e.source === "official" ? <span className="src-tag" title="Preso dalla pagina ufficiale e aggiornato da solo">ufficiale</span> : <span className="src-tag manual" title="Aggiunto dallo staff">staff</span>}
               <span className="muted small">{weekLabel(e)}{e.duration_hours ? ` · ${Number(e.duration_hours)} ore` : ""}</span>
+              {(e.slots ?? []).length > 0
+                ? <span className="small" title="Orari di partenza (ora italiana)">{slotsSummary(e.slots)}</span>
+                : ph !== "past" && <span className="muted small">Orari non ancora pubblicati</span>}
               <span className="lmu-classes">{(e.classes ?? []).map((c: string) => <span key={c} className="class-tag" style={{ background: classColor(c) }}>{c}</span>)}</span>
               {ph === "past" && <span className="badge">{e.status === "scheduled" ? "Disputato" : EV_STATUS.find((s) => s.value === e.status)?.label}</span>}
             </div>
