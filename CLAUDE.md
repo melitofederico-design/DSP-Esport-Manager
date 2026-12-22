@@ -61,7 +61,7 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
 
 - Si pubblicano con lo strumento Supabase `deploy_edge_function` (file completo).
 - `verify_jwt`: **true** per `race-control-ai`, `png-reader`, `discord-post`, `admin-users`; **false** per tutte le altre
-  (`twitch`, `discord-bot`, `lmu-sync`, `segnalazioni-sync`, `calendario`, `registrazione`, `aggiornamenti`, `auth-bridge`, `push`, `iscrizioni-sync`:
+  (`twitch`, `discord-bot`, `lmu-sync`, `segnalazioni-sync`, `calendario`, `registrazione`, `aggiornamenti`, `auth-bridge`, `push`, `iscrizioni-sync`, `discord-onboarding`:
   si autenticano da sole). Non cambiarlo.
 - Prima: `deno check` (in questo ambiente `esm.sh` può essere bloccato: usa una import map che lo
   rimanda a `npm:@supabase/supabase-js@2`). Dopo: controlla nei log di Supabase le prime chiamate.
@@ -108,5 +108,8 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   contiene email e telefoni) e `dsp.signups_import` confronta ogni risposta con l'anagrafica (email, telefono, Discord, ID EA,
   nome e cognome): un solo pilota → aggiornato; nessuno → pilota nuovo aggiunto da solo; più piloti → "da verificare", nessuna
   modifica. Chi si iscrive come staff o indica un ruolo va in `dsp.staff_members` (Amministrazione → Staff e iscrizioni).
+- **Ingresso nel server Discord** (scelta DSP del 22/12/2026, `supabase/functions/discord-bot/ingresso.ts`): l'Onboarding di
+  Discord assegna i ruoli per simulatore; il bot chiede l'ID EA (pulsante nel canale di benvenuto), lo mette come soprannome e
+  dà il ruolo "Aspirante pilota". Il nome non si salva nel database. L'azione interna `ingresso` (con `apply:false`) dice cosa manca.
 - I controlli sportivi sono avvisi, mai blocchi; gli amministratori possono correggere tutto a mano.
 - L'IA di Race Control propone soltanto: la decisione la registra sempre un giudice.
