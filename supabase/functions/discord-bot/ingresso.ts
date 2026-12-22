@@ -1,11 +1,14 @@
-// Ingresso dei nuovi piloti (22/12/2026): nel canale di benvenuto il bot mostra un pulsante; il nuovo arrivato
-// scrive il suo ID EA, che diventa il soprannome nel server, e riceve il ruolo "Aspirante pilota".
-// I ruoli per simulatore li dà l'Onboarding di Discord; quali canali apre il ruolo si decide nelle impostazioni
-// del server. Niente dati salvati nel database: il nome resta solo su Discord.
-export const RUOLO_NUOVO = "Aspirante pilota";
-export const GIA_PILOTI = ["Pilota F1", "Pilota Academy F1"];
+// Ingresso dei nuovi piloti (22/12/2026, procedura approvata da DSP). L'Onboarding di Discord chiede il simulatore:
+// iRacing e LMU danno subito il loro ruolo; "Formula 1" dà il ruolo provvisorio RUOLO_ATTESA, che vede solo il canale
+// CANALE_ID con il pulsante. Il pilota scrive l'ID EA: il bot lo mette come soprannome, dà RUOLO_F1 e toglie il
+// provvisorio (il canale sparisce). Niente dati nel database: il nome resta solo su Discord.
+export const RUOLO_F1 = "Pilota Academy F1";
+export const RUOLO_ATTESA = "In attesa ID EA";
+export const CANALE_ID = "inserisci-id-ea";
+const GIA_PILOTI = ["Pilota F1", RUOLO_F1];
+const RUOLO_VECCHIO = "Aspirante pilota";   // prima versione, scartata da DSP
 
-const P = { ADMIN: 1n << 3n, VIEW: 1n << 10n, SEND: 1n << 11n, NICK: 1n << 27n, ROLES: 1n << 28n };
+const P = { ADMIN: 1n << 3n, VIEW: 1n << 10n, SEND: 1n << 11n, HISTORY: 1n << 16n, NICK: 1n << 27n, ROLES: 1n << 28n };
 
 // deno-lint-ignore no-explicit-any
 export type Api = (path: string, init?: RequestInit) => Promise<any>;
@@ -18,74 +21,132 @@ export function cleanEaId(raw: unknown): string | null {
   return v;
 }
 
-export const buttonRow = (roleId: string) => [{ type: 1, components: [{ type: 2, style: 3, label: "Inserisci il tuo ID EA", custom_id: `dsp:ea:${roleId}` }] }];
-export const eaModal = (roleId: string) => ({
+const buttonRow = [{ type: 1, components: [{ type: 2, style: 3, label: "Inserisci il tuo ID EA", custom_id: "dsp:ea" }] }];
+export const eaModal = {
   type: 9,
   data: {
-    custom_id: `dsp:eaid:${roleId}`, title: "Il tuo ID EA",
+    custom_id: "dsp:eaid", title: "Il tuo ID EA",
     components: [{ type: 1, components: [{ type: 4, custom_id: "eaid", label: "ID EA, come compare in gioco", style: 1, min_length: 2, max_length: 32, required: true }] }],
   },
-});
+};
+const WELCOME = "**Benvenuto in DSP!** 🏎️\nPer correre in Formula 1 ci serve il tuo **ID EA**: diventerà il tuo nome in questo server.\nPremi il pulsante qui sotto: subito dopo si aprono i canali della Formula 1.";
 
-export const WELCOME = "**Benvenuto in DSP!** 🏎️\nPer correre nei campionati ci serve il tuo **ID EA**: diventerà il tuo nome in questo server.\nPremi il pulsante qui sotto.";
-
-// Soprannome e poi ruolo. Ritorna il testo da mostrare a chi ha premuto.
-export async function applyEaId(api: Api, guildId: string, userId: string, memberRoles: string[], roleId: string, eaId: string): Promise<string> {
-  const roles = (await api(`/guilds/${guildId}/roles`)) as Role[];
-  if (roles.some((r) => GIA_PILOTI.includes(r.name) && memberRoles.includes(r.id))) return "Sei già tra i piloti DSP: non serve fare altro.";
-  if (!roles.some((r) => r.id === roleId && r.name === RUOLO_NUOVO)) return "Il pulsante non è più valido: avvisa lo staff.";
-  try {
-    await api(`/guilds/${guildId}/members/${userId}`, { method: "PATCH", body: JSON.stringify({ nick: eaId }) });
-  } catch {
-    return "Non riesco a cambiarti il nome (permessi). Avvisa lo staff.";
-  }
-  try {
-    await api(`/guilds/${guildId}/members/${userId}/roles/${roleId}`, { method: "PUT" });
-  } catch {
-    return "Ho cambiato il nome, ma non riesco a darti il ruolo. Avvisa lo staff.";
-  }
-  return `Fatto! Ora nel server ti chiami **${eaId.replace(/[\\*_`~|>]/g, "\\$&")}** e sei registrato come ${RUOLO_NUOVO}.`;
+// Il bot e la sua posizione nell'elenco dei ruoli
+async function botInfo(api: Api, g: string, roles: Role[]) {
+  const me = await api("/users/@me");
+  const member = await api(`/guilds/${g}/members/${me.id}`);
+  const mine = roles.filter((r) => member.roles.includes(r.id));
+  const top = mine.reduce((a, r) => (r.position > a.position ? r : a), { name: "nessuno", position: 0 });
+  let perms = BigInt(roles.find((r) => r.id === g)?.permissions ?? "0");
+  for (const r of mine) perms |= BigInt(r.permissions);
+  const has = (p: bigint) => !!(perms & P.ADMIN) || !!(perms & p);
+  return { id: String(me.id), top, has };
 }
 
-// Preparazione (solo dal database). apply=false: dice solo cosa c'è e cosa manca. apply=true: crea il ruolo se
-// manca (senza permessi) e pubblica il messaggio col pulsante nel canale indicato. Non tocca i permessi dei canali.
-export async function ingressoSetup(api: Api, guildId: string, channelName: string, apply: boolean) {
-  const me = await api(`/users/@me`);
-  const member = await api(`/guilds/${guildId}/members/${me.id}`);
-  let roles = (await api(`/guilds/${guildId}/roles`)) as Role[];
-  const channels = (await api(`/guilds/${guildId}/channels`)) as { id: string; name: string; type: number; permission_overwrites?: { id: string; type: number; allow: string; deny: string }[] }[];
-  const ch = channels.find((c) => c.name === channelName && c.type === 0);
-  const mine = roles.filter((r) => member.roles.includes(r.id));
-  const top = Math.max(0, ...mine.map((r) => r.position));
-  let base = BigInt(roles.find((r) => r.id === guildId)?.permissions ?? "0");
-  for (const r of mine) base |= BigInt(r.permissions);
-  const admin = !!(base & P.ADMIN);
-  let inCh = base;
-  const ow = ch?.permission_overwrites ?? [];
-  const ev = ow.find((o) => o.id === guildId);
-  if (ev) inCh = (inCh & ~BigInt(ev.deny)) | BigInt(ev.allow);
-  const mineOw = ow.filter((o) => o.type === 0 && member.roles.includes(o.id));
-  inCh = (inCh & ~mineOw.reduce((a, o) => a | BigInt(o.deny), 0n)) | mineOw.reduce((a, o) => a | BigInt(o.allow), 0n);
-  const own = ow.find((o) => o.type === 1 && o.id === me.id);
-  if (own) inCh = (inCh & ~BigInt(own.deny)) | BigInt(own.allow);
+// Ritorna il testo da mostrare e l'eventuale ultimo passo (togliere il ruolo provvisorio), da fare dopo che il
+// pilota ha letto la conferma: togliendolo il canale sparisce.
+export async function applyEaId(api: Api, g: string, userId: string, memberRoles: string[], eaId: string): Promise<{ text: string; after?: () => Promise<unknown> }> {
+  const roles = (await api(`/guilds/${g}/roles`)) as Role[];
+  const attesa = roles.find((r) => r.name === RUOLO_ATTESA), f1 = roles.find((r) => r.name === RUOLO_F1);
+  const after = attesa && memberRoles.includes(attesa.id) ? () => api(`/guilds/${g}/members/${userId}/roles/${attesa.id}`, { method: "DELETE" }) : undefined;
+  if (roles.some((r) => GIA_PILOTI.includes(r.name) && memberRoles.includes(r.id))) return { text: "Sei già tra i piloti DSP: non serve fare altro.", after };
+  if (!f1) return { text: `Non trovo il ruolo "${RUOLO_F1}": avvisa lo staff.` };
+  try {
+    await api(`/guilds/${g}/members/${userId}`, { method: "PATCH", body: JSON.stringify({ nick: eaId }) });
+  } catch (e) {
+    console.error("ingresso: soprannome", (e as Error).message);
+    // Discord non permette a nessun bot di rinominare il proprietario o chi ha un ruolo pari o superiore al suo
+    const guild = await api(`/guilds/${g}`), bot = await botInfo(api, g, roles);
+    const top = Math.max(0, ...roles.filter((r) => memberRoles.includes(r.id)).map((r) => r.position));
+    if (guild.owner_id === userId || top >= bot.top.position) {
+      return { text: "Il tuo account è dello staff: Discord non permette al bot di cambiarti il nome. Per provare usa un account senza ruoli dello staff." };
+    }
+    return { text: "Non riesco a cambiarti il nome. Avvisa lo staff." };
+  }
+  try {
+    await api(`/guilds/${g}/members/${userId}/roles/${f1.id}`, { method: "PUT" });
+  } catch (e) {
+    console.error("ingresso: ruolo", (e as Error).message);
+    return { text: "Ho cambiato il nome, ma non riesco a darti il ruolo. Avvisa lo staff." };
+  }
+  return { text: `Fatto! Ora nel server ti chiami **${eaId.replace(/[\\*_`~|>]/g, "\\$&")}** e hai il ruolo **${RUOLO_F1}**: i canali della Formula 1 sono aperti.`, after };
+}
 
-  let role = roles.find((r) => r.name === RUOLO_NUOVO);
-  const mancano: string[] = [];
-  if (!ch) mancano.push(`canale di testo "${channelName}" non trovato`);
-  if (!admin && !(base & P.NICK)) mancano.push("permesso del bot: Gestire soprannomi");
-  if (!admin && !(base & P.ROLES)) mancano.push("permesso del bot: Gestire ruoli");
-  if (ch && !admin && !(inCh & P.VIEW && inCh & P.SEND)) mancano.push(`nel canale "${channelName}" il bot non può scrivere`);
-  if (role && role.position >= top) mancano.push(`il ruolo "${RUOLO_NUOVO}" è più in alto di quello del bot`);
-  const stato = { canale: ch?.name ?? null, ruolo_esiste: !!role, mancano };
-  if (!apply || mancano.length || !ch) return { ...stato, fatto: false };
-  if (!role) {
-    role = (await api(`/guilds/${guildId}/roles`, { method: "POST", body: JSON.stringify({ name: RUOLO_NUOVO, permissions: "0", color: 0x5865f2, mentionable: false }) })) as Role;
-    roles = (await api(`/guilds/${guildId}/roles`)) as Role[];
+// deno-lint-ignore no-explicit-any
+const hasButton = (m: any, bot: string) => m.author?.id === bot && (m.components ?? []).some((r: any) => (r.components ?? []).some((b: any) => /^dsp:ea(:|$)/.test(String(b.custom_id ?? ""))));
+
+// Passi interni (solo dal database):
+//  "stato"    sola lettura;
+//  "rimuovi"  toglie il messaggio con il pulsante da "benvenuto" e il ruolo scartato (solo se nessuno lo ha);
+//  "prepara"  crea ruolo provvisorio e canale riservato con il pulsante (non tocca i canali esistenti);
+//  "domanda"  nella domanda dell'Onboarding "Formula 1" dà il ruolo provvisorio; non lo accende.
+export async function ingressoStep(api: Api, g: string, step: string) {
+  const roles = (await api(`/guilds/${g}/roles`)) as Role[];
+  // deno-lint-ignore no-explicit-any
+  const channels = (await api(`/guilds/${g}/channels`)) as any[];
+  const bot = await botInfo(api, g, roles);
+  const attesa = roles.find((r) => r.name === RUOLO_ATTESA), f1 = roles.find((r) => r.name === RUOLO_F1);
+  const ch = channels.find((c) => c.name === CANALE_ID && c.type === 0);
+
+  if (step === "stato") {
+    return {
+      bot: { ruolo_piu_alto: bot.top.name, soprannomi: bot.has(P.NICK), ruoli: bot.has(P.ROLES), sopra_academy: !!f1 && bot.top.position > f1.position },
+      ruolo_vecchio: roles.some((r) => r.name === RUOLO_VECCHIO), ruolo_attesa: !!attesa, canale: !!ch,
+    };
   }
-  const msgs = (await api(`/channels/${ch.id}/messages?limit=50`).catch(() => [])) as { author: { id: string }; components?: { components: { custom_id?: string }[] }[] }[];
-  if (msgs.some((m) => m.author.id === me.id && m.components?.some((r) => r.components.some((b) => b.custom_id === `dsp:ea:${role!.id}`)))) {
-    return { ...stato, ruolo_esiste: true, fatto: true, messaggio: "era già pubblicato" };
+  if (step === "rimuovi") {
+    const w = channels.find((c) => c.name === "benvenuto" && c.type === 0);
+    let messaggi = 0;
+    for (const m of w ? await api(`/channels/${w.id}/messages?limit=100`) : []) {
+      if (hasButton(m, bot.id)) { await api(`/channels/${w.id}/messages/${m.id}`, { method: "DELETE" }); messaggi++; }
+    }
+    const old = roles.find((r) => r.name === RUOLO_VECCHIO);
+    let ruolo = "non c'era";
+    if (old) {
+      const members = (await api(`/guilds/${g}/members?limit=1000`)) as { roles: string[] }[];
+      const n = members.filter((m) => m.roles.includes(old.id)).length;
+      if (n) ruolo = `non tolto: lo hanno ${n} membri`;
+      else { await api(`/guilds/${g}/roles/${old.id}`, { method: "DELETE" }); ruolo = "cancellato"; }
+    }
+    return { messaggi_tolti: messaggi, ruolo };
   }
-  await api(`/channels/${ch.id}/messages`, { method: "POST", body: JSON.stringify({ content: WELCOME, components: buttonRow(role.id), allowed_mentions: { parse: [] } }) });
-  return { ...stato, ruolo_esiste: true, fatto: true, messaggio: "pubblicato" };
+  if (step === "prepara") {
+    if (!f1 || bot.top.position <= f1.position || !bot.has(P.NICK) || !bot.has(P.ROLES)) throw new Error("permessi del bot non sufficienti");
+    const role = attesa ?? (await api(`/guilds/${g}/roles`, { method: "POST", body: JSON.stringify({ name: RUOLO_ATTESA, permissions: "0", mentionable: false }) })) as Role;
+    const near = channels.find((c) => c.name === "benvenuto" && c.type === 0);
+    const c = ch ?? await api(`/guilds/${g}/channels`, {
+      method: "POST",
+      body: JSON.stringify({
+        name: CANALE_ID, type: 0, parent_id: near?.parent_id ?? null,
+        permission_overwrites: [
+          { id: g, type: 0, allow: "0", deny: String(P.VIEW | P.SEND) },
+          { id: role.id, type: 0, allow: String(P.VIEW | P.HISTORY), deny: String(P.SEND) },
+          { id: bot.id, type: 1, allow: String(P.VIEW | P.SEND | P.HISTORY), deny: "0" },
+        ],
+      }),
+    });
+    // deno-lint-ignore no-explicit-any
+    const gia = ((await api(`/channels/${c.id}/messages?limit=50`)) as any[]).some((m) => hasButton(m, bot.id));
+    if (!gia) await api(`/channels/${c.id}/messages`, { method: "POST", body: JSON.stringify({ content: WELCOME, components: buttonRow, allowed_mentions: { parse: [] } }) });
+    return { ruolo: RUOLO_ATTESA, canale: CANALE_ID, messaggio: gia ? "c'era già" : "pubblicato" };
+  }
+  if (step === "domanda") {
+    if (!attesa || !ch) throw new Error("prima serve il passo prepara");
+    const ob = await api(`/guilds/${g}/onboarding`);
+    let cambiate = 0;
+    // deno-lint-ignore no-explicit-any
+    const prompts = ob.prompts.map((q: any) => ({
+      ...q,
+      // deno-lint-ignore no-explicit-any
+      options: q.options.map(({ emoji, ...o }: any) => {
+        const f = o.title.trim() === "Formula 1";
+        if (f) cambiate++;
+        return { ...o, role_ids: f ? [attesa.id] : o.role_ids, emoji_id: emoji?.id ?? null, emoji_name: emoji?.name ?? null, emoji_animated: emoji?.animated ?? false };
+      }),
+    }));
+    if (cambiate !== 1) throw new Error(`risposta "Formula 1" trovata ${cambiate} volte: non cambio niente`);
+    await api(`/guilds/${g}/onboarding`, { method: "PUT", body: JSON.stringify({ prompts }) });
+    return { risposta: "Formula 1", ruolo: RUOLO_ATTESA, onboarding_attivo: ob.enabled, prima: ob.prompts };
+  }
+  throw new Error("passo sconosciuto");
 }

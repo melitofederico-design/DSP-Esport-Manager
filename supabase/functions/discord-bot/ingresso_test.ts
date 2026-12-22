@@ -1,48 +1,79 @@
-import { applyEaId, cleanEaId, ingressoSetup, type Api, RUOLO_NUOVO } from "./ingresso.ts";
+import { applyEaId, cleanEaId, ingressoStep, type Api, CANALE_ID, RUOLO_ATTESA, RUOLO_F1 } from "./ingresso.ts";
 const eq = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+const role = (id: string, name: string, position: number, permissions = "0") => ({ id, name, position, permissions });
 
-const ROLES = [{ id: "g", name: "@everyone", position: 0, permissions: "0" }, { id: "n", name: RUOLO_NUOVO, position: 1, permissions: "0" },
-  { id: "b", name: "DSP Esport", position: 2, permissions: "0" }, { id: "p", name: "Pilota F1", position: 3, permissions: "0" }];
-function fake(failNick = false) {
-  const calls: string[] = [];
+function fake(o: { failNick?: boolean; attesa?: boolean; vecchioMembri?: number } = {}) {
+  const calls: string[] = [], bodies: Record<string, unknown> = {};
+  const roles = [role("g", "@everyone", 0), role("v", "Aspirante pilota", 1), role("ac", RUOLO_F1, 5), role("p", "Pilota F1", 6), role("adm", "Amministratore", 9, "8"),
+    ...(o.attesa === false ? [] : [role("att", RUOLO_ATTESA, 1)])];
   const api: Api = (path, init) => {
     const m = init?.method ?? "GET";
-    if (m !== "GET") calls.push(`${m} ${path}`);
-    if (failNick && m === "PATCH") return Promise.reject(new Error("403"));
-    if (path.endsWith("/roles") && m === "GET") return Promise.resolve(ROLES);
-    if (path === "/users/@me") return Promise.resolve({ id: "me" });
-    if (path.endsWith("/members/me")) return Promise.resolve({ roles: ["b"] });
-    if (path.endsWith("/channels")) return Promise.resolve([{ id: "c", name: "benvenuto", type: 0, permission_overwrites: [{ id: "g", type: 0, allow: "1024", deny: "2048" }] }]);
-    return Promise.resolve({});
+    if (m !== "GET") { calls.push(`${m} ${path}`); if (init?.body) bodies[`${m} ${path}`] = JSON.parse(String(init.body)); }
+    if (o.failNick && m === "PATCH") return Promise.reject(new Error("Discord 403"));
+    if (m === "GET") {
+      if (path === "/guilds/g") return Promise.resolve({ owner_id: "own" });
+      if (path === "/users/@me") return Promise.resolve({ id: "me" });
+      if (path.endsWith("/members/me")) return Promise.resolve({ roles: ["adm"] });
+      if (path.includes("/members?")) return Promise.resolve(Array.from({ length: o.vecchioMembri ?? 0 }, () => ({ roles: ["v"] })));
+      if (path.endsWith("/roles")) return Promise.resolve(roles);
+      if (path.endsWith("/channels")) return Promise.resolve([{ id: "b", name: "benvenuto", type: 0, parent_id: "cat" }, ...(o.attesa === false ? [] : [{ id: "c", name: CANALE_ID, type: 0 }])]);
+      if (path.startsWith("/channels/b/messages")) return Promise.resolve([
+        { id: "1", author: { id: "me" }, components: [{ components: [{ custom_id: "dsp:ea:123" }] }] },
+        { id: "2", author: { id: "me" }, components: [] }, { id: "3", author: { id: "altro" }, components: [] }]);
+      if (path.includes("/messages")) return Promise.resolve([]);
+      if (path.endsWith("/onboarding")) return Promise.resolve({ enabled: false, prompts: [{ id: "q", title: "Su che simulatori corri?", options: [
+        { id: "o1", title: "Formula 1", role_ids: ["ac"], channel_ids: [], emoji: { id: null, name: "🏎️" } }, { id: "o2", title: "iRacing", role_ids: ["ir"], channel_ids: [] }] }] });
+    }
+    return Promise.resolve({ id: "new" });
   };
-  return { api, calls };
+  return { api, calls, bodies };
 }
 
 Deno.test("cleanEaId: accetta i nomi veri, rifiuta vuoti, lunghi e menzioni", () => {
-  eq(cleanEaId("  Marco_46 "), "Marco_46");
-  eq(cleanEaId("Nicolò D'Este"), "Nicolò D'Este");
+  eq([cleanEaId("  Marco_46 "), cleanEaId("Nicolò D'Este")], ["Marco_46", "Nicolò D'Este"]);
   eq([cleanEaId("a"), cleanEaId("x".repeat(33)), cleanEaId("@everyone"), cleanEaId("")], [null, null, null, null]);
 });
-Deno.test("applyEaId: cambia il nome e poi dà il ruolo", async () => {
+Deno.test("ID EA: nome, ruolo Academy e, alla fine, via il ruolo provvisorio", async () => {
   const f = fake();
-  await applyEaId(f.api, "g", "u", [], "n", "Marco_46");
-  eq(f.calls, ["PATCH /guilds/g/members/u", "PUT /guilds/g/members/u/roles/n"]);
+  const r = await applyEaId(f.api, "g", "u", ["att"], "Marco_46");
+  eq(f.calls, ["PATCH /guilds/g/members/u", "PUT /guilds/g/members/u/roles/ac"]);
+  await r.after!();
+  eq(f.calls[2], "DELETE /guilds/g/members/u/roles/att");
 });
-Deno.test("applyEaId: un pilota già iscritto non viene toccato; ruolo sbagliato rifiutato", async () => {
+Deno.test("ID EA: chi è già pilota non viene rinominato", async () => {
   const f = fake();
-  await applyEaId(f.api, "g", "u", ["p"], "n", "Marco_46");
-  await applyEaId(f.api, "g", "u", [], "p", "Marco_46");
+  await applyEaId(f.api, "g", "u", ["p"], "Marco_46");
   eq(f.calls, []);
 });
-Deno.test("applyEaId: se il nome non si può cambiare, niente ruolo", async () => {
-  const f = fake(true);
-  await applyEaId(f.api, "g", "u", [], "n", "Marco_46");
-  eq(f.calls, ["PATCH /guilds/g/members/u"]);
+Deno.test("ID EA: staff e proprietario ricevono la spiegazione giusta, gli altri l'avviso; mai il ruolo", async () => {
+  const f = fake({ failNick: true });
+  const t = async (u: string, roles: string[]) => (await applyEaId(f.api, "g", u, roles, "Marco_46")).text.includes("staff: Discord");
+  eq([await t("u", ["adm"]), await t("own", []), await t("u", ["att"])], [true, true, false]);
+  eq(f.calls.some((c) => c.startsWith("PUT")), false);
 });
-Deno.test("ingressoSetup: senza permessi elenca cosa manca e non fa niente", async () => {
+Deno.test("rimuovi: solo il messaggio con il pulsante; il ruolo solo se nessuno lo ha", async () => {
   const f = fake();
-  const r = await ingressoSetup(f.api, "g", "benvenuto", true);
-  eq(r.fatto, false);
-  eq(r.mancano.length, 3);
+  await ingressoStep(f.api, "g", "rimuovi");
+  eq(f.calls, ["DELETE /channels/b/messages/1", "DELETE /guilds/g/roles/v"]);
+  const h = fake({ vecchioMembri: 2 });
+  await ingressoStep(h.api, "g", "rimuovi");
+  eq(h.calls, ["DELETE /channels/b/messages/1"]);
+});
+Deno.test("prepara: il canale nuovo è chiuso a tutti tranne al ruolo provvisorio", async () => {
+  const f = fake({ attesa: false });
+  await ingressoStep(f.api, "g", "prepara");
+  eq(f.calls, ["POST /guilds/g/roles", "POST /guilds/g/channels", "POST /channels/new/messages"]);
+  const ow = (f.bodies["POST /guilds/g/channels"] as { permission_overwrites: { id: string; allow: string; deny: string }[] }).permission_overwrites;
+  eq([ow[0].id, ow[0].deny, ow[1].allow], ["g", "3072", "66560"]);
+});
+Deno.test("domanda: cambia solo Formula 1 e non accende l'onboarding", async () => {
+  const f = fake();
+  await ingressoStep(f.api, "g", "domanda");
+  const b = f.bodies["PUT /guilds/g/onboarding"] as { enabled?: boolean; prompts: { options: { role_ids: string[] }[] }[] };
+  eq([b.enabled, b.prompts[0].options.map((o) => o.role_ids)], [undefined, [["att"], ["ir"]]]);
+});
+Deno.test("stato: non modifica niente", async () => {
+  const f = fake();
+  await ingressoStep(f.api, "g", "stato");
   eq(f.calls, []);
 });
