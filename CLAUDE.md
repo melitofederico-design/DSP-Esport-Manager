@@ -111,7 +111,9 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
 - **Ingresso nel server Discord** (procedura approvata da DSP il 22/12/2026, `supabase/functions/discord-bot/ingresso.ts`):
   l'Onboarding di Discord chiede il simulatore; iRacing e LMU danno subito il loro ruolo, "Formula 1" un ruolo provvisorio che vede
   solo il canale con il pulsante. Il pilota scrive l'ID EA: diventa il soprannome e riceve **"Pilota Academy F1"** (non "Aspirante
-  pilota", scartato). Il nome non si salva nel database. Azione interna `ingresso`, passi `stato`, `rimuovi`, `prepara`, `domanda`:
+  pilota", scartato). Il nome non si salva nel database. **Ingresso guidato** (`guida.ts`, migrazione 0080): ogni minuto il bot chiama i
+  nuovi in una conversazione privata, fa confermare l'ID EA, un solo promemoria dopo 24 ore; si governa da
+  `dsp.discord_ingresso_settings.mode` (`spento`, `prova` = solo `test_username`, `attivo`). Azione interna `ingresso`, passi `stato`, `rimuovi`, `prepara`, `domanda`:
   **ogni passo che modifica il server si fa solo dopo l'ok del proprietario**.
 - I controlli sportivi sono avvisi, mai blocchi; gli amministratori possono correggere tutto a mano.
 - L'IA di Race Control propone soltanto: la decisione la registra sempre un giudice.
