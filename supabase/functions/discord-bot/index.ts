@@ -9,6 +9,7 @@
 //   e "post" (pubblica subito il messaggio della settimana della gara).
 // Il bot scrive con il token DISCORD_BOT_TOKEN (secret). Nei messaggi solo nickname e team.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { applyEaId, cleanEaId, eaModal, ingressoSetup } from "./ingresso.ts";
 import { basePerms, channelPerms, names as permNamesOf, planMerge, relevant, type Role } from "./rolesMerge.ts";
 import { addDays, buildWeekMessage, type Texts, mondayOf, type EventInfo, planPosts, type QueueRow, type Race, ROME, safe, similarity, verifyDiscord, type WeekItem } from "./logic.ts";
 
@@ -586,6 +587,22 @@ async function onInteraction(db: Db, it: any): Promise<Response> {
   if (!/^[0-9]{17,20}$/.test(uid)) return reply("Utente Discord non riconosciuto.");
   const name = String(it.member?.nick ?? user?.global_name ?? user?.username ?? "").slice(0, 60);
 
+  // Ingresso dei nuovi piloti: pulsante → modulo con l'ID EA → soprannome e ruolo (ingresso.ts)
+  const cid = String(it.data?.custom_id ?? "");
+  const ea = /^dsp:(ea|eaid):([0-9]{17,20})$/.exec(cid);
+  if (ea) {
+    if (it.type === 3 && ea[1] === "ea") return json(200, eaModal(ea[2]));
+    if (it.type !== 5 || ea[1] !== "eaid" || !it.guild_id) return reply("Richiesta non valida.");
+    const eaId = cleanEaId(it.data?.components?.[0]?.components?.[0]?.value);
+    if (!eaId) return reply("Nome non valido: da 2 a 32 caratteri, senza @, # o due punti. Premi di nuovo il pulsante.");
+    // Discord aspetta 3 secondi: si risponde subito e si completa dopo
+    later((async () => {
+      const text = await applyEaId(discord, String(it.guild_id), uid, (it.member?.roles ?? []).map(String), ea[2], eaId).catch(() => "Qualcosa non ha funzionato, riprova tra poco o avvisa lo staff.");
+      await discord(`/webhooks/${it.application_id}/${it.token}/messages/@original`, { method: "PATCH", body: JSON.stringify({ content: text, allowed_mentions: { parse: [] } }) }).catch(() => {});
+    })());
+    return json(200, { type: 5, data: { flags: EPHEMERAL } });
+  }
+
   // Modulo "Chi sei?" (prima volta)
   if (it.type === 5) {
     const m = /^dsp:who:(abs|off):([0-9a-f-]{36})$/.exec(String(it.data?.custom_id ?? ""));
@@ -715,6 +732,13 @@ Deno.serve(async (req) => {
       const cb = await req.json().catch(() => ({}));
       if (cb?.action === "server_structure") {
         try { return json(200, await serverStructure(db)); } catch (e) { return json(200, { error: (e as Error).message }); }
+      }
+      if (cb?.action === "ingresso") {
+        try {
+          const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
+          const g = String((await discord(`/channels/${st?.channel_id}`)).guild_id);
+          return json(200, await ingressoSetup(discord, g, String(cb.channel ?? "benvenuto").slice(0, 100), cb.apply === true));
+        } catch (e) { return json(200, { error: (e as Error).message }); }
       }
       if (cb?.action === "roles_merge_plan") {
         const list = Array.isArray(cb.roles) ? cb.roles.map(String).slice(0, 10) : [];
