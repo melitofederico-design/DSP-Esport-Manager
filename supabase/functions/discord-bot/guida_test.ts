@@ -1,0 +1,72 @@
+import { type Cfg, conferma, finale, giro, guidato, type Ingresso, nomeConfermato, type Store } from "./guida.ts";
+import { type Api, CANALE_ID, RUOLO_ATTESA, RUOLO_F1 } from "./ingresso.ts";
+const eq = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+const T0 = Date.parse("2026-12-22T12:00:00Z"), MIN = 60_000, J = "2026-12-22T11:59:00.123000+00:00";
+const ATTIVO: Cfg = { mode: "attivo", test_username: null };
+
+function fake(members: { id: string; username?: string; roles: string[]; joined?: string }[], failPost = false) {
+  const calls: string[] = [], rows = new Map<string, Ingresso>();
+  const roles = [{ id: "g", name: "@everyone", permissions: "1024" }, { id: "ac", name: RUOLO_F1, permissions: "0" }, { id: "att", name: RUOLO_ATTESA, permissions: "0" }];
+  const nascosto = [{ id: "g", type: 0, allow: "0", deny: "1024" }];
+  const api: Api = (path, init) => {
+    const m = init?.method ?? "GET";
+    if (m !== "GET") calls.push(`${m} ${path}`);
+    if (failPost && path === "/channels/t/messages") return Promise.reject(new Error("500"));
+    if (path.endsWith("/roles")) return Promise.resolve(roles);
+    if (path.endsWith("/channels")) return Promise.resolve([{ id: "c", name: CANALE_ID, type: 0 }, { id: "old", name: "piloti-f1", type: 0, permission_overwrites: nascosto },
+      { id: "chat", name: "✍️piloti-f1", type: 0 }, { id: "com", name: "⚠️comunicati-f1", type: 0, permission_overwrites: [...nascosto, { id: "ac", type: 0, allow: "1024", deny: "0" }] }]);
+    if (path.includes("/members?")) return Promise.resolve(members.map((x) => ({ user: { id: x.id, username: x.username ?? x.id }, roles: x.roles, joined_at: x.joined ?? J })));
+    return Promise.resolve({ id: "t" });
+  };
+  const store: Store = {
+    list: () => Promise.resolve([...rows.values()].map((r) => ({ ...r }))),
+    save: (r) => { rows.set(r.user_id, { ...(rows.get(r.user_id) as Ingresso), ...r }); return Promise.resolve(); },
+    remove: (id) => { rows.delete(id); return Promise.resolve(); },
+  };
+  return { api, store, calls, rows, go: async (at = T0, cfg = ATTIVO) => { calls.length = 0; return await giro(api, store, "g", cfg, at); } };
+}
+
+Deno.test("chiama una volta sola, solo chi è in attesa e non è già pilota", async () => {
+  const f = fake([{ id: "u", roles: ["att"] }, { id: "v", roles: [] }, { id: "p", roles: ["att", "ac"] }]);
+  eq((await f.go()).chiamati, 1);
+  eq(f.calls, ["POST /channels/c/threads", "PUT /channels/t/thread-members/u", "POST /channels/t/messages"]);
+  eq((await f.go(T0 + MIN)).chiamati, 0);
+});
+Deno.test("in prova guida solo l'utente di prova", async () => {
+  const f = fake([{ id: "u", roles: ["att"] }, { id: "v", username: "tester", roles: ["att"] }]);
+  await f.go(T0, { mode: "prova", test_username: "tester" });
+  eq([...f.rows.keys()], ["v"]);
+  eq([guidato(null, "x"), guidato({ mode: "spento", test_username: "x" }, "x"), guidato({ mode: "prova", test_username: null }, "")], [false, false, false]);
+});
+Deno.test("un solo promemoria, dopo 24 ore", async () => {
+  const f = fake([{ id: "u", roles: ["att"] }]);
+  await f.go();
+  eq([(await f.go(T0 + 1439 * MIN)).promemoria, (await f.go(T0 + 1440 * MIN)).promemoria, (await f.go(T0 + 9999 * MIN)).promemoria], [0, 1, 0]);
+});
+Deno.test("finito: dopo un minuto toglie il ruolo provvisorio e chiude, una volta", async () => {
+  const f = fake([{ id: "u", roles: ["att", "ac"] }]);
+  f.rows.set("u", { user_id: "u", joined_at: J, thread_id: "t", called_at: J, reminded_at: null, done_at: new Date(T0).toISOString(), closed_at: null });
+  await f.go(T0 + MIN / 2); eq(f.calls, []);
+  await f.go(T0 + MIN); eq(f.calls, ["DELETE /guilds/g/members/u/roles/att", "PATCH /channels/t"]);
+  await f.go(T0 + 2 * MIN); eq(f.calls, []);
+});
+Deno.test("uscito: la conversazione si chiude; rientrato: la guida riparte", async () => {
+  const m = [{ id: "u", roles: ["att"], joined: J }], f = fake(m);
+  await f.go();
+  const back = m.pop()!;
+  await f.go(T0 + MIN); eq(f.calls, ["PATCH /channels/t"]);
+  m.push({ ...back, joined: "2026-12-22T13:00:00Z" });
+  eq((await f.go(T0 + 70 * MIN)).chiamati, 1);
+});
+Deno.test("errore a metà: niente conversazioni vuote, si riprova", async () => {
+  const f = fake([{ id: "u", roles: ["att"] }], true);
+  eq((await f.go()).errori.length, 1);
+  eq([f.calls.at(-1), f.rows.size], ["DELETE /channels/t", 0]);
+});
+Deno.test("conferma e finale: nome intatto entro i limiti, link solo ai canali visibili", async () => {
+  const nome = "Nicolò D'Este_" + "x".repeat(18);
+  const id = conferma(nome).components[0].components[0].custom_id;
+  eq([id.length <= 100, nomeConfermato(id), nomeConfermato("dsp:eaok:@everyone")], [true, nome, null]);
+  const b = (await finale(fake([]).api, "g", "Marco_46")).components[0].components.map((x) => x.url.split("/").pop());
+  eq(b, ["com", "chat"]);
+});

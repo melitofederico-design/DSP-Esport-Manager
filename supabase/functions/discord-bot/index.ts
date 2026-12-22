@@ -10,6 +10,7 @@
 // Il bot scrive con il token DISCORD_BOT_TOKEN (secret). Nei messaggi solo nickname e team.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { applyEaId, cleanEaId, eaModal, ingressoStep } from "./ingresso.ts";
+import { conferma, finale, giro, guidato, nomeConfermato, PASSO1 } from "./guida.ts";
 import { basePerms, channelPerms, names as permNamesOf, planMerge, relevant, type Role } from "./rolesMerge.ts";
 import { addDays, buildWeekMessage, type Texts, mondayOf, type EventInfo, planPosts, type QueueRow, type Race, ROME, safe, similarity, verifyDiscord, type WeekItem } from "./logic.ts";
 
@@ -590,20 +591,35 @@ async function onInteraction(db: Db, it: any): Promise<Response> {
   // Ingresso dei nuovi piloti: pulsante → modulo con l'ID EA → soprannome e ruolo (ingresso.ts)
   const cid = String(it.data?.custom_id ?? "");
   if (cid === "dsp:ea" && it.type === 3) return json(200, eaModal);
-  if (cid === "dsp:eaid" && it.type === 5 && it.guild_id) {
-    const eaId = cleanEaId(it.data?.components?.[0]?.components?.[0]?.value);
+  const eaOk = it.type === 3 && cid.startsWith("dsp:eaok:");
+  if (it.guild_id && (eaOk || (cid === "dsp:eaid" && it.type === 5))) {
+    const eaId = eaOk ? nomeConfermato(cid) : cleanEaId(it.data?.components?.[0]?.components?.[0]?.value);
     if (!eaId) return reply("Nome non valido: da 2 a 32 caratteri, senza @, # o due punti. Premi di nuovo il pulsante.");
+    const { data: cfg } = await db.from("discord_ingresso_settings").select("mode, test_username").eq("id", 1).maybeSingle();
+    const guida = eaOk || guidato(cfg, String(user?.username ?? ""));
+    // Ingresso guidato: prima si chiede conferma. Dopo "Correggi" si aggiorna lo stesso messaggio privato.
+    if (guida && !eaOk) {
+      const privato = !!(Number(it.message?.flags ?? 0) & EPHEMERAL);
+      return json(200, { type: privato ? 7 : 4, data: { ...conferma(eaId), flags: EPHEMERAL } });
+    }
     // Discord aspetta 3 secondi: si risponde subito e si completa dopo
     later((async () => {
-      const r: Awaited<ReturnType<typeof applyEaId>> = await applyEaId(discord, String(it.guild_id), uid, (it.member?.roles ?? []).map(String), eaId)
+      const g = String(it.guild_id);
+      const r: Awaited<ReturnType<typeof applyEaId>> = await applyEaId(discord, g, uid, (it.member?.roles ?? []).map(String), eaId)
         .catch(() => ({ text: "Qualcosa non ha funzionato, riprova tra poco o avvisa lo staff." }));
-      await discord(`/webhooks/${it.application_id}/${it.token}/messages/@original`, { method: "PATCH", body: JSON.stringify({ content: r.text, allowed_mentions: { parse: [] } }) }).catch(() => {});
-      if (r.after) {   // tempo per leggere la conferma: poi il canale sparisce
-        await new Promise((ok) => setTimeout(ok, 10_000));
-        await r.after().catch((e) => console.error("ingresso: ruolo provvisorio", (e as Error).message));
+      const semplice = { content: r.text, components: [], allowed_mentions: { parse: [] } };
+      const data = guida && r.ok ? await finale(discord, g, eaId).catch(() => semplice) : semplice;
+      await discord(`/webhooks/${it.application_id}/${it.token}/messages/@original`, { method: "PATCH", body: JSON.stringify(data) }).catch((e) => console.error("ingresso: risposta", (e as Error).message));
+      if (!r.after) return;
+      if (guida) {   // il giro di ogni minuto toglie il ruolo provvisorio e chiude la conversazione
+        const { error } = await db.from("discord_ingressi").upsert({ user_id: uid, joined_at: it.member?.joined_at, done_at: new Date().toISOString() });
+        if (!error) return;
+        console.error("ingresso: registro", error.message);
       }
+      await new Promise((ok) => setTimeout(ok, 10_000));   // tempo per leggere: poi il canale sparisce
+      await r.after().catch((e) => console.error("ingresso: ruolo provvisorio", (e as Error).message));
     })());
-    return json(200, { type: 5, data: { flags: EPHEMERAL } });
+    return eaOk ? json(200, { type: 7, data: { content: "Un attimo…", components: [] } }) : json(200, { type: 5, data: { flags: EPHEMERAL } });
   }
 
   // Modulo "Chi sei?" (prima volta)
@@ -736,11 +752,26 @@ Deno.serve(async (req) => {
       if (cb?.action === "server_structure") {
         try { return json(200, await serverStructure(db)); } catch (e) { return json(200, { error: (e as Error).message }); }
       }
+      if (cb?.action === "ingresso_giro") {
+        try {
+          const { data: cfg } = await db.from("discord_ingresso_settings").select("mode, test_username").eq("id", 1).single();
+          if (!cfg || cfg.mode === "spento") return json(200, { spento: true });
+          const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
+          const g = String((await discord(`/channels/${st?.channel_id}`)).guild_id);
+          const esito = (r: { error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); };
+          return json(200, await giro(discord, {
+            // le righe chiuse servono per non richiamare chi ha già finito
+            list: async () => { const r = await db.from("discord_ingressi").select("*").limit(5000); esito(r); return r.data ?? []; },
+            save: async (r) => esito(r.joined_at ? await db.from("discord_ingressi").upsert(r) : await db.from("discord_ingressi").update(r).eq("user_id", r.user_id)),
+            remove: async (id) => esito(await db.from("discord_ingressi").delete().eq("user_id", id)),
+          }, g, cfg));
+        } catch (e) { console.error("ingresso_giro", (e as Error).message); return json(200, { error: (e as Error).message }); }
+      }
       if (cb?.action === "ingresso") {
         try {
           const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
           const g = String((await discord(`/channels/${st?.channel_id}`)).guild_id);
-          return json(200, await ingressoStep(discord, g, String(cb.step ?? "stato")));
+          return json(200, await ingressoStep(discord, g, String(cb.step ?? "stato"), PASSO1));
         } catch (e) { return json(200, { error: (e as Error).message }); }
       }
       if (cb?.action === "roles_merge_plan") {

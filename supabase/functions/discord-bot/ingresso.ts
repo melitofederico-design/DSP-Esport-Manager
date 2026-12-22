@@ -5,7 +5,7 @@
 export const RUOLO_F1 = "Pilota Academy F1";
 export const RUOLO_ATTESA = "In attesa ID EA";
 export const CANALE_ID = "inserisci-id-ea";
-const GIA_PILOTI = ["Pilota F1", RUOLO_F1];
+export const GIA_PILOTI = ["Pilota F1", RUOLO_F1];
 const RUOLO_VECCHIO = "Aspirante pilota";   // prima versione, scartata da DSP
 
 const P = { ADMIN: 1n << 3n, VIEW: 1n << 10n, SEND: 1n << 11n, HISTORY: 1n << 16n, NICK: 1n << 27n, ROLES: 1n << 28n };
@@ -45,7 +45,7 @@ async function botInfo(api: Api, g: string, roles: Role[]) {
 
 // Ritorna il testo da mostrare e l'eventuale ultimo passo (togliere il ruolo provvisorio), da fare dopo che il
 // pilota ha letto la conferma: togliendolo il canale sparisce.
-export async function applyEaId(api: Api, g: string, userId: string, memberRoles: string[], eaId: string): Promise<{ text: string; after?: () => Promise<unknown> }> {
+export async function applyEaId(api: Api, g: string, userId: string, memberRoles: string[], eaId: string): Promise<{ ok?: boolean; text: string; after?: () => Promise<unknown> }> {
   const roles = (await api(`/guilds/${g}/roles`)) as Role[];
   const attesa = roles.find((r) => r.name === RUOLO_ATTESA), f1 = roles.find((r) => r.name === RUOLO_F1);
   const after = attesa && memberRoles.includes(attesa.id) ? () => api(`/guilds/${g}/members/${userId}/roles/${attesa.id}`, { method: "DELETE" }) : undefined;
@@ -69,7 +69,7 @@ export async function applyEaId(api: Api, g: string, userId: string, memberRoles
     console.error("ingresso: ruolo", (e as Error).message);
     return { text: "Ho cambiato il nome, ma non riesco a darti il ruolo. Avvisa lo staff." };
   }
-  return { text: `Fatto! Ora nel server ti chiami **${eaId.replace(/[\\*_`~|>]/g, "\\$&")}** e hai il ruolo **${RUOLO_F1}**: i canali della Formula 1 sono aperti.`, after };
+  return { ok: true, text: `Fatto! Ora nel server ti chiami **${eaId.replace(/[\\*_`~|>]/g, "\\$&")}** e hai il ruolo **${RUOLO_F1}**: i canali della Formula 1 sono aperti.`, after };
 }
 
 // deno-lint-ignore no-explicit-any
@@ -79,8 +79,9 @@ const hasButton = (m: any, bot: string) => m.author?.id === bot && (m.components
 //  "stato"    sola lettura;
 //  "rimuovi"  toglie il messaggio con il pulsante da "benvenuto" e il ruolo scartato (solo se nessuno lo ha);
 //  "prepara"  crea ruolo provvisorio e canale riservato con il pulsante (non tocca i canali esistenti);
+//  "messaggio" aggiorna il testo del messaggio fisso nel canale riservato;
 //  "domanda"  nella domanda dell'Onboarding "Formula 1" dà il ruolo provvisorio; non lo accende.
-export async function ingressoStep(api: Api, g: string, step: string) {
+export async function ingressoStep(api: Api, g: string, step: string, testoPasso = "") {
   const roles = (await api(`/guilds/${g}/roles`)) as Role[];
   // deno-lint-ignore no-explicit-any
   const channels = (await api(`/guilds/${g}/channels`)) as any[];
@@ -129,6 +130,13 @@ export async function ingressoStep(api: Api, g: string, step: string) {
     const gia = ((await api(`/channels/${c.id}/messages?limit=50`)) as any[]).some((m) => hasButton(m, bot.id));
     if (!gia) await api(`/channels/${c.id}/messages`, { method: "POST", body: JSON.stringify({ content: WELCOME, components: buttonRow, allowed_mentions: { parse: [] } }) });
     return { ruolo: RUOLO_ATTESA, canale: CANALE_ID, messaggio: gia ? "c'era già" : "pubblicato" };
+  }
+  if (step === "messaggio") {   // testo del messaggio fisso nel canale, con le istruzioni a passi
+    // deno-lint-ignore no-explicit-any
+    const m = ch ? ((await api(`/channels/${ch.id}/messages?limit=50`)) as any[]).find((x) => hasButton(x, bot.id)) : null;
+    if (!m) throw new Error("messaggio con il pulsante non trovato");
+    await api(`/channels/${ch.id}/messages/${m.id}`, { method: "PATCH", body: JSON.stringify({ content: `**Benvenuto in DSP!** 🏎️ Ti manca **un solo passaggio** per vedere i canali della Formula 1.\n\n${testoPasso}`, components: buttonRow, allowed_mentions: { parse: [] } }) });
+    return { messaggio: "aggiornato" };
   }
   if (step === "domanda") {
     if (!attesa || !ch) throw new Error("prima serve il passo prepara");
