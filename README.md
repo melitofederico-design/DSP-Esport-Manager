@@ -2,7 +2,7 @@
 
 Gestionale dei campionati **DSP eSport Community**: applicazione desktop per Windows (Tauri 2 + React + TypeScript) con database centralizzato su Supabase.
 
-**Versione attuale: 0.63.0** (23/12/2026)
+**Versione attuale: 0.64.0** (23/12/2026)
 
 ---
 

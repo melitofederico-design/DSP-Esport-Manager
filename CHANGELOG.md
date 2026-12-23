@@ -4,6 +4,13 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.64.0 – 23/12/2026
+
+- **Indisponibilità di F1 e F2 su Discord, nuova grafica**: il messaggio della settimana ha banner, bandiera e disegno del circuito, con assenti e sostituti più facili da leggere. Le regole non cambiano: assenza entro le 20:00 del giorno di gara, e chi la segna prima viene sostituito per primo.
+- **Pulsante English su Discord**: nelle indisponibilità e nelle presenze Le Mans Ultimate mostra tutto in inglese, solo a chi lo preme, con i pulsanti già funzionanti. Chi usa Discord in un'altra lingua riceve in inglese anche le risposte del bot.
+- **Testo in inglese modificabile** (staff, in Comunicazione → Indisponibilità): un campo nuovo per il messaggio in inglese. Se resta vuoto, vale il testo standard. L'anteprima mostra la nuova grafica.
+- **Orari sempre in ora italiana**: date e orari dell'app non seguono più il fuso del telefono o del PC. Per chi è in Italia non cambia niente.
+
 ### 0.63.0 – 23/12/2026
 
 - **Presenze Le Mans Ultimate con più classi**: per ogni special event puoi indicare tutte le classi con cui correresti, non più una sola, e tutti gli orari che ti vanno bene. Vale nell'app e su Discord.
