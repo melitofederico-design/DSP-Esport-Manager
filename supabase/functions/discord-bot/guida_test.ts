@@ -1,4 +1,4 @@
-import { type Cfg, conferma, finale, giro, guidato, type Ingresso, nomeConfermato, type Store } from "./guida.ts";
+import { type Benvenuti, type Cfg, conferma, finale, giro, guidato, type Ingresso, nomeConfermato, type Store, testoBenvenuto } from "./guida.ts";
 import { type Api, CANALE_ID, RUOLO_ATTESA, RUOLO_F1 } from "./ingresso.ts";
 const eq = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
 const T0 = Date.parse("2026-12-22T12:00:00Z"), MIN = 60_000, J = "2026-12-22T11:59:00.123000+00:00";
@@ -11,9 +11,9 @@ function fake(members: { id: string; username?: string; roles: string[]; joined?
   const api: Api = (path, init) => {
     const m = init?.method ?? "GET";
     if (m !== "GET") calls.push(`${m} ${path}`);
-    if (failPost && path === "/channels/t/messages") return Promise.reject(new Error("500"));
+    if (failPost && /^\/channels\/(t|ben)\/messages$/.test(path)) return Promise.reject(new Error("500"));
     if (path.endsWith("/roles")) return Promise.resolve(roles);
-    if (path.endsWith("/channels")) return Promise.resolve([{ id: "c", name: CANALE_ID, type: 0 }, { id: "old", name: "piloti-f1", type: 0, permission_overwrites: nascosto },
+    if (path.endsWith("/channels")) return Promise.resolve([{ id: "c", name: CANALE_ID, type: 0 }, { id: "ben", name: "benvenuto", type: 0 }, { id: "old", name: "piloti-f1", type: 0, permission_overwrites: nascosto },
       { id: "chat", name: "✍️piloti-f1", type: 0 }, { id: "com", name: "⚠️comunicati-f1", type: 0, permission_overwrites: [...nascosto, { id: "ac", type: 0, allow: "1024", deny: "0" }] }]);
     if (path.includes("/members?")) return Promise.resolve(members.map((x) => ({ user: { id: x.id, username: x.username ?? x.id }, roles: x.roles, joined_at: x.joined ?? J })));
     return Promise.resolve({ id: "t" });
@@ -69,4 +69,20 @@ Deno.test("conferma e finale: nome intatto entro i limiti, link solo ai canali v
   eq([id.length <= 100, nomeConfermato(id), nomeConfermato("dsp:eaok:@everyone")], [true, nome, null]);
   const b = (await finale(fake([]).api, "g", "Marco_46")).components[0].components.map((x) => x.url.split("/").pop());
   eq(b, ["com", "chat"]);
+});
+
+Deno.test("benvenuto: una volta sola, solo ai nuovi che hanno risposto alla domanda", async () => {
+  const f = fake([{ id: "nuovo", roles: ["ir"] }, { id: "muto", roles: [] }, { id: "vecchio", roles: ["ir"], joined: "2026-01-01T00:00:00Z" }]);
+  const visti = new Set<string>();
+  const b = (since: string | null): Benvenuti => ({ since, list: () => Promise.resolve([...visti]), save: (id) => { visti.add(id); return Promise.resolve(); }, remove: (id) => { visti.delete(id); return Promise.resolve(); } });
+  eq((await giro(f.api, f.store, "g", ATTIVO, T0, b(null))).benvenuti, 0);
+  eq((await giro(f.api, f.store, "g", ATTIVO, T0, b("2026-12-22T00:00:00Z"))).benvenuti, 1);
+  eq((await giro(f.api, f.store, "g", ATTIVO, T0, b("2026-12-22T00:00:00Z"))).benvenuti, 0);
+  eq([...visti], ["nuovo"]);
+  const k = fake([{ id: "altro", roles: ["ir"] }], true);
+  eq([(await giro(k.api, k.store, "g", ATTIVO, T0, b("2026-12-22T00:00:00Z"))).errori.length, visti.has("altro")], [1, false]);
+});
+Deno.test("benvenuto: canali cliccabili, quelli mancanti si saltano, sotto i 2000 caratteri", () => {
+  const x = testoBenvenuto("123", [{ id: "9", name: "chat-generale-🗨", type: 0 }]);
+  eq([x.includes("<#9>"), x.includes("Leggi le"), x.includes("<@123>"), x.length < 2000], [true, false, true, true]);
 });

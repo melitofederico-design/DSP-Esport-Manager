@@ -40,16 +40,34 @@ export async function finale(api: Api, g: string, ea: string) {
   };
 }
 
+// Benvenuto pubblico in #benvenuto (testo approvato da DSP il 23/12/2026)
+export type Benvenuti = { since: string | null; list: () => Promise<string[]>; save: (id: string) => Promise<void>; remove: (id: string) => Promise<void> };
+export function testoBenvenuto(userId: string, channels: { id: string; name: string; type: number }[]) {
+  const link = (re: RegExp) => { const c = channels.find((x) => (x.type === 0 || x.type === 5) && re.test(x.name)); return c ? `<#${c.id}>` : null; };
+  const regole = link(/^regole$/), annunci = link(/^annunci$/), chat = link(/^chat-generale/);
+  return [
+    `👋 **Benvenuto in DSP Esport Community, <@${userId}>!** 🏁`, "",
+    "Qui corriamo insieme su **Formula 1**, **iRacing** e **Le Mans Ultimate**.", "",
+    "**Per iniziare:**",
+    "🏎️ **Hai scelto Formula 1?** Il bot ti ha scritto in una conversazione privata: inserisci il tuo **ID EA** e si aprono i canali del campionato.",
+    "🎮 **iRacing o Le Mans Ultimate?** I tuoi canali sono già aperti.", "",
+    ...(regole ? [`📋 Leggi le ${regole}`] : []), ...(annunci ? [`📢 Segui gli ${annunci}`] : []),
+    ...(chat ? [`💬 Presentati in ${chat}: da dove vieni e su cosa corri?`] : []), "",
+    "Hai bisogno di aiuto? Scrivi in chat, lo staff ti risponde. **Ci vediamo in pista!**",
+  ].join("\n");
+}
+
 // Giro di ogni minuto: chiama i nuovi, un promemoria dopo 24 ore, chiude chi ha finito (dopo un minuto) o è uscito
-export async function giro(api: Api, store: Store, g: string, cfg: Cfg, now = Date.now()) {
-  const out = { chiamati: 0, promemoria: 0, chiusi: 0, errori: [] as string[] };
+export async function giro(api: Api, store: Store, g: string, cfg: Cfg, now = Date.now(), benvenuti?: Benvenuti) {
+  const out = { benvenuti: 0, chiamati: 0, promemoria: 0, chiusi: 0, errori: [] as string[] };
   const roles = (await api(`/guilds/${g}/roles`)) as Role[];
   const attesa = roles.find((r) => r.name === RUOLO_ATTESA);
   // deno-lint-ignore no-explicit-any
-  const ch = ((await api(`/guilds/${g}/channels`)) as any[]).find((c) => c.name === CANALE_ID && c.type === 0);
+  const channels = (await api(`/guilds/${g}/channels`)) as any[];
+  const ch = channels.find((c) => c.name === CANALE_ID && c.type === 0);
   if (!attesa || !ch) return { ...out, errori: ["mancano il ruolo provvisorio o il canale"] };
   const piloti = roles.filter((r) => GIA_PILOTI.includes(r.name)).map((r) => r.id);
-  const members: { user: { id: string; username: string; bot?: boolean }; roles: string[]; joined_at: string }[] = [];
+  const members: { user: { id: string; username: string; bot?: boolean }; roles: string[]; joined_at: string; flags?: number }[] = [];
   for (let after = "0";;) {
     const page = await api(`/guilds/${g}/members?limit=1000&after=${after}`);
     members.push(...page);
@@ -100,6 +118,21 @@ export async function giro(api: Api, store: Store, g: string, cfg: Cfg, now = Da
         throw e;
       }
     } catch (e) { out.errori.push((e as Error).message); }
+  }
+  // Saluta, una volta sola, chi è entrato da quando il benvenuto è acceso e ha già risposto alla domanda iniziale
+  const pub = channels.find((c) => c.name === "benvenuto" && c.type === 0);
+  if (benvenuti?.since && pub) {
+    const da = Date.parse(benvenuti.since);
+    const nuovi = members.filter((m) => !m.user.bot && Date.parse(m.joined_at) >= da && (m.roles.length > 0 || (m.flags ?? 0) & 2));
+    const gia = new Set(nuovi.length ? await benvenuti.list() : []);
+    for (const m of nuovi.filter((x) => !gia.has(x.user.id)).slice(0, 5)) {
+      try {
+        await benvenuti.save(m.user.id);   // prima si segna: mai due saluti
+        await api(`/channels/${pub.id}/messages`, { method: "POST", body: JSON.stringify({ content: testoBenvenuto(m.user.id, channels), allowed_mentions: { users: [m.user.id] } }) })
+          .catch(async (e) => { await benvenuti.remove(m.user.id); throw e; });
+        out.benvenuti++;
+      } catch (e) { out.errori.push((e as Error).message); }
+    }
   }
   const presenti = new Set(members.map((m) => m.user.id));
   for (const r of rows.values()) if (!r.closed_at && !presenti.has(r.user_id)) await chiudi(r).catch((e) => out.errori.push((e as Error).message));

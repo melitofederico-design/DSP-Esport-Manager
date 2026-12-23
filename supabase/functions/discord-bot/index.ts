@@ -754,7 +754,7 @@ Deno.serve(async (req) => {
       }
       if (cb?.action === "ingresso_giro") {
         try {
-          const { data: cfg } = await db.from("discord_ingresso_settings").select("mode, test_username").eq("id", 1).single();
+          const { data: cfg } = await db.from("discord_ingresso_settings").select("mode, test_username, welcome_since").eq("id", 1).single();
           if (!cfg || cfg.mode === "spento") return json(200, { spento: true });
           const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
           const g = String((await discord(`/channels/${st?.channel_id}`)).guild_id);
@@ -764,7 +764,13 @@ Deno.serve(async (req) => {
             list: async () => { const r = await db.from("discord_ingressi").select("*").limit(5000); esito(r); return r.data ?? []; },
             save: async (r) => esito(r.joined_at ? await db.from("discord_ingressi").upsert(r) : await db.from("discord_ingressi").update(r).eq("user_id", r.user_id)),
             remove: async (id) => esito(await db.from("discord_ingressi").delete().eq("user_id", id)),
-          }, g, cfg));
+          }, g, cfg, Date.now(), {
+            since: cfg.welcome_since,
+            // solo i saluti dopo l'accensione, dal più recente
+            list: async () => { const r = await db.from("discord_benvenuti").select("user_id").order("sent_at", { ascending: false }).limit(1000); esito(r); return (r.data ?? []).map((x) => x.user_id as string); },
+            save: async (id) => esito(await db.from("discord_benvenuti").insert({ user_id: id })),
+            remove: async (id) => esito(await db.from("discord_benvenuti").delete().eq("user_id", id)),
+          }));
         } catch (e) { console.error("ingresso_giro", (e as Error).message); return json(200, { error: (e as Error).message }); }
       }
       if (cb?.action === "ingresso") {
