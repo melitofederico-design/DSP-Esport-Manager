@@ -121,5 +121,9 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   mai una settimana vecchia) e, per gli special events, i pulsanti Ci sono / Forse / No con più classi e più orari. Un solo tag al ruolo LMU per
   pubblicazione, nessun tag quando i piloti rispondono. Si governa da `dsp.lmu_discord_settings.mode` (`spento`, `attivo`); azione interna `lmu`,
   passi `stato`, `prepara`, `prova` (senza tag), `pulisci`, `apri` e `anticipa` (**solo dopo l'ok del proprietario**), `giro`. Immagini in `docs/discord/lmu`.
+- **Messaggi Discord in inglese** (scelta DSP del 23/12/2026, `supabase/functions/discord-bot/en.ts`): indisponibilità F1/F2 e presenze LMU
+  restano in italiano nel canale; il pulsante "English" ne manda una copia in inglese solo a chi lo preme. Testi fissi, senza IA: se cambi una frase
+  italiana del bot, aggiorna anche `en.ts`. Risposte private in inglese a chi usa Discord in un'altra lingua. Testo inglese modificabile dallo staff:
+  `msg_intro_en` (migrazione 0083).
 - I controlli sportivi sono avvisi, mai blocchi; gli amministratori possono correggere tutto a mano.
 - L'IA di Race Control propone soltanto: la decisione la registra sempre un giudice.

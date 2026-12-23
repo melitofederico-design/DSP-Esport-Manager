@@ -36,14 +36,14 @@ Deno.test("messaggio della settimana: un riquadro e i pulsanti per ogni categori
       row({ kind: "offer", pos: 1, nickname: "WildX", role: "wild_card", paired_nickname: "PilotaA", in_time: null }),
     ], closed: false },
   ]);
-  assertStringIncludes(m.content, "Chi segna prima l'assenza viene sostituito per primo");
-  assertEquals(m.embeds.length, 2);
-  assertStringIncludes(m.embeds[0].title, "F1 · Round 10 – Japan");          // in ordine di data
-  assertStringIncludes(m.embeds[0].description, "1. PilotaA – Red Bull · 10/12 21:14:07 → sostituito da **WildX**");
-  assertStringIncludes(m.embeds[0].description, "2. PilotaB – Ferrari · 11/12 09:02:51 → cerca sostituto");
-  assertStringIncludes(m.embeds[0].description, "1. WildX (wild card)");
-  assertStringIncludes(m.embeds[1].description, "_nessuno_");
-  assertEquals(m.components.map((r) => r.components[0].label), ["F1 · Non ci sono", "F2 · Non ci sono"]);
+  assertStringIncludes(m.embeds[0].description, "Chi segna prima l'assenza viene sostituito per primo");
+  assertEquals(m.embeds.length, 3);
+  assertEquals(m.embeds[1].title, "🏎️ F1 · ROUND 10 · 🇯🇵 JAPAN");          // in ordine di data
+  assertStringIncludes(m.embeds[1].description, "1. **PilotaA** · Red Bull\n↳ gio 10, 21:14 · ✅ sostituito da **WildX**");
+  assertStringIncludes(m.embeds[1].description, "2. **PilotaB** · Ferrari\n↳ ven 11, 09:02 · 🔎 cerca sostituto");
+  assertStringIncludes(m.embeds[1].description, "1. **WildX** · wild card");
+  assertStringIncludes(m.embeds[2].description, "_nessuno, per ora_");
+  assertEquals(m.components.map((r) => r.components[0].label), ["F1 · Non ci sono", "F2 · Non ci sono", "English"]);
   assertEquals(m.components[0].components.map((c) => c.custom_id), [`dsp:abs:${f1.id}`, `dsp:off:${f1.id}`, `dsp:out:${f1.id}`]);
   assertEquals(m.allowed_mentions, { parse: [] });
 });
@@ -51,21 +51,21 @@ Deno.test("messaggio della settimana: un riquadro e i pulsanti per ogni categori
 Deno.test("testi personalizzati dallo staff; vuoti = predefiniti", () => {
   const items = [{ ev: f1, queue: [], closed: false }];
   const m = buildWeekMessage(items, { intro: "  Ciao piloti! Segnate le assenze.  ", btn_absent: "Assente", btn_offer: "", btn_cancel: null });
-  assertEquals(m.content, "Ciao piloti! Segnate le assenze.");
-  assertEquals(m.components[0].components.map((c) => c.label), ["F1 · Assente", "F1 · Posso sostituire", "F1 · Annulla la mia scelta"]);
+  assertEquals(m.embeds[0].description, "Ciao piloti! Segnate le assenze.");
+  assertEquals(m.components[0].components.map((c) => c.label), ["F1 · Assente", "F1 · Posso sostituire", "F1 · Annulla"]);
   const long = buildWeekMessage(items, { intro: "x".repeat(5000), btn_absent: "y".repeat(200) });
-  assertEquals(long.content.length, 1800);                          // limite di Discord: 2000
+  assertEquals(long.embeds[0].description.length, 1800);
   assertEquals(long.components[0].components[0].label.length <= 80, true);
   const closed = buildWeekMessage([{ ev: f1, queue: [], closed: true }], { closed: "Chiuse, grazie!" });
-  assertEquals(closed.content, "Chiuse, grazie!");
+  assertEquals([closed.content, closed.embeds[0].description], ["", "Chiuse, grazie!"]);
 });
 
 Deno.test("gara passata: riquadro chiuso, senza i suoi pulsanti; nickname senza menzioni", () => {
   const m = buildWeekMessage([{ ev: f1, queue: [row({ nickname: "@everyone **x**", in_time: false })], closed: true }, { ev: f2, queue: [], closed: false }]);
-  assertEquals(m.components.length, 1);
+  assertEquals(m.components.length, 2);                               // F2 + English
   assertStringIncludes(m.components[0].components[0].label, "F2");
-  assert(!m.embeds[0].description.includes("@everyone"));
-  assertStringIncludes(m.embeds[0].description, "(dopo le 20:00: ingiustificata)");
+  assert(!m.embeds[1].description.includes("@everyone"));
+  assertStringIncludes(m.embeds[1].description, "ingiustificata (dopo le 20:00)");
   assertEquals(safe("Pilota_Rosso"), "Pilota\\_Rosso");               // su Discord si vede "Pilota_Rosso"
   assertEquals(safe("a*b`c@e"), "a\\*b\\`c@\u200be");
   assertEquals(buildWeekMessage([{ ev: f1, queue: [], closed: true }]).components.length, 0);
@@ -113,7 +113,7 @@ Deno.test("dopo una pausa: giorni prima della prima gara della settimana", () =>
 Deno.test("menzione dei ruoli di categoria solo per le gare aperte", () => {
   const R1 = "123456789012345678", R2 = "223456789012345678";
   const m = buildWeekMessage([{ ev: f1, queue: [], closed: false }, { ev: f2, queue: [], closed: false }], {}, { F1: R1, F2: R2 });
-  assertEquals(m.content.startsWith(`<@&${R1}> <@&${R2}>\n`), true);
+  assertEquals(m.content.startsWith(`<@&${R1}> <@&${R2}> `), true);
   assertEquals(m.allowed_mentions, { parse: [], roles: [R1, R2] });
   const one = buildWeekMessage([{ ev: f1, queue: [], closed: true }, { ev: f2, queue: [], closed: false }], {}, { F1: R1, F2: R2 });
   assertEquals(one.allowed_mentions, { parse: [], roles: [R2] });
