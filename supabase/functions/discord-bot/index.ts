@@ -11,6 +11,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { applyEaId, cleanEaId, eaModal, ingressoStep } from "./ingresso.ts";
 import { conferma, finale, giro, guidato, nomeConfermato, PASSO1 } from "./guida.ts";
+import { entro } from "./attesa.ts";
 import { lmuCopy, toEnglish } from "./en.ts";
 import { aggiorna, clic, classiDb, type Db as LmuDb, isLmu, lmuStep, roma, weeksOf } from "./lmu.ts";
 import { basePerms, channelPerms, names as permNamesOf, planMerge, relevant, type Role } from "./rolesMerge.ts";
@@ -48,8 +49,10 @@ async function guessDriver(db: Db, typed: string): Promise<string | null> {
 async function eventInfo(db: Db, id: string): Promise<EventInfo | null> {
   const { data: e } = await db.from("events").select("id, title, round_number, starts_on, start_time, category_id, kind, has_sprint, circuit_id").eq("id", id).maybeSingle();
   if (!e || e.kind !== "race") return null;
-  const { data: c } = await db.from("categories").select("code").eq("id", e.category_id).maybeSingle();
-  const { data: ci } = e.circuit_id ? await db.from("circuits").select("name").eq("id", e.circuit_id).maybeSingle() : { data: null };
+  const [{ data: c }, { data: ci }] = await Promise.all([
+    db.from("categories").select("code").eq("id", e.category_id).maybeSingle(),
+    e.circuit_id ? db.from("circuits").select("name").eq("id", e.circuit_id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
   return { id: e.id, title: e.title, round_number: e.round_number, starts_on: e.starts_on, start_time: e.start_time, code: c?.code ?? "", circuit: ci?.name ?? null, sprint: !!e.has_sprint };
 }
 
@@ -77,12 +80,11 @@ const romeNow = () => {
 // Contenuto del messaggio settimanale con le gare indicate (chiusa = gara già passata)
 async function weekItems(db: Db, eventIds: string[]): Promise<WeekItem[]> {
   const today = romeNow().slice(0, 10);
-  const out: WeekItem[] = [];
-  for (const id of eventIds) {
-    const ev = await eventInfo(db, id);
-    if (ev) out.push({ ev, queue: await queueOf(db, id), closed: ev.starts_on < today });
-  }
-  return out;
+  const all = await Promise.all(eventIds.map(async (id): Promise<WeekItem | null> => {
+    const [ev, queue] = await Promise.all([eventInfo(db, id), queueOf(db, id)]);
+    return ev ? { ev, queue, closed: ev.starts_on < today } : null;
+  }));
+  return all.filter((x): x is WeekItem => !!x);
 }
 
 // Testi personalizzati del messaggio (Comunicazione → Indisponibilità)
@@ -631,6 +633,32 @@ async function onInteraction(db: Db, it: any): Promise<Response> {
   // Lingua (scelta DSP del 23/12/2026): inglese dai pulsanti della copia inglese (":en") e per chi usa Discord in un'altra lingua
   const cid = String(it.data?.custom_id ?? "");
   if (it.type === 3 && cid === "lmu:en") return json(200, { type: 4, data: { ...lmuCopy(it.message), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+  // i pulsanti che leggono il database possono tardare: entro 1,2 secondi si risponde comunque (attesa.ts)
+  if (/^(dsp:(en|abs|off|out|who|plat|team)|lmu)(:|$)/.test(cid)) {
+    const privato = it.type === 3 && !!(Number(it.message?.flags ?? 0) & EPHEMERAL);
+    return json(200, await entro(tradotta(db, it, cid).then((r) => r.json()), {
+      ms: 1200, later, inglese: inEnglish(it, cid), aggiorna: privato && /^(dsp:(plat|team)|lmu):/.test(cid),
+      completa: (data) => discord(`/webhooks/${it.application_id}/${it.token}/messages/@original`, { method: "PATCH", body: JSON.stringify(data) }),
+    }));
+  }
+  // modulo "Chi sei?" aperto dal pulsante mandato quando la prima risposta ha tardato: nessuna lettura, quindi immediato
+  const form = /^dsp:form:((?:abs|off):[0-9a-f-]{36})(:en)?$/.exec(cid);
+  if (it.type === 3 && form) return json(200, form[2] || inEnglish(it, cid) ? { type: 9, data: toEnglish(whoModal(form[1]).data) } : whoModal(form[1]));
+  return await answer(db, it);
+}
+
+// deno-lint-ignore no-explicit-any
+const inEnglish = (it: any, cid: string) => cid.endsWith(":en") || (!!it.locale && !String(it.locale).startsWith("it"));
+const whoModal = (what: string) => ({
+  type: 9,
+  data: {
+    custom_id: `dsp:who:${what}`, title: "Chi sei? (solo la prima volta)",
+    components: [{ type: 1, components: [{ type: 4, custom_id: "nick", label: "Il tuo nickname nel campionato DSP", style: 1, min_length: 2, max_length: 40, required: true }] }],
+  },
+});
+
+// deno-lint-ignore no-explicit-any
+async function tradotta(db: Db, it: any, cid: string): Promise<Response> {
   if (it.type === 3 && cid === "dsp:en") {
     const { data: rows } = await db.from("discord_race_posts").select("event_id").eq("message_id", String(it.message?.id ?? ""));
     // messaggio non registrato (prova): le gare si leggono dai suoi pulsanti
@@ -641,10 +669,10 @@ async function onInteraction(db: Db, it: any): Promise<Response> {
     if (!items.length) return reply("Race not found.");
     return json(200, { type: 4, data: { ...buildWeekEnglish(items, tx), flags: EPHEMERAL } });
   }
-  const english = cid.endsWith(":en") || (!!it.locale && !String(it.locale).startsWith("it"));
+  const english = inEnglish(it, cid);
   if (cid.endsWith(":en")) it.data.custom_id = cid.slice(0, -3);
   const res = await answer(db, it);
-  if (!english || !/^(dsp:(abs|off|out|who|plat|team)|lmu):/.test(cid)) return res;
+  if (!english) return res;
   const out = await res.json();
   return json(200, { ...out, ...(out.data ? { data: toEnglish(out.data) } : {}) });
 }
@@ -786,13 +814,7 @@ async function answer(db: Db, it: any): Promise<Response> {
     if (act === "out") return reply("Non risulti collegato a nessun pilota DSP: non c'è nulla da annullare.");
     const { data: pending } = await db.from("discord_link_requests").select("id").eq("discord_user_id", uid).eq("status", "pending").or("pending_action.is.null,pending_action.neq.lmu").maybeSingle();
     if (pending) return reply("Hai già una richiesta in attesa: lo staff la conferma a breve, la tua prima scelta resta valida.");
-    return json(200, {
-      type: 9,
-      data: {
-        custom_id: `dsp:who:${act}:${eventId}`, title: "Chi sei? (solo la prima volta)",
-        components: [{ type: 1, components: [{ type: 4, custom_id: "nick", label: "Il tuo nickname nel campionato DSP", style: 1, min_length: 2, max_length: 40, required: true }] }],
-      },
-    });
+    return json(200, whoModal(`${act}:${eventId}`));
   }
 
   let err: string | null = null, done = "";
