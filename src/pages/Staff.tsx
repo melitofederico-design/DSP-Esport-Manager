@@ -44,7 +44,7 @@ export default function Staff() {
   }
 
   const roleOptions = [...new Set([...BASE_ROLES, ...staffRoles])].map((r) => ({ value: r, label: r }));
-  const when = (v: unknown) => (v ? new Date(String(v)).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : "—");
+  const when = (v: unknown) => (v ? new Date(String(v)).toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "short", timeStyle: "short" }) : "—");
 
   return (
     <div>

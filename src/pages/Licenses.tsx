@@ -125,7 +125,7 @@ export default function Licenses() {
               <tbody>
                 {moves.map((m) => (
                   <tr key={m.id}>
-                    <td>{new Date(m.created_at).toLocaleString("it-IT")}</td>
+                    <td>{new Date(m.created_at).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}</td>
                     <td>{KIND[m.kind] ?? m.kind}</td>
                     <td><strong>{m.delta > 0 ? `+${m.delta}` : m.delta}</strong></td>
                     <td className="clip" title={m.reason ?? ""}>{m.reason ?? "—"}</td>

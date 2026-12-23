@@ -248,7 +248,7 @@ export default function RaceControl() {
       </div>
       <HowTo>Le segnalazioni le invia il pilota dalla sua area ("Segnalazioni"), oppure dal modulo Google già in uso: chi ha un modulo collegato (oggi F1 e F2) le riceve qui automaticamente ogni 10 minuti, senza che i piloti cambino nulla.</HowTo>
       {catRow?.report_sheet_id && (
-        <p className="small-note">Modulo {catRow.code}: {segSettings?.auto_import === false ? "importazione automatica spenta" : segSettings?.last_import_at ? `ultimo controllo ${new Date(segSettings.last_import_at as string).toLocaleString("it-IT")}` : "attivo, primo controllo in corso"}.
+        <p className="small-note">Modulo {catRow.code}: {segSettings?.auto_import === false ? "importazione automatica spenta" : segSettings?.last_import_at ? `ultimo controllo ${new Date(segSettings.last_import_at as string).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}` : "attivo, primo controllo in corso"}.
           {segSettings?.last_import_result ? ` Ultimo esito: ${segSettings.last_import_result}` : ""}</p>
       )}
       {isAdmin && segSettings && (
@@ -314,7 +314,7 @@ export default function RaceControl() {
                 <h3>Difese</h3>
                 {defs.map((d) => (
                   <div key={d.id} className="card" style={{ background: "var(--panel)" }}>
-                    <strong>{nick(d.driver_id) ?? d.author_name ?? "?"}</strong> <span className="muted">· {new Date(d.submitted_at).toLocaleString("it-IT")}</span>
+                    <strong>{nick(d.driver_id) ?? d.author_name ?? "?"}</strong> <span className="muted">· {new Date(d.submitted_at).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}</span>
                     <p style={{ whiteSpace: "pre-wrap", margin: "6px 0 0" }}>{d.text}</p>
                     {(d.media_urls ?? []).length > 0 && <MediaLinks urls={d.media_urls} />}
                   </div>

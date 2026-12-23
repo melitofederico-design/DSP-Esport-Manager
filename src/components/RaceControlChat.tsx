@@ -74,7 +74,7 @@ export default function RaceControlChat({ reportId }: { reportId: string }) {
             <div key={m.id} className={`chat-bubble${m.author_kind === "ai" ? " ai" : ""}`}>
               <div className="row between" style={{ gap: 8 }}>
                 <strong>{m.author_kind === "ai" ? <><span aria-hidden="true">✦ </span>{`IA${m.ai_model ? ` (${m.ai_model})` : ""}`} <span className="badge ai">solo proposta</span></> : m.author_name || "Staff"}</strong>
-                <span className="small-note">{new Date(m.created_at).toLocaleString("it-IT")}</span>
+                <span className="small-note">{new Date(m.created_at).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}</span>
               </div>
               <p style={{ whiteSpace: "pre-wrap", margin: "4px 0 0" }}>{m.message}</p>
             </div>

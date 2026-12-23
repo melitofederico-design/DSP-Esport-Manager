@@ -68,7 +68,7 @@ export default function DriverRequests({ drivers, onDecided }: { drivers: Row[];
             <article key={r.id as string} className="card list-card">
               <div className="list-card-main">
                 <strong>{r.requested_nickname as string}</strong>
-                <span className="muted small">{r.display_name as string} · {r.email as string}{r.platform ? ` · ${r.platform as string}` : ""} · {new Date(r.created_at as string).toLocaleString("it-IT")}</span>
+                <span className="muted small">{r.display_name as string} · {r.email as string}{r.platform ? ` · ${r.platform as string}` : ""} · {new Date(r.created_at as string).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}</span>
               </div>
               <div className="list-card-actions">
                 <button className="btn small" disabled={busy === r.id} onClick={() => { setMsg(null); setRejecting(r); }}>Respingi</button>
@@ -133,7 +133,7 @@ export default function DriverRequests({ drivers, onDecided }: { drivers: Row[];
                     <td>{r.requested_nickname as string}</td>
                     <td>{r.email as string}</td>
                     <td><span className={`badge${r.status === "approved" ? " on" : ""}`}>{STATUS[r.status as string] ?? (r.status as string)}</span></td>
-                    <td>{r.decided_at ? new Date(r.decided_at as string).toLocaleString("it-IT") : "—"}</td>
+                    <td>{r.decided_at ? new Date(r.decided_at as string).toLocaleString("it-IT", { timeZone: "Europe/Rome" }) : "—"}</td>
                     <td className="clip">{(r.decision_note as string) ?? "—"}</td>
                   </tr>
                 ))}

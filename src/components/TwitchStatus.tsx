@@ -66,7 +66,7 @@ export default function TwitchStatus({ compact }: { compact?: boolean }) {
         <button className={`btn small${live ? " primary" : ""}`} onClick={() => void openLink(channelUrl(login))}>Apri su Twitch</button>
         {!compact && <button className="btn small" disabled={busy} onClick={() => void refresh()}>{busy ? "Controllo…" : "Controlla adesso"}</button>}
       </div>
-      {!compact && <p className="small-note">Controllato {status?.checked_at ? new Date(status.checked_at).toLocaleString("it-IT") : "mai"} · twitch.tv/{login}</p>}
+      {!compact && <p className="small-note">Controllato {status?.checked_at ? new Date(status.checked_at).toLocaleString("it-IT", { timeZone: "Europe/Rome" }) : "mai"} · twitch.tv/{login}</p>}
       {!compact && status?.last_error && <p className="alert">{status.last_error}</p>}
       {err && <p className="alert">{err}</p>}
     </div>

@@ -145,7 +145,7 @@ export default function AbsencesPanel({ seasonId, categoryId, events, drivers }:
                 <tr key={a.id}>
                   <td>R{round(a.event_id)}</td>
                   <td>{nick(a.driver_id)}</td>
-                  <td>{new Date(a.declared_at).toLocaleString("it-IT")}</td>
+                  <td>{new Date(a.declared_at).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}</td>
                   <td><span className={`badge${a.status === "unavailable" ? " on" : ""}`}>{a.status === "unavailable" ? "Indisponibile" : "Ritirata (ha corso)"}</span></td>
                   <td className="clip">{a.notes ?? "—"}</td>
                   <td className="actions">{can("race_control", "update") && <button className="btn small" onClick={() => void toggleAvail(a)}>{a.status === "unavailable" ? "Ritira" : "Ripristina"}</button>}</td>

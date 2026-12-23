@@ -209,7 +209,7 @@ export default function Unavailability() {
           <p className="small-note">Un solo messaggio per settimana di gare (F1 e F2 insieme), pubblicato alle 00:01 del giorno dopo l'ultima gara della settimana precedente
             (es. ultima gara mercoledì → giovedì 00:01). Dopo una pausa di oltre 2 settimane senza gare: alle 00:01, tanti giorni prima della prima gara quanti indicati qui.</p>
           <div className="row"><button className="btn small primary" onClick={() => void saveSettings()}>Salva impostazioni</button></div>
-          <p className="small-note">{settings.last_run_at ? `Ultimo controllo ${new Date(settings.last_run_at as string).toLocaleString("it-IT")}: ${settings.last_result ?? ""}` : "Nessun controllo ancora eseguito."}</p>
+          <p className="small-note">{settings.last_run_at ? `Ultimo controllo ${new Date(settings.last_run_at as string).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}: ${settings.last_result ?? ""}` : "Nessun controllo ancora eseguito."}</p>
         </section>
       )}
 
@@ -245,10 +245,10 @@ export default function Unavailability() {
             <tbody>
               {groups.map((g) => (
                 <tr key={String(g[0].message_id ?? g[0].event_id)}>
-                  <td>{g[0].posted_at ? new Date(String(g[0].posted_at)).toLocaleString("it-IT") : "—"}</td>
+                  <td>{g[0].posted_at ? new Date(String(g[0].posted_at)).toLocaleString("it-IT", { timeZone: "Europe/Rome" }) : "—"}</td>
                   <td>{g.map((p) => evLabel(evById(p.event_id))).join(" + ")}</td>
                   <td>{g.some((p) => p.last_error) ? <span className="badge off" title={String(g.find((p) => p.last_error)?.last_error)}>errore</span> : g.every((p) => p.closed) ? <span className="badge">chiuso</span> : <span className="badge on">aperto</span>}</td>
-                  <td className="muted">{g[0].refreshed_at ? new Date(String(g[0].refreshed_at)).toLocaleString("it-IT") : "—"}</td>
+                  <td className="muted">{g[0].refreshed_at ? new Date(String(g[0].refreshed_at)).toLocaleString("it-IT", { timeZone: "Europe/Rome" }) : "—"}</td>
                 </tr>
               ))}
               {!groups.length && <tr><td colSpan={4} className="muted">Nessun messaggio ancora pubblicato.</td></tr>}

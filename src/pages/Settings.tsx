@@ -291,7 +291,7 @@ function NotificationsTab() {
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: "Telefono tolto: non riceverà più notifiche (finché non le riattivi da lì)." });
     await load();
   }
-  const when = (s: string) => new Date(s).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const when = (s: string) => new Date(s).toLocaleString("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
   return (
     <div className="settings-stack">
