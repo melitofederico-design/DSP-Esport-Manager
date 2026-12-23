@@ -120,6 +120,6 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   `presenze-endurance` il bot pubblica ogni martedì dalle 12:00 le gare della settimana (fonte LMU Helper; se è in ritardo riprova ogni ora,
   mai una settimana vecchia) e, per gli special events, i pulsanti Ci sono / Forse / No con più classi e più orari. Un solo tag al ruolo LMU per
   pubblicazione, nessun tag quando i piloti rispondono. Si governa da `dsp.lmu_discord_settings.mode` (`spento`, `attivo`); azione interna `lmu`,
-  passi `stato`, `prepara`, `prova` (senza tag), `pulisci`, `apri` (**solo dopo l'ok del proprietario**), `giro`. Immagini in `docs/discord/lmu`.
+  passi `stato`, `prepara`, `prova` (senza tag), `pulisci`, `apri` e `anticipa` (**solo dopo l'ok del proprietario**), `giro`. Immagini in `docs/discord/lmu`.
 - I controlli sportivi sono avvisi, mai blocchi; gli amministratori possono correggere tutto a mano.
 - L'IA di Race Control propone soltanto: la decisione la registra sempre un giudice.

@@ -93,3 +93,10 @@ Deno.test("lettura della pagina e immagini dei circuiti", async () => {
   eq(weeksOf(`<script>self.__next_f.push([1,"${chunk}"])</script>`).length, 1); eq(weeksOf("<html></html>"), []);
   for (const p of PISTE_ID) for (const c of ["oro", "viola"]) await Deno.stat(new URL(`../../../docs/discord/lmu/${p}-${c}.png`, import.meta.url));
 });
+Deno.test("anticipa: esce subito con un tag solo e il martedì non si ripete", async () => {
+  const f = fake({ mode: "attivo" });
+  eq(await lmuStep(f.api, f.db, "g", "anticipa", at("2026-12-23T19:00:00Z")), { settimana: "2026-12-29", specchietto: true, eventi: 1 });
+  eq(f.bodies.map((b) => b.allowed_mentions.roles.length), [1, 0]); eq(f.posts.map((p) => p.test), [false, false]);
+  await lmuStep(f.api, f.db, "g", "giro", at("2026-12-29T11:04:00Z")); eq(f.calls.filter((c) => c.startsWith("POST")).length, 2);
+  const s = fake({ mode: "spento" }); let err = ""; await lmuStep(s.api, s.db, "g", "anticipa", at("2026-12-23T19:00:00Z")).catch((e) => { err = e.message; }); ok(err && !s.calls.length, "spento: non deve pubblicare");
+});
