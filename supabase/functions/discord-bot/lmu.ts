@@ -267,6 +267,7 @@ export async function aggiorna(api: Api, db: Db, eventId: string, oggi: string) 
 //  "stato"    sola lettura;   "prepara"  crea il canale, visibile solo agli amministratori;
 //  "prova"    pubblica la prossima settimana nel canale, senza tag;   "pulisci"  toglie i messaggi di prova;
 //  "apri"     apre il canale (sola lettura) a chi ha il ruolo LMU e accende la pubblicazione del martedì;
+//  "anticipa" pubblica subito, con il tag, l'ultima settimana presente sul sito (il martedì non viene ripetuta);
 //  "giro"     controllo di ogni ora.
 export async function lmuStep(api: Api, db: Db, g: string, step: string, now: number) {
   const cfg = await db.cfg(), r = roma(now);
@@ -301,10 +302,11 @@ export async function lmuStep(api: Api, db: Db, g: string, step: string, now: nu
     return { canale: CANALE_LMU, creato: !ch, visibile: "solo amministratori" };
   }
   if (!ch || ch.id !== cfg.channel_id) throw new Error("prima serve il passo prepara");
-  if (step === "prova") {
+  if (step === "prova" || step === "anticipa") {
     const w = (await db.weeks()).filter((x) => x.weekStart > r.date || plus(x.weekStart, 7) > r.date).sort((a, b) => b.weekStart.localeCompare(a.weekStart))[0];
     if (!w) throw new Error("nessuna settimana sul sito");
-    return { settimana: w.weekStart, ...await pubblica(api, db, ch.id, w, "", true, await db.posts()) };
+    if (step === "anticipa" && (cfg.mode !== "attivo" || !role)) throw new Error("pubblicazione spenta o ruolo LMU non trovato");
+    return { settimana: w.weekStart, ...await (step === "prova" ? pubblica(api, db, ch.id, w, "", true, await db.posts()) : pubblica(api, db, ch.id, w, role!.id, false, await db.posts())) };
   }
   const pulisci = async () => {
     let n = 0;
