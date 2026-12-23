@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slotsSummary } from "./lmuSlots";
+import { countBy, slotsSummary } from "./lmuSlots";
 
 describe("slotsSummary", () => {
   it("stessi orari ogni giorno: una riga sola", () => {
@@ -14,4 +14,8 @@ describe("slotsSummary", () => {
     expect(slotsSummary(null)).toBe("");
     expect(slotsSummary(["Sabato sera"])).toBe("Sabato sera");
   });
+});
+
+it("conta orari e classi, dal più scelto", () => {
+  expect(countBy([["Sab 19:00", "Dom 13:00"], ["Sab 19:00"], ["Dom 19:00"]])).toEqual([["Sab 19:00", 2], ["Dom 13:00", 1], ["Dom 19:00", 1]]);
 });

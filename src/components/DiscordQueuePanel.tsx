@@ -97,7 +97,7 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
       const name = String(r.typed_nickname ?? "").trim();
       if (!can("drivers", "create")) return show({ ok: false, text: "Serve il permesso Piloti → Crea per aggiungere un pilota in anagrafica." });
       openWithData({ page: "registry", tab: "drivers" }, {
-        link_request: id, nickname: name, games: ["f1"], licence_points: 5, active: true,
+        link_request: id, nickname: name, games: [r.pending_action === "lmu" ? "lmu" : "f1"], licence_points: 5, active: true,
         discord_username: String(r.discord_name ?? "").trim() || null, discord_user_id: r.discord_user_id ?? null,
         // il nome su Discord sembra "Nome Cognome": lo propone come nome e cognome (lo staff lo controlla prima di salvare)
         ...(realName(String(r.discord_name ?? "")) ? { full_name: realName(String(r.discord_name ?? "")) } : {}),
@@ -168,7 +168,7 @@ export default function DiscordQueuePanel({ events, drivers }: { events: Row[]; 
                   <tr key={r.id as string}>
                     <td>{(r.discord_name as string) || r.discord_user_id}</td>
                     <td><strong>{r.typed_nickname}</strong></td>
-                    <td>{r.pending_action === "absent" ? "assenza" : r.pending_action === "offer" ? "sostituire" : "—"} · {evName(r.pending_event)} · {new Date(r.requested_at as string).toLocaleString("it-IT")}
+                    <td>{r.pending_action === "absent" ? "assenza" : r.pending_action === "offer" ? "sostituire" : r.pending_action === "lmu" ? "presenza LMU" : "—"}{r.pending_event ? <> · {evName(r.pending_event)}</> : null} · {new Date(r.requested_at as string).toLocaleString("it-IT")}
                       {teamOf(r) ? <><br /><span className="muted">Scuderia indicata: <strong>{teamOf(r)}</strong></span></> : r.pending_action === "absent" ? <><br /><span className="muted">Scuderia non ancora indicata</span></> : null}
                       {r.typed_platform ? <><br /><span className="muted">Piattaforma indicata: <strong>{String(r.typed_platform)}</strong></span></> : null}</td>
                     <td><select value={choice[r.id as string] ?? (r.suggested_driver as string) ?? NEW} onChange={(e) => setChoice({ ...choice, [r.id as string]: e.target.value })}>
