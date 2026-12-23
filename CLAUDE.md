@@ -116,5 +116,10 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   `dsp.discord_ingresso_settings.mode` (`spento`, `prova` = solo `test_username`, `attivo`). **Benvenuto** in #benvenuto (migrazione 0081): un messaggio
   per ogni nuovo arrivato, una volta sola; acceso se `welcome_since` è compilato. Azione interna `ingresso`, passi `stato`, `rimuovi`, `prepara`, `domanda`:
   **ogni passo che modifica il server si fa solo dopo l'ok del proprietario**.
+- **Le Mans Ultimate su Discord** (richiesta DSP del 23/12/2026, `supabase/functions/discord-bot/lmu.ts`, migrazione 0082): nel canale
+  `presenze-endurance` il bot pubblica ogni martedì dalle 12:00 le gare della settimana (fonte LMU Helper; se è in ritardo riprova ogni ora,
+  mai una settimana vecchia) e, per gli special events, i pulsanti Ci sono / Forse / No con più classi e più orari. Un solo tag al ruolo LMU per
+  pubblicazione, nessun tag quando i piloti rispondono. Si governa da `dsp.lmu_discord_settings.mode` (`spento`, `attivo`); azione interna `lmu`,
+  passi `stato`, `prepara`, `prova` (senza tag), `pulisci`, `apri` (**solo dopo l'ok del proprietario**), `giro`. Immagini in `docs/discord/lmu`.
 - I controlli sportivi sono avvisi, mai blocchi; gli amministratori possono correggere tutto a mano.
 - L'IA di Race Control propone soltanto: la decisione la registra sempre un giudice.

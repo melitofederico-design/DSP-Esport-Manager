@@ -14,3 +14,10 @@ export function slotsSummary(slots: string[] | null | undefined): string {
   if (days.every((d) => key(d) === key(days[0]))) return `${days.join(", ")} · ${key(days[0])}`;
   return days.map((d) => `${d} ${key(d)}`).join(" · ");
 }
+
+/** Quante volte compare ogni voce, dalla più scelta (a parità resta l'ordine di arrivo). */
+export function countBy(lists: string[][], max = 6): [string, number][] {
+  const m = new Map<string, number>();
+  for (const l of lists) for (const x of new Set(l)) m.set(x, (m.get(x) ?? 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1]).slice(0, max);
+}

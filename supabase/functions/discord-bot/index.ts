@@ -11,6 +11,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { applyEaId, cleanEaId, eaModal, ingressoStep } from "./ingresso.ts";
 import { conferma, finale, giro, guidato, nomeConfermato, PASSO1 } from "./guida.ts";
+import { aggiorna, clic, classiDb, type Db as LmuDb, isLmu, lmuStep, roma, weeksOf } from "./lmu.ts";
 import { basePerms, channelPerms, names as permNamesOf, planMerge, relevant, type Role } from "./rolesMerge.ts";
 import { addDays, buildWeekMessage, type Texts, mondayOf, type EventInfo, planPosts, type QueueRow, type Race, ROME, safe, similarity, verifyDiscord, type WeekItem } from "./logic.ts";
 
@@ -574,6 +575,49 @@ async function missingPickers(db: Db, kind: "req" | "ent", id: string, uid: stri
 const askText = (ask: string[]) => ask.length
   ? `\n\n**Indica ${ask.join(" e ")}** qui sotto: ${ask.includes("la scuderia") ? "serve allo staff per trovarti il sostituto" : "serve allo staff per l'anagrafica"}.`
   : "";
+// ---------------------------------------------------------------- Le Mans Ultimate (lmu.ts, migrazione 0082)
+const LMU_COLS = "id, name, track, duration_hours, week_start, classes, slots, status";
+function lmuDb(db: Db): LmuDb {
+  const ok = (r: { data?: unknown; error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); return r.data as Db; };
+  const event = async (id: string) => ok(await db.from("lmu_events").select(LMU_COLS).eq("id", id).maybeSingle());
+  return {
+    event,
+    cfg: async () => ok(await db.from("lmu_discord_settings").select("*").eq("id", 1).single()),
+    setCfg: async (r) => { ok(await db.from("lmu_discord_settings").update(r).eq("id", 1)); },
+    weeks: async () => {
+      const r = await fetch("https://lmuhelper.com/", { headers: { "User-Agent": "DSP-eSport-Manager" } });
+      if (!r.ok) throw new Error(`LMU Helper ha risposto ${r.status}`);
+      return weeksOf(await r.text());
+    },
+    ensureEvent: async (weekStart, s) => {
+      const hours = s.raceMinutes ? Math.round(s.raceMinutes / 6) / 10 : null;
+      const find = async () => (ok(await db.from("lmu_events").select(LMU_COLS).eq("week_start", weekStart)) as Db[])
+        .find((e) => e.name.toLowerCase() === s.name.toLowerCase() || (hours !== null && Number(e.duration_hours) === hours)) ?? null;
+      let ev = await find();
+      if (!ev) {   // non ancora sulla pagina ufficiale: si aggiunge; l'importazione ufficiale poi lo riconosce (stessa settimana e durata)
+        ok(await db.rpc("lmu_import", { p_events: [{ name: s.name, track: s.trackName ?? null, duration_hours: hours, week_start: weekStart, classes: classiDb(s) }], p_url: "https://lmuhelper.com/" }));
+        ev = await find();
+      }
+      if (ev && !ev.slots.length && s.schedule) {
+        const wd = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", weekday: "short" }), base = Date.parse(`${weekStart}T00:00:00Z`), times: number[] = [];
+        for (let i = 0; i < 7; i++) {
+          const day = base + i * 864e5;
+          if (!s.schedule.days.includes(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(day).getUTCDay()])) continue;
+          for (const t of s.schedule.timesUtc) { const [h, m] = t.split(":").map(Number); times.push(day + (h * 60 + m) * 6e4); }
+        }
+        const slots = [...new Set(times.sort((a, b) => a - b).map((t) => { const d = wd.format(new Date(t)).replace(".", ""); return `${d[0].toUpperCase()}${d.slice(1)} ${roma(t).time}`; }))];
+        if (slots.length) { ok(await db.from("lmu_events").update({ slots }).eq("id", ev.id)); ev = await event(ev.id); }
+      }
+      return ev;
+    },
+    answers: async (id) => ok(await db.rpc("lmu_discord_list", { p_event: id })) ?? [],
+    posts: async () => ok(await db.from("lmu_discord_posts").select("*").order("created_at", { ascending: false }).limit(200)) ?? [],
+    addPost: async (p) => { ok(await db.from("lmu_discord_posts").insert(p)); },
+    closePost: async (id) => { ok(await db.from("lmu_discord_posts").update({ closed: true }).eq("id", id)); },
+    removePost: async (id) => { ok(await db.from("lmu_discord_posts").delete().eq("id", id)); },
+  };
+}
+
 const later = (p: Promise<unknown>) => {
   // deno-lint-ignore no-explicit-any
   const rt = (globalThis as any).EdgeRuntime;
@@ -622,14 +666,39 @@ async function onInteraction(db: Db, it: any): Promise<Response> {
     return eaOk ? json(200, { type: 7, data: { content: "Un attimo…", components: [] } }) : json(200, { type: 5, data: { flags: EPHEMERAL } });
   }
 
+  // Presenze LMU: risposta → classi → orari, tutto in un messaggio che vede solo il pilota
+  if (it.type === 3 && isLmu(cid)) {
+    const L = lmuDb(db);
+    const r = await clic({
+      event: L.event,
+      answer: async (ev, st, classes, slots) => {
+        const { data, error } = await db.rpc("lmu_discord_answer", { p_event: ev, p_user: uid, p_name: name, p_status: st, p_classes: classes, p_slots: slots });
+        if (error) { console.error("lmu: risposta", error.message); return { error: "Non sono riuscito a salvare, riprova tra poco." }; }
+        return data;
+      },
+    }, cid, (it.data?.values ?? []).map(String), !!(Number(it.message?.flags ?? 0) & EPHEMERAL));
+    if (r.saved) {
+      const ev = r.saved;
+      later((async () => {
+        await aggiorna(discord, L, ev, roma(Date.now()).date);
+        // utente Discord non collegato: richiesta allo staff (una sola in attesa per persona)
+        const { data: drv } = await db.from("drivers").select("id").eq("discord_user_id", uid).maybeSingle();
+        const { data: pend } = drv ? { data: drv } : await db.from("discord_link_requests").select("id").eq("discord_user_id", uid).eq("status", "pending").maybeSingle();
+        if (!pend) await db.from("discord_link_requests").insert({ discord_user_id: uid, discord_name: name || null, typed_nickname: name || null, suggested_driver: await guessDriver(db, name), pending_action: "lmu" });
+      })().catch((e) => console.error("lmu: aggiornamento", (e as Error).message)));
+    }
+    return json(200, { type: r.type, data: r.data });
+  }
+
   // Modulo "Chi sei?" (prima volta)
   if (it.type === 5) {
     const m = /^dsp:who:(abs|off):([0-9a-f-]{36})$/.exec(String(it.data?.custom_id ?? ""));
     if (!m || !UUID.test(m[2])) return reply("Richiesta non valida.");
     const typed = String(it.data?.components?.[0]?.components?.[0]?.value ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
     if (typed.length < 2) return reply("Scrivi il tuo nickname.");
-    const { data: pending } = await db.from("discord_link_requests").select("id").eq("discord_user_id", uid).eq("status", "pending").maybeSingle();
+    const { data: pending } = await db.from("discord_link_requests").select("id").eq("discord_user_id", uid).eq("status", "pending").or("pending_action.is.null,pending_action.neq.lmu").maybeSingle();
     if (pending) return reply("Hai già una richiesta in attesa: lo staff la conferma a breve.");
+    await db.from("discord_link_requests").delete().eq("discord_user_id", uid).eq("status", "pending").eq("pending_action", "lmu");   // le presenze LMU restano salvate a parte
     const guess = await guessDriver(db, typed);
     const { data: req, error } = await db.from("discord_link_requests").insert({
       discord_user_id: uid, discord_name: name || null, typed_nickname: typed, suggested_driver: guess,
@@ -690,7 +759,7 @@ async function onInteraction(db: Db, it: any): Promise<Response> {
   const { data: drv } = await db.from("drivers").select("id, nickname").eq("discord_user_id", uid).maybeSingle();
   if (!drv) {
     if (act === "out") return reply("Non risulti collegato a nessun pilota DSP: non c'è nulla da annullare.");
-    const { data: pending } = await db.from("discord_link_requests").select("id").eq("discord_user_id", uid).eq("status", "pending").maybeSingle();
+    const { data: pending } = await db.from("discord_link_requests").select("id").eq("discord_user_id", uid).eq("status", "pending").or("pending_action.is.null,pending_action.neq.lmu").maybeSingle();
     if (pending) return reply("Hai già una richiesta in attesa: lo staff la conferma a breve, la tua prima scelta resta valida.");
     return json(200, {
       type: 9,
@@ -779,6 +848,13 @@ Deno.serve(async (req) => {
           const g = String((await discord(`/channels/${st?.channel_id}`)).guild_id);
           return json(200, await ingressoStep(discord, g, String(cb.step ?? "stato"), PASSO1));
         } catch (e) { return json(200, { error: (e as Error).message }); }
+      }
+      if (cb?.action === "lmu") {
+        try {
+          const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
+          const g = String((await discord(`/channels/${st?.channel_id}`)).guild_id);
+          return json(200, await lmuStep(discord, lmuDb(db), g, String(cb.step ?? "stato"), Date.now()));
+        } catch (e) { console.error("lmu", (e as Error).message); return json(200, { error: (e as Error).message }); }
       }
       if (cb?.action === "roles_merge_plan") {
         const list = Array.isArray(cb.roles) ? cb.roles.map(String).slice(0, 10) : [];

@@ -13,11 +13,11 @@ const LMU_ST = [{ v: "yes", l: "Ci sono", tone: "success", i: "✓" }, { v: "may
 export function Lmu(_ctx: Ctx) {
   const ev = useCall<J[]>("pilota_lmu", {});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [editing, setEditing] = useState<{ e: J; status: string; class: string; slots: string[]; notes: string } | null>(null);
+  const [editing, setEditing] = useState<{ e: J; status: string; classes: string[]; slots: string[]; notes: string } | null>(null);
   async function save(e: J, patch: J) {
-    const cur = { status: e.mine?.status ?? "yes", class: e.mine?.class ?? null, slots: e.mine?.slots ?? [], notes: e.mine?.notes ?? null, ...patch };
+    const cur = { status: e.mine?.status ?? "yes", classes: e.mine?.classes ?? [], slots: e.mine?.slots ?? [], notes: e.mine?.notes ?? null, ...patch };
     try {
-      await call("pilota_set_lmu", { p_event: e.id, p_status: cur.status, p_class: cur.class || null, p_slots: cur.slots, p_notes: cur.notes });
+      await call("pilota_set_lmu_classes", { p_event: e.id, p_status: cur.status, p_classes: cur.classes, p_slots: cur.slots, p_notes: cur.notes });
       setMsg({ ok: true, text: "Presenza salvata." }); setEditing(null); ev.reload();
     } catch (x) { setMsg({ ok: false, text: (x as Error).message }); }
   }
@@ -36,9 +36,9 @@ export function Lmu(_ctx: Ctx) {
             {e.status === "scheduled" ? (
               <div className="row between" style={{ flexWrap: "wrap" }}>
                 {(() => { const st = LMU_ST.find((x) => x.v === e.mine?.status); return st
-                  ? <span className={`badge ${st.tone}`}><span aria-hidden="true">{st.i}</span>{st.l}{e.mine?.class ? ` · ${e.mine.class}` : ""}{(e.mine?.slots ?? []).length ? ` · ${(e.mine.slots as string[]).join(", ")}` : ""}</span>
+                  ? <span className={`badge ${st.tone}`}><span aria-hidden="true">{st.i}</span>{st.l}{(e.mine?.classes ?? []).length ? ` · ${(e.mine.classes as string[]).join(", ")}` : ""}{(e.mine?.slots ?? []).length ? ` · ${(e.mine.slots as string[]).join(", ")}` : ""}</span>
                   : <span className="muted small">Non hai ancora risposto.</span>; })()}
-                <button className="btn small primary" onClick={() => { setMsg(null); setEditing({ e, status: e.mine?.status ?? "yes", class: e.mine?.class ?? "", slots: e.mine?.slots ?? [], notes: e.mine?.notes ?? "" }); }}>{e.mine ? "Modifica presenza" : "Rispondi"}</button>
+                <button className="btn small primary" onClick={() => { setMsg(null); setEditing({ e, status: e.mine?.status ?? "yes", classes: e.mine?.classes ?? [], slots: e.mine?.slots ?? [], notes: e.mine?.notes ?? "" }); }}>{e.mine ? "Modifica presenza" : "Rispondi"}</button>
               </div>
             ) : <EventStatus status={e.status} />}
             {(e.crews ?? []).length > 0 && (
@@ -58,7 +58,7 @@ export function Lmu(_ctx: Ctx) {
       {editing && (
         <Modal kicker="Presenza" title={editing.e.name} onClose={() => setEditing(null)}
           footer={<><button className="btn" onClick={() => setEditing(null)}>Annulla</button>
-            <button className="btn primary" onClick={() => void save(editing.e, { status: editing.status, class: editing.class || null, slots: editing.slots, notes: editing.notes || null })}>Salva</button></>}>
+            <button className="btn primary" onClick={() => void save(editing.e, { status: editing.status, classes: editing.classes, slots: editing.slots, notes: editing.notes || null })}>Salva</button></>}>
           <div className="row" style={{ flexWrap: "wrap", marginBottom: 16 }}>
             {LMU_ST.map((st) => (
               <button key={st.v} className={`choice ${st.tone}${editing.status === st.v ? " on" : ""}`} aria-pressed={editing.status === st.v}
@@ -67,12 +67,13 @@ export function Lmu(_ctx: Ctx) {
           </div>
           {editing.status !== "no" && (
             <div className="form-grid">
-              <label>Classe
-                <select value={editing.class} onChange={(x) => setEditing({ ...editing, class: x.target.value })}>
-                  <option value="">—</option>
-                  {(editing.e.classes ?? []).map((c: string) => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </label>
+              <fieldset className="topics">
+                <legend>Classi (anche più di una)</legend>
+                {((editing.e.classes ?? []) as string[]).map((c) => (
+                  <label key={c} className="check"><input type="checkbox" checked={editing.classes.includes(c)}
+                    onChange={(x) => setEditing({ ...editing, classes: x.target.checked ? [...editing.classes, c] : editing.classes.filter((y) => y !== c) })} /> {c}</label>
+                ))}
+              </fieldset>
               <label>Note<input value={editing.notes} onChange={(x) => setEditing({ ...editing, notes: x.target.value })} /></label>
               <fieldset className="topics">
                 <legend>Fasce orarie</legend>

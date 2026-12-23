@@ -13,6 +13,7 @@ import { supabase } from "../lib/supabase";
 import { openLink } from "../lib/twitch";
 import Modal, { ConfirmModal } from "../components/Modal";
 import { HowTo } from "../components/PhoneFold";
+import { countBy } from "../lib/lmuSlots";
 
 // Le Mans Ultimate: DSP partecipa alle special events ufficiali (nessun campionato DSP).
 // Eventi inseriti dallo staff, presenze dei piloti, equipaggi da 2-3 piloti.
@@ -215,7 +216,7 @@ export default function Endurance() {
       if (!a) w.push(`${nick(m.driver_id)}: presenza non registrata`);
       else if (a.status === "no") w.push(`${nick(m.driver_id)} ha detto di no`);
       else if (a.status === "maybe") w.push(`${nick(m.driver_id)} è in forse`);
-      if (a?.class && c.class && a.class !== c.class) w.push(`${nick(m.driver_id)} preferisce ${a.class}`);
+      if (a?.classes?.length && c.class && !a.classes.includes(c.class)) w.push(`${nick(m.driver_id)} preferisce ${a.classes.join(", ")}`);
       if (c.slot && a?.slots?.length && !a.slots.includes(c.slot)) w.push(`${nick(m.driver_id)} non ha indicato la fascia ${c.slot}`);
       const other = members.find((x) => x.driver_id === m.driver_id && x.crew_id !== c.id);
       if (other) w.push(`${nick(m.driver_id)} è anche in ${crews.find((x) => x.id === other.crew_id)?.name ?? "un altro equipaggio"}`);
@@ -233,7 +234,7 @@ export default function Endurance() {
   const attTable = useMemo<Table | null>(() => ev ? {
     title: `Presenze DSP · ${ev.name}`, subtitle: `Le Mans Ultimate · ${weekLabel(ev)} · ${counts.yes} ci sono, ${counts.maybe} forse`,
     columns: ["Pilota", "Presenza", "Classe", "Fasce"], colorCol: 1,
-    rows: sortedAtt.map((a) => [nick(a.driver_id), STATUS.find((s) => s.value === a.status)?.label ?? "", a.class ?? "", (a.slots ?? []).join(", ")]),
+    rows: sortedAtt.map((a) => [nick(a.driver_id), STATUS.find((s) => s.value === a.status)?.label ?? "", (a.classes ?? []).join(", "), (a.slots ?? []).join(", ")]),
     colors: sortedAtt.map((a) => STATUS.find((s) => s.value === a.status)?.color ?? null),
   } : null, [ev, sortedAtt, counts, nick]);
 
@@ -410,7 +411,7 @@ export default function Endurance() {
                         <tr key={a.id}>
                           <td><strong>{nick(a.driver_id)}</strong></td>
                           <td>{st ? <span className="status-pill on" style={{ background: st.color, borderColor: st.color }}>{st.label}</span> : "—"}</td>
-                          <td>{a.class ?? "—"}</td>
+                          <td>{(a.classes ?? []).length ? (a.classes as string[]).join(", ") : "—"}</td>
                           <td>{(a.slots ?? []).length ? (a.slots as string[]).join(", ") : <span className="muted">—</span>}</td>
                           <td className="clip">{a.notes ?? "—"}</td>
                           <td className="actions">
@@ -424,6 +425,7 @@ export default function Endurance() {
                   </tbody>
                 </table>
               </div>
+              <LmuCounts att={att} />
               {attAdd && (
                 <Modal kicker="Presenze" title="Aggiungi pilota" onClose={() => setAttAdd(false)}
                   footer={<button className="btn" onClick={() => setAttAdd(false)}>Chiudi</button>}>
@@ -462,7 +464,7 @@ export default function Endurance() {
               {attEdit && (
                 <Modal kicker="Modifica presenza" title={nick(attEdit.driver_id)} onClose={() => setAttEdit(null)}
                   footer={<><button className="btn" onClick={() => setAttEdit(null)}>Annulla</button>
-                    <button className="btn primary" onClick={() => { const o = att.find((x) => x.id === attEdit.id); void updAtt(attEdit, { status: attEdit.status, class: attEdit.class || null, slots: attEdit.slots ?? [], notes: attEdit.notes || null }).then(() => setAttEdit(null)); void o; }}>Salva</button></>}>
+                    <button className="btn primary" onClick={() => { const o = att.find((x) => x.id === attEdit.id); void updAtt(attEdit, { status: attEdit.status, classes: attEdit.classes ?? [], slots: attEdit.slots ?? [], notes: attEdit.notes || null }).then(() => setAttEdit(null)); void o; }}>Salva</button></>}>
                   <span className="muted small">Presenza</span>
                   <div className="row" style={{ flexWrap: "wrap", margin: "6px 0 16px" }}>
                     {STATUS.map((s) => (
@@ -472,12 +474,13 @@ export default function Endurance() {
                     ))}
                   </div>
                   <div className="form-grid">
-                    <label>Classe
-                      <select value={attEdit.class ?? ""} onChange={(e) => setAttEdit({ ...attEdit, class: e.target.value })}>
-                        <option value="">—</option>
-                        {[...new Set([...(ev.classes ?? []), ...(attEdit.class ? [attEdit.class] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    </label>
+                    <fieldset className="topics">
+                      <legend>Classi (anche più di una)</legend>
+                      {([...new Set([...(ev.classes ?? []), ...(attEdit.classes ?? [])])] as string[]).map((c) => (
+                        <label key={c} className="check"><input type="checkbox" checked={(attEdit.classes ?? []).includes(c)}
+                          onChange={(e) => setAttEdit({ ...attEdit, classes: e.target.checked ? [...(attEdit.classes ?? []), c] : (attEdit.classes ?? []).filter((x: string) => x !== c) })} /> {c}</label>
+                      ))}
+                    </fieldset>
                     <label>Note<input value={attEdit.notes ?? ""} onChange={(e) => setAttEdit({ ...attEdit, notes: e.target.value })} /></label>
                     <fieldset className="topics">
                       <legend>Fasce orarie</legend>
@@ -625,6 +628,28 @@ export default function Endurance() {
         </section>
       )}
       {ask && <ConfirmModal title={ask.title} text={ask.text} onConfirm={() => { const a = ask; setAsk(null); void a.run(); }} onClose={() => setAsk(null)} />}
+    </>
+  );
+}
+
+// Orari e classi con più piloti (contano "Ci sono" e "Forse"): utile per formare gli equipaggi
+function LmuCounts({ att }: { att: Row[] }) {
+  const on = att.filter((a) => a.status !== "no");
+  const groups = [{ title: "Orari con più piloti", rows: countBy(on.map((a) => a.slots ?? [])) }, { title: "Piloti per classe", rows: countBy(on.map((a) => a.classes ?? [])) }];
+  return (
+    <>
+      {groups.filter((g) => g.rows.length).map((g) => (
+        <div key={g.title} className="card" style={{ marginTop: 12 }}>
+          <h4 className="form-card-title">{g.title}</h4>
+          {g.rows.map(([label, n]) => (
+            <div key={label} style={{ display: "grid", gridTemplateColumns: "110px 1fr 24px", gap: 10, alignItems: "center", padding: "4px 0" }}>
+              <span>{label}</span>
+              <span aria-hidden="true" style={{ height: 14, borderRadius: 4, background: "var(--accent)", width: `${(n / g.rows[0][1]) * 100}%` }} />
+              <strong>{n}</strong>
+            </div>
+          ))}
+        </div>
+      ))}
     </>
   );
 }
