@@ -11,9 +11,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { applyEaId, cleanEaId, eaModal, ingressoStep } from "./ingresso.ts";
 import { conferma, finale, giro, guidato, nomeConfermato, PASSO1 } from "./guida.ts";
+import { lmuCopy, toEnglish } from "./en.ts";
 import { aggiorna, clic, classiDb, type Db as LmuDb, isLmu, lmuStep, roma, weeksOf } from "./lmu.ts";
 import { basePerms, channelPerms, names as permNamesOf, planMerge, relevant, type Role } from "./rolesMerge.ts";
-import { addDays, buildWeekMessage, type Texts, mondayOf, type EventInfo, planPosts, type QueueRow, type Race, ROME, safe, similarity, verifyDiscord, type WeekItem } from "./logic.ts";
+import { addDays, buildWeekEnglish, buildWeekMessage, type Texts, mondayOf, type EventInfo, planPosts, type QueueRow, type Race, ROME, safe, similarity, verifyDiscord, type WeekItem } from "./logic.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -45,10 +46,11 @@ async function guessDriver(db: Db, typed: string): Promise<string | null> {
 }
 
 async function eventInfo(db: Db, id: string): Promise<EventInfo | null> {
-  const { data: e } = await db.from("events").select("id, title, round_number, starts_on, start_time, category_id, kind").eq("id", id).maybeSingle();
+  const { data: e } = await db.from("events").select("id, title, round_number, starts_on, start_time, category_id, kind, has_sprint, circuit_id").eq("id", id).maybeSingle();
   if (!e || e.kind !== "race") return null;
   const { data: c } = await db.from("categories").select("code").eq("id", e.category_id).maybeSingle();
-  return { id: e.id, title: e.title, round_number: e.round_number, starts_on: e.starts_on, start_time: e.start_time, code: c?.code ?? "" };
+  const { data: ci } = e.circuit_id ? await db.from("circuits").select("name").eq("id", e.circuit_id).maybeSingle() : { data: null };
+  return { id: e.id, title: e.title, round_number: e.round_number, starts_on: e.starts_on, start_time: e.start_time, code: c?.code ?? "", circuit: ci?.name ?? null, sprint: !!e.has_sprint };
 }
 
 async function queueOf(db: Db, eventId: string): Promise<QueueRow[]> {
@@ -85,8 +87,8 @@ async function weekItems(db: Db, eventIds: string[]): Promise<WeekItem[]> {
 
 // Testi personalizzati del messaggio (Comunicazione → Indisponibilità)
 async function texts(db: Db): Promise<Texts> {
-  const { data } = await db.from("availability_settings").select("msg_intro, msg_closed, btn_absent, btn_offer, btn_cancel").eq("id", 1).maybeSingle();
-  return { intro: data?.msg_intro, closed: data?.msg_closed, btn_absent: data?.btn_absent, btn_offer: data?.btn_offer, btn_cancel: data?.btn_cancel };
+  const { data } = await db.from("availability_settings").select("msg_intro, msg_intro_en, msg_closed, btn_absent, btn_offer, btn_cancel").eq("id", 1).maybeSingle();
+  return { intro: data?.msg_intro, intro_en: data?.msg_intro_en, closed: data?.msg_closed, btn_absent: data?.btn_absent, btn_offer: data?.btn_offer, btn_cancel: data?.btn_cancel };
 }
 
 // Ruoli da menzionare per categoria: nelle impostazioni c'è il nome del ruolo (es. "categoria F1"),
@@ -626,6 +628,29 @@ const later = (p: Promise<unknown>) => {
 
 // deno-lint-ignore no-explicit-any
 async function onInteraction(db: Db, it: any): Promise<Response> {
+  // Lingua (scelta DSP del 23/12/2026): inglese dai pulsanti della copia inglese (":en") e per chi usa Discord in un'altra lingua
+  const cid = String(it.data?.custom_id ?? "");
+  if (it.type === 3 && cid === "lmu:en") return json(200, { type: 4, data: { ...lmuCopy(it.message), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+  if (it.type === 3 && cid === "dsp:en") {
+    const { data: rows } = await db.from("discord_race_posts").select("event_id").eq("message_id", String(it.message?.id ?? ""));
+    // messaggio non registrato (prova): le gare si leggono dai suoi pulsanti
+    const ids: string[] = rows?.length ? rows.map((r: { event_id: string }) => r.event_id)
+      // deno-lint-ignore no-explicit-any
+      : (it.message?.components ?? []).map((r: any) => /^dsp:abs:([0-9a-f-]{36})$/.exec(String(r.components?.[0]?.custom_id ?? ""))?.[1]).filter(Boolean);
+    const [items, tx] = await Promise.all([weekItems(db, ids), texts(db)]);
+    if (!items.length) return reply("Race not found.");
+    return json(200, { type: 4, data: { ...buildWeekEnglish(items, tx), flags: EPHEMERAL } });
+  }
+  const english = cid.endsWith(":en") || (!!it.locale && !String(it.locale).startsWith("it"));
+  if (cid.endsWith(":en")) it.data.custom_id = cid.slice(0, -3);
+  const res = await answer(db, it);
+  if (!english || !/^(dsp:(abs|off|out|who|plat|team)|lmu):/.test(cid)) return res;
+  const out = await res.json();
+  return json(200, { ...out, ...(out.data ? { data: toEnglish(out.data) } : {}) });
+}
+
+// deno-lint-ignore no-explicit-any
+async function answer(db: Db, it: any): Promise<Response> {
   if (it.type === 1) return json(200, { type: 1 });   // PING di verifica di Discord
   const user = it.member?.user ?? it.user;
   const uid = String(user?.id ?? "");
@@ -847,6 +872,25 @@ Deno.serve(async (req) => {
           const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
           const g = String((await discord(`/channels/${st?.channel_id}`)).guild_id);
           return json(200, await ingressoStep(discord, g, String(cb.step ?? "stato"), PASSO1));
+        } catch (e) { return json(200, { error: (e as Error).message }); }
+      }
+      if (cb?.action === "assenze_prova") {   // la prossima settimana in un canale che vedono solo gli amministratori: senza tag, non registrata
+        try {
+          const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
+          const g = String((await discord(`/channels/${st?.channel_id}`)).guild_id), want = String(cb.channel ?? "");
+          // deno-lint-ignore no-explicit-any
+          const chs = ((await discord(`/guilds/${g}/channels`)) as any[]).filter((c) => c.type === 0 && c.name.endsWith(want)), ow = chs[0]?.permission_overwrites ?? [];
+          const V = 1n << 10n;
+          // deno-lint-ignore no-explicit-any
+          if (!want || chs.length !== 1 || !ow.some((o: any) => o.id === g && BigInt(o.deny) & V) || ow.some((o: any) => o.type === 0 && BigInt(o.allow) & V)) return json(200, { error: "canale non trovato o visibile ad altri" });
+          if (cb.remove) { await discord(`/channels/${chs[0].id}/messages/${String(cb.remove)}`, { method: "DELETE" }).catch((e) => { if (!/JSON|Unexpected/.test((e as Error).message)) throw e; }); return json(200, { tolto: true }); }
+          const today = romeNow().slice(0, 10);
+          const { data: next } = await db.from("events").select("starts_on").eq("kind", "race").eq("status", "scheduled").gte("starts_on", today).order("starts_on").limit(1).maybeSingle();
+          if (!next) return json(200, { error: "nessuna gara in programma" });
+          const w = mondayOf(next.starts_on);
+          const { data: evs } = await db.from("events").select("id").eq("kind", "race").eq("status", "scheduled").gte("starts_on", w).lte("starts_on", addDays(w, 6));
+          const msg = await discord(`/channels/${chs[0].id}/messages`, { method: "POST", body: JSON.stringify(buildWeekMessage(await weekItems(db, (evs ?? []).map((e: { id: string }) => e.id)), await texts(db))) });
+          return json(200, { prova: msg.id, settimana: w, gare: evs?.length ?? 0 });
         } catch (e) { return json(200, { error: (e as Error).message }); }
       }
       if (cb?.action === "lmu") {

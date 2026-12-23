@@ -1,14 +1,16 @@
 // Testi predefiniti del messaggio delle indisponibilità su Discord: devono restare uguali a DEFAULT_TEXTS
 // in supabase/functions/discord-bot/logic.ts (lo controlla un test).
 export const DEFAULT_TEXTS = {
-  intro: "**Indisponibilità della settimana** · assenza entro le 20:00 del giorno di gara.\n" +
-    "**Chi segna prima l'assenza viene sostituito per primo**; sostituti e wild card sono abbinati in ordine di arrivo. Usa i pulsanti della tua categoria.",
-  closed: "**Indisponibilità della settimana** · chiuse",
+  intro: "Non puoi correre? Segnalo con il pulsante della tua categoria.\n" +
+    "🥇 **Chi segna prima l'assenza viene sostituito per primo.**\n🔁 Sostituti e wild card sono abbinati in ordine di arrivo.",
+  intro_en: "Can't race? Let us know with your category's button.\n" +
+    "🥇 **First to report an absence is first to get a sub.**\n🔁 Subs and wild cards are paired in order of arrival.",
+  closed: "Gare della settimana concluse: le indisponibilità sono chiuse.",
   btn_absent: "Non ci sono",
   btn_offer: "Posso sostituire",
-  btn_cancel: "Annulla la mia scelta",
+  btn_cancel: "Annulla",
 };
-export const LIMITS = { intro: 1800, closed: 1800, btn: 60 };
+export const LIMITS = { intro: 1800, intro_en: 1800, closed: 1800, btn: 60 };
 
 // Grassetto e corsivo come li mostra Discord (**testo**, _testo_), per l'anteprima
 export type Piece = { t: string; b?: boolean; i?: boolean };

@@ -9,7 +9,7 @@ import { supabase } from "../lib/supabase";
 // le impostazioni del bot, i piloti collegati a Discord con i loro altri nomi e lo storico dei messaggi.
 // La fila delle assenze e le richieste dei nuovi piloti restano in Race Control → Indisponibilità e assenze.
 type TextKey = keyof typeof DEFAULT_TEXTS;
-const COL: Record<TextKey, string> = { intro: "msg_intro", closed: "msg_closed", btn_absent: "btn_absent", btn_offer: "btn_offer", btn_cancel: "btn_cancel" };
+const COL: Record<TextKey, string> = { intro: "msg_intro", intro_en: "msg_intro_en", closed: "msg_closed", btn_absent: "btn_absent", btn_offer: "btn_offer", btn_cancel: "btn_cancel" };
 
 function DiscordText({ text }: { text: string }) {
   return <>{text.split("\n").map((l, i) => (
@@ -25,7 +25,7 @@ export default function Unavailability() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [settings, setSettings] = useState<Row | null>(null);
   const [form, setForm] = useState<Row>({});
-  const [texts, setTexts] = useState<Record<TextKey, string>>({ intro: "", closed: "", btn_absent: "", btn_offer: "", btn_cancel: "" });
+  const [texts, setTexts] = useState<Record<TextKey, string>>({ intro: "", intro_en: "", closed: "", btn_absent: "", btn_offer: "", btn_cancel: "" });
   const [posts, setPosts] = useState<Row[]>([]);
   const [events, setEvents] = useState<Row[]>([]);
   const [cats, setCats] = useState<Row[]>([]);
@@ -48,7 +48,7 @@ export default function Unavailability() {
     const s = (st.data ?? null) as Row | null;
     setSettings(s);
     setForm(s ?? {});
-    if (s) setTexts({ intro: String(s.msg_intro ?? ""), closed: String(s.msg_closed ?? ""), btn_absent: String(s.btn_absent ?? ""), btn_offer: String(s.btn_offer ?? ""), btn_cancel: String(s.btn_cancel ?? "") });
+    if (s) setTexts({ intro: String(s.msg_intro ?? ""), intro_en: String(s.msg_intro_en ?? ""), closed: String(s.msg_closed ?? ""), btn_absent: String(s.btn_absent ?? ""), btn_offer: String(s.btn_offer ?? ""), btn_cancel: String(s.btn_cancel ?? "") });
     const p = (po.data ?? []) as Row[];
     setPosts(p);
     setLinked((dr.data ?? []) as Row[]);
@@ -86,7 +86,7 @@ export default function Unavailability() {
 
   async function saveTexts(reset = false) {
     for (const k of Object.keys(texts) as TextKey[]) {
-      const max = k.startsWith("btn") ? LIMITS.btn : LIMITS[k as "intro" | "closed"];
+      const max = k.startsWith("btn") ? LIMITS.btn : LIMITS[k as "intro" | "intro_en" | "closed"];
       if (!reset && texts[k].length > max) return setMsg({ ok: false, text: `Testo troppo lungo (massimo ${max} caratteri).` });
     }
     setBusy(true);
@@ -130,7 +130,7 @@ export default function Unavailability() {
   }
 
   const field = (k: TextKey, label: string, rows?: number) => {
-    const max = k.startsWith("btn") ? LIMITS.btn : LIMITS[k as "intro" | "closed"];
+    const max = k.startsWith("btn") ? LIMITS.btn : LIMITS[k as "intro" | "intro_en" | "closed"];
     return (
       <label key={k}>{label} <span className="muted small-note">({texts[k].length}/{max}{texts[k].trim() ? "" : " · vuoto = predefinito"})</span>
         {rows ? <textarea rows={rows} value={texts[k]} placeholder={DEFAULT_TEXTS[k]} disabled={!isAdmin} onChange={(e) => setTexts({ ...texts, [k]: e.target.value })} />
@@ -151,11 +151,12 @@ export default function Unavailability() {
         <div className="form-grid">
           <div>
             {field("intro", "Messaggio (settimana aperta)", 5)}
+            {field("intro_en", "Messaggio in inglese (pulsante English)", 5)}
             {field("closed", "Messaggio quando le gare sono passate", 2)}
             {field("btn_absent", "Pulsante assenza")}
             {field("btn_offer", "Pulsante sostituto")}
             {field("btn_cancel", "Pulsante annulla")}
-            <p className="small-note">**testo** = grassetto, _testo_ = corsivo. Il messaggio non avvisa nessuno (niente @everyone). Davanti a ogni pulsante il bot mette la categoria (es. "F1 · …").
+            <p className="small-note">**testo** = grassetto, _testo_ = corsivo. Il messaggio avvisa solo i ruoli delle categorie (niente @everyone). Il testo in inglese lo vede solo chi preme "English": se cambi il messaggio italiano, aggiorna anche quello. Davanti a ogni pulsante il bot mette la categoria (es. "F1 · …").
               Elenco degli assenti e dei sostituti, orari e regola delle 20:00 li scrive sempre il bot.</p>
             {isAdmin ? (
               <div className="row" style={{ flexWrap: "wrap" }}>
@@ -174,15 +175,19 @@ export default function Unavailability() {
             </div>
             <div translate="no" style={{ background: "#313338", color: "#dbdee1", borderRadius: 8, padding: 12, marginTop: 8, fontSize: 14, lineHeight: 1.4 }}>
               <div style={{ color: "#fff", fontWeight: 600, marginBottom: 4 }}>DSP Bot <span style={{ background: "#5865f2", fontSize: 10, padding: "1px 4px", borderRadius: 3 }}>APP</span></div>
-              <DiscordText text={val(preview === "open" ? "intro" : "closed")} />
+              {preview === "open" && <div>Si torna in pista! 🏁</div>}
+              <div style={{ borderLeft: "4px solid #ff5128", background: "#2b2d31", borderRadius: 4, padding: "8px 10px", marginTop: 8 }}>
+                <DiscordText text={val(preview === "open" ? "intro" : "closed")} />
+              </div>
               {sample.map((e) => (
                 <div key={String(e.id)} style={{ borderLeft: `4px solid ${code(e) === "F2" ? "#0090d0" : code(e) === "F1" ? "#e10600" : "#5865f2"}`, background: "#2b2d31", borderRadius: 4, padding: "8px 10px", marginTop: 8 }}>
-                  <div style={{ color: "#fff", fontWeight: 600 }}>{code(e) || "F1"} · Round {e.round_number ?? "?"} – {e.title} · {new Date(`${e.starts_on}T12:00:00`).toLocaleDateString("it-IT", { weekday: "short", day: "2-digit", month: "2-digit" })}</div>
+                  <div style={{ color: "#fff", fontWeight: 600 }}>🏎️ {code(e) || "F1"} · ROUND {e.round_number ?? "?"} · {String(e.title).toUpperCase()}</div>
+                  <div>🗓️ <strong>{new Date(`${e.starts_on}T12:00:00`).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "long" })}</strong></div>
                   {preview === "closed" && <div><em>Indisponibilità chiuse: per correzioni scrivete allo staff.</em></div>}
-                  <div><strong>ASSENTI</strong> (in ordine di segnalazione) · 1</div>
-                  <div>1. Pilota – Scuderia · 10/12 21:14:07 → {preview === "open" ? "cerca sostituto" : <>sostituito da <strong>Sostituto</strong></>}</div>
-                  <div style={{ marginTop: 6 }}><strong>PRONTI A SOSTITUIRE</strong> (in ordine di arrivo) · {preview === "open" ? 0 : 1}</div>
-                  <div>{preview === "open" ? <em>nessuno</em> : <>1. Sostituto (wild card) · 11/12 09:02:51 → al posto di <strong>Pilota</strong></>}</div>
+                  <div style={{ marginTop: 6 }}>🔴 <strong>ASSENTI (1)</strong></div>
+                  <div>1. <strong>Pilota</strong> · Scuderia<br />↳ gio 10, 21:14 · {preview === "open" ? "🔎 cerca sostituto" : <>✅ sostituito da <strong>Sostituto</strong></>}</div>
+                  <div style={{ marginTop: 6 }}>🟢 <strong>PRONTI A SOSTITUIRE ({preview === "open" ? 0 : 1})</strong></div>
+                  <div>{preview === "open" ? <em>nessuno, per ora</em> : <>1. <strong>Sostituto</strong> · wild card<br />↳ ven 11, 09:02 · al posto di <strong>Pilota</strong></>}</div>
                 </div>
               ))}
               {preview === "open" && sample.map((e) => (

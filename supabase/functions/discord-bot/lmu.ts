@@ -4,6 +4,7 @@
 // - per ogni special event il messaggio con Ci sono / Forse / No: il pilota sceglie più classi e più orari.
 // I dati arrivano da LMU Helper (lmuhelper.com), che trascrive il calendario del Discord ufficiale: mai orari inventati.
 import type { Api } from "./ingresso.ts";
+import { EN_BUTTON } from "./en.ts";
 import { safe } from "./logic.ts";
 
 export const CANALE_LMU = "✅presenze-endurance";
@@ -135,7 +136,7 @@ export function specchietto(w: Week, roleId = "") {
   // limite di Discord: 6000 caratteri in tutto
   let tot = embeds.reduce((n, e) => n + e.title.length + (e.description?.length ?? 0), 100);
   for (const e of [...embeds].reverse()) { if (tot <= 5900) break; const n = Math.min(e.description.length - 100, tot - 5900 + 2); if (n > 0) { e.description = e.description.slice(0, -n) + "…"; tot -= n - 1; } }
-  return { content: `${roleId ? `<@&${roleId}> e` : "E"}cco le gare della settimana! 🏁`, embeds, allowed_mentions: { parse: [], roles: roleId ? [roleId] : [] } };
+  return { content: `${roleId ? `<@&${roleId}> e` : "E"}cco le gare della settimana! 🏁`, embeds, components: [{ type: 1, components: [EN_BUTTON("lmu:en")] }], allowed_mentions: { parse: [], roles: roleId ? [roleId] : [] } };
 }
 
 /** Date vere delle fasce "Sab 19:00": la settimana di gara va da martedì a lunedì. */
@@ -166,6 +167,7 @@ export function messaggioEvento(ev: LmuEvent, answers: Answer[], closed = false,
       { type: 2, style: 3, label: "Ci sono", emoji: { name: "✅" }, custom_id: `lmu:p:yes:${ev.id}` },
       { type: 2, style: 2, label: "Forse", emoji: { name: "❔" }, custom_id: `lmu:p:maybe:${ev.id}` },
       { type: 2, style: 4, label: "No", emoji: { name: "✖️" }, custom_id: `lmu:p:no:${ev.id}` },
+      EN_BUTTON("lmu:en"),
     ] }],
     allowed_mentions: { parse: [], roles: roleId ? [roleId] : [] },
   };
@@ -182,7 +184,7 @@ export const isLmu = (cid: string) => new RegExp(`^lmu:(p:(yes|maybe|no)|c:(yes|
 /** Passi: risposta → classi → orari. Le classi scelte viaggiano nel custom_id come numero (un bit per classe). */
 export async function clic(store: Store, cid: string, values: string[], ephemeral: boolean): Promise<{ type: number; data: Record<string, unknown>; saved?: string }> {
   const p = cid.split(":"), kind = p[1], st = p[2], id = p[p.length - 1];
-  const out = (content: string, components: unknown[] = [], saved?: string) => ({ type: ephemeral ? 7 : 4, data: { content, components, flags: EPHEMERAL, allowed_mentions: { parse: [] } }, saved });
+  const out = (content: string, components: unknown[] = [], saved?: string) => ({ type: ephemeral ? 7 : 4, data: { content, components, embeds: [], flags: EPHEMERAL, allowed_mentions: { parse: [] } }, saved });
   const ev = await store.event(id);
   if (!ev || ev.status !== "scheduled") return out("Questo evento non è più aperto.");
   const cl = ev.classes.slice(0, 7), slots = ev.slots.slice(0, 25), nome = `**${safe(ev.name)}**`;
@@ -317,6 +319,13 @@ export async function lmuStep(api: Api, db: Db, g: string, step: string, now: nu
     return n;
   };
   if (step === "pulisci") return { tolti: await pulisci() };
+  if (step === "inglese") {   // mette il pulsante English negli specchietti già usciti (nessun tag: è una modifica)
+    let n = 0;
+    for (const p of (await db.posts()).filter((x) => x.kind === "settimana" && !x.closed && !x.test)) {
+      await api(`/channels/${p.channel_id}/messages/${p.message_id}`, { method: "PATCH", body: JSON.stringify({ components: [{ type: 1, components: [EN_BUTTON("lmu:en")] }] }) }); n++;
+    }
+    return { aggiornati: n };
+  }
   if (step === "apri") {
     if (!role) throw new Error("ruolo LMU non trovato");
     const tolti = await pulisci(), ow = (ch.permission_overwrites as { id: string }[]).filter((o) => o.id !== role.id);
