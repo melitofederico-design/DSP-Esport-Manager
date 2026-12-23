@@ -80,6 +80,7 @@ const hasButton = (m: any, bot: string) => m.author?.id === bot && (m.components
 //  "rimuovi"  toglie il messaggio con il pulsante da "benvenuto" e il ruolo scartato (solo se nessuno lo ha);
 //  "prepara"  crea ruolo provvisorio e canale riservato con il pulsante (non tocca i canali esistenti);
 //  "messaggio" aggiorna il testo del messaggio fisso nel canale riservato;
+//  "canali"   nasconde #permessi tra i dismessi e mette #regole in sola lettura (restituisce le impostazioni di prima);
 //  "domanda"  nella domanda dell'Onboarding "Formula 1" dà il ruolo provvisorio; non lo accende.
 export async function ingressoStep(api: Api, g: string, step: string, testoPasso = "") {
   const roles = (await api(`/guilds/${g}/roles`)) as Role[];
@@ -155,6 +156,27 @@ export async function ingressoStep(api: Api, g: string, step: string, testoPasso
     if (cambiate !== 1) throw new Error(`risposta "Formula 1" trovata ${cambiate} volte: non cambio niente`);
     await api(`/guilds/${g}/onboarding`, { method: "PUT", body: JSON.stringify({ prompts }) });
     return { risposta: "Formula 1", ruolo: RUOLO_ATTESA, onboarding_attivo: ob.enabled, prima: ob.prompts };
+  }
+  if (step === "canali") {   // richiesta DSP del 23/12/2026
+    const uno = (what: string, ok: (c: { name: string; type: number }) => boolean) => {
+      const f = channels.filter(ok);
+      if (f.length !== 1) throw new Error(`${what}: trovati ${f.length}, non cambio niente`);
+      return f[0];
+    };
+    const permessi = uno("canale permessi", (c) => c.name === "permessi" && c.type === 0);
+    const regole = uno("canale regole", (c) => c.name === "regole" && c.type === 0);
+    const dismessi = uno("categoria dismessi", (c) => c.type === 4 && /^canali dismessi$/i.test(c.name.trim()));
+    // deno-lint-ignore no-explicit-any
+    const copia = (c: any) => ({ nome: c.name, parent_id: c.parent_id ?? null, permission_overwrites: c.permission_overwrites ?? [] });
+    const prima = [copia(permessi), copia(regole)];
+    // permessi: solo gli amministratori (vedono sempre tutto)
+    await api(`/channels/${permessi.id}`, { method: "PATCH", body: JSON.stringify({ parent_id: dismessi.id, permission_overwrites: [{ id: g, type: 0, allow: "0", deny: String(P.VIEW) }] }) });
+    // regole: tutti leggono, scrivono solo gli amministratori; le altre impostazioni restano
+    const NO = P.SEND | 1n << 35n | 1n << 36n | 1n << 38n;   // messaggi, discussioni pubbliche e private, messaggi nelle discussioni
+    const ow = prima[1].permission_overwrites, ev = ow.find((o: { id: string }) => o.id === g) ?? { id: g, type: 0, allow: "0", deny: "0" };
+    const nuovo = { id: g, type: 0, allow: String((BigInt(ev.allow) | P.VIEW | P.HISTORY) & ~NO), deny: String((BigInt(ev.deny) | NO) & ~(P.VIEW | P.HISTORY)) };
+    await api(`/channels/${regole.id}`, { method: "PATCH", body: JSON.stringify({ permission_overwrites: [...ow.filter((o: { id: string }) => o.id !== g), nuovo] }) });
+    return { permessi: "solo amministratori, in Canali dismessi", regole: "sola lettura", prima };
   }
   throw new Error("passo sconosciuto");
 }
