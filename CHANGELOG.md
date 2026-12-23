@@ -4,6 +4,12 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.63.0 – 23/12/2026
+
+- **Presenze Le Mans Ultimate con più classi**: per ogni special event puoi indicare tutte le classi con cui correresti, non più una sola, e tutti gli orari che ti vanno bene. Vale nell'app e su Discord.
+- **Orari e classi più scelti** (staff, in Le Mans Ultimate → Presenze): due grafici mostrano in quali orari ci sono più piloti e quanti sono per classe, utili per formare gli equipaggi.
+- **Presenze da Discord**: nel canale "presenze-endurance" il bot pubblica ogni martedì le gare LMU della settimana e, per gli special events, i pulsanti Ci sono, Forse e No. Le risposte arrivano da sole nell'app. Chi non è ancora collegato al suo profilo viene contato lo stesso su Discord, e la presenza entra nell'app appena lo staff conferma il collegamento.
+
 ### 0.62.1 – 20/12/2026
 
 - **Special events Le Mans Ultimate**: gli orari di partenza si vedono direttamente sulla scheda dell'evento (per esempio "Ven, Sab, Dom · 04:00 10:00 14:00 18:00 23:00"), in ora italiana. Per gli eventi non ancora annunciati c'è scritto "Orari non ancora pubblicati".
