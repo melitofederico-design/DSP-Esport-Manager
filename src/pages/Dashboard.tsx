@@ -150,7 +150,7 @@ export default function Dashboard({ go }: { go: (page: string) => void }) {
               {activity.map((a) => (
                 <div key={a.id as string} className="news-row">
                   <strong>{OPL[a.operation as string] ?? String(a.operation)} · {MODULES.find((m) => m.key === a.module)?.label ?? String(a.module ?? "—")}</strong>
-                  <span className="muted small">{new Date(a.at as string).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {(a.actor_email as string) ?? "sistema"}</span>
+                  <span className="muted small">{new Date(a.at as string).toLocaleString("it-IT", { timeZone: "Europe/Rome", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {(a.actor_email as string) ?? "sistema"}</span>
                 </div>
               ))}
             </div>

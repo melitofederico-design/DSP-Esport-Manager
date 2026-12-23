@@ -112,7 +112,7 @@ export default function DiscordChannels() {
             <tbody>
               {posts.map((p) => (
                 <tr key={p.id}>
-                  <td>{new Date(p.posted_at).toLocaleString("it-IT")}</td>
+                  <td>{new Date(p.posted_at).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}</td>
                   <td>{chName(p.channel_id)}</td>
                   <td>{p.title}</td>
                   <td>{p.ok ? <span className="badge on">Inviato</span> : <span className="badge off" title={p.error ?? ""}>Errore</span>}</td>

@@ -187,7 +187,7 @@ export default function Twitch() {
               <p className="small-note">Titolo della diretta:</p>
               <p className="twitch-title">{preview || "—"}</p>
               <p className="small-note">
-                {next.title_set_at ? `Titolo già impostato il ${new Date(next.title_set_at).toLocaleString("it-IT")}.`
+                {next.title_set_at ? `Titolo già impostato il ${new Date(next.title_set_at).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}.`
                   : s?.auto_title && s?.connected_login ? `Verrà impostato da solo ${s.title_minutes_before} minuti prima della partenza.`
                   : "Titolo automatico non attivo."}
               </p>
@@ -225,7 +225,7 @@ export default function Twitch() {
             {s?.connected_login ? (
               <div className="row" style={{ flexWrap: "wrap", alignItems: "center" }}>
                 <span className="badge on">Collegato: {s.connected_login}</span>
-                <span className="muted small">dal {new Date(s.connected_at).toLocaleString("it-IT")}</span>
+                <span className="muted small">dal {new Date(s.connected_at).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}</span>
                 <button className="btn small" style={{ marginLeft: "auto" }} onClick={() => setAskOff(true)}>Scollega</button>
               </div>
             ) : device ? (

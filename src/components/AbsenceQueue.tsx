@@ -8,7 +8,7 @@ export type QueueRow = {
   role: string; at: string; in_time: boolean | null; paired_driver_id: string | null; paired_nickname: string | null; notes: string | null;
 };
 
-const when = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const when = (iso: string) => new Date(iso).toLocaleString("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export function useQueue(eventId: string | null, tick = 0) {
   const [rows, setRows] = useState<QueueRow[] | null>(null);

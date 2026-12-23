@@ -300,7 +300,7 @@ export function LmuOnlineCard() {
       {rows.map((r) => (
         <div key={r.id as string} className="news-row" style={{ padding: "8px 0" }}>
           <strong>{r.name as string}</strong>
-          <span className="muted small">{TIER[r.tier as string] ?? r.tier} · {new Date(r.starts_at as string).toLocaleString("it-IT", { weekday: "short", hour: "2-digit", minute: "2-digit" })}
+          <span className="muted small">{TIER[r.tier as string] ?? r.tier} · {new Date(r.starts_at as string).toLocaleString("it-IT", { timeZone: "Europe/Rome", weekday: "short", hour: "2-digit", minute: "2-digit" })}
             {r.duration_min ? ` · ${r.duration_min} min` : ""}{r.track ? ` · ${r.track}` : ""}</span>
         </div>
       ))}

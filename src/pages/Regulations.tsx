@@ -69,7 +69,7 @@ export default function Regulations() {
           </header>
           <div className="panel-body">
             <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{(r.content as string) || <span className="muted">Vuoto.</span>}</p>
-            <p className="small-note" style={{ margin: "12px 0 0" }}>Ultimo aggiornamento: {r.updated_at ? new Date(r.updated_at as string).toLocaleString("it-IT") : "—"}</p>
+            <p className="small-note" style={{ margin: "12px 0 0" }}>Ultimo aggiornamento: {r.updated_at ? new Date(r.updated_at as string).toLocaleString("it-IT", { timeZone: "Europe/Rome" }) : "—"}</p>
           </div>
         </section>
       ))}

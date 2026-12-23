@@ -35,7 +35,7 @@ export default function ConsistencyChecks() {
       <p className="small-note">L'app ricalcola da sola somme e totali e segnala le discrepanze. Le segnalazioni sono solo un avviso: non cambiano nessun dato.</p>
       <div className="row" style={{ alignItems: "center", marginBottom: 12 }}>
         <button className="btn small" onClick={() => void run()}>Ricontrolla</button>
-        {at && <span className="muted small">Ultimo controllo {at.toLocaleTimeString("it-IT")}</span>}
+        {at && <span className="muted small">Ultimo controllo {at.toLocaleTimeString("it-IT", { timeZone: "Europe/Rome" })}</span>}
       </div>
       {err && <p className="alert">{err}</p>}
       {rows === null && <p className="muted">Controllo in corso…</p>}

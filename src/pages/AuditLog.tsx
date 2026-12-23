@@ -136,7 +136,7 @@ function AuditList() {
                   <Fragment key={id}>
                     <tr onClick={() => setOpen(isOpen ? null : id)} style={{ cursor: "pointer" }} className={`audit-row${isOpen ? " is-open" : ""}`}
                       tabIndex={0} aria-expanded={isOpen} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(isOpen ? null : id); } }}>
-                      <td style={{ whiteSpace: "nowrap" }}>{new Date(r.at).toLocaleString("it-IT")}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{new Date(r.at).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}</td>
                       <td>{r.actor_email ?? "sistema"}</td>
                       <td>{moduleLabel(r.module)}</td>
                       <td><span className={`badge ${o.cls}`}><span aria-hidden="true">{r.operation === "INSERT" ? "+" : r.operation === "DELETE" ? "✕" : "✎"}</span>{o.label}</span></td>

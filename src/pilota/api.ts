@@ -28,5 +28,5 @@ export function useCall<T = J>(fn: string, args: Record<string, unknown> | null,
   return { data, error, reload };
 }
 
-export const fmtDateTime = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : "");
+export const fmtDateTime = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "short", timeStyle: "short" }) : "");
 export const linesToUrls = (s: string) => s.split(/\s+/).map((x) => x.trim()).filter(Boolean);

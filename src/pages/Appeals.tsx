@@ -8,7 +8,7 @@ import Modal from "../components/Modal";
 import { HowTo } from "../components/PhoneFold";
 
 const STATUS: Record<string, string> = { open: "Da decidere", upheld: "Accolto", rejected: "Respinto" };
-const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : "");
+const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "short", timeStyle: "short" }) : "");
 
 // Reclami e ricorsi: solo il pilota coinvolto in una decisione può reclamarla, entro 48 ore (regolamento interno DSP).
 // Un reclamo accolto non annulla da solo la decisione: va corretta/annullata a mano in Penalità/Race Control, come oggi.

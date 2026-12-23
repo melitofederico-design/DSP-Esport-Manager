@@ -8,7 +8,7 @@ const DOT: Record<Level, string> = { ok: "🟢", warn: "🟡", bad: "🔴", off:
 const LABEL: Record<Level, string> = { ok: "Funziona", warn: "Da tenere d'occhio", bad: "Non funziona", off: "Spento" };
 const ORDER: Record<Level, number> = { bad: 0, warn: 1, ok: 2, off: 3 };
 const COLOR: Record<Level, string> = { ok: "verde", warn: "gialla", bad: "rossa", off: "spenta" };
-const day = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const day = (iso: string) => new Date(iso).toLocaleString("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 // voci rese verdi a mano (migrazione 0058); se la tabella non c'è ancora, nessuna
 async function loadAcks(): Promise<Ack[]> {

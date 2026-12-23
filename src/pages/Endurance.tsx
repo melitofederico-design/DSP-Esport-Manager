@@ -296,7 +296,7 @@ export default function Endurance() {
           <label className="check"><input type="checkbox" checked={showPast} onChange={(e) => setShowPast(e.target.checked)} /> Mostra eventi passati ({events.filter((e) => phaseOf(e, today) === "past").length})</label>
         )}
         <span className="muted small">
-          Aggiornamento automatico dalla pagina ufficiale: {settings?.auto_import === false ? "spento" : settings?.last_import_at ? `ultimo controllo ${new Date(settings.last_import_at).toLocaleString("it-IT")}` : "attivo, primo controllo in corso"}
+          Aggiornamento automatico dalla pagina ufficiale: {settings?.auto_import === false ? "spento" : settings?.last_import_at ? `ultimo controllo ${new Date(settings.last_import_at).toLocaleString("it-IT", { timeZone: "Europe/Rome" })}` : "attivo, primo controllo in corso"}
         </span>
         <button className="btn small" onClick={() => void openLink(((settings?.source_urls as string[] | undefined) ?? []).slice(-1)[0] ?? "https://lemansultimate.com/special-events-calendar-q3-4-2026/")}>Apri la pagina ufficiale degli special events</button>
         {canC && <button className="btn small" disabled={syncing} onClick={() => void syncNow()}>{syncing ? "Controllo…" : "Controlla adesso"}</button>}
