@@ -16,7 +16,8 @@ function fake(o: { failNick?: boolean; attesa?: boolean; vecchioMembri?: number 
       if (path.endsWith("/members/me")) return Promise.resolve({ roles: ["adm"] });
       if (path.includes("/members?")) return Promise.resolve(Array.from({ length: o.vecchioMembri ?? 0 }, () => ({ roles: ["v"] })));
       if (path.endsWith("/roles")) return Promise.resolve(roles);
-      if (path.endsWith("/channels")) return Promise.resolve([{ id: "b", name: "benvenuto", type: 0, parent_id: "cat" }, ...(o.attesa === false ? [] : [{ id: "c", name: CANALE_ID, type: 0 }])]);
+      if (path.endsWith("/channels")) return Promise.resolve([{ id: "b", name: "benvenuto", type: 0, parent_id: "cat" }, { id: "pe", name: "permessi", type: 0, parent_id: "cat" }, { id: "po", name: "permessi-old", type: 0 },
+        { id: "re", name: "regole", type: 0, permission_overwrites: [{ id: "g", type: 0, allow: "3072", deny: "0" }, { id: "mod", type: 0, allow: "0", deny: "0" }] }, { id: "dis", name: "CANALI DISMESSI", type: 4 }, ...(o.attesa === false ? [] : [{ id: "c", name: CANALE_ID, type: 0 }])]);
       if (path.startsWith("/channels/b/messages")) return Promise.resolve([
         { id: "1", author: { id: "me" }, components: [{ components: [{ custom_id: "dsp:ea:123" }] }] },
         { id: "2", author: { id: "me" }, components: [] }, { id: "3", author: { id: "altro" }, components: [] }]);
@@ -76,4 +77,14 @@ Deno.test("stato: non modifica niente", async () => {
   const f = fake();
   await ingressoStep(f.api, "g", "stato");
   eq(f.calls, []);
+});
+
+Deno.test("canali: permessi nascosto tra i dismessi, regole in sola lettura", async () => {
+  const f = fake();
+  await ingressoStep(f.api, "g", "canali");
+  eq(f.calls, ["PATCH /channels/pe", "PATCH /channels/re"]);
+  eq(f.bodies["PATCH /channels/pe"], { parent_id: "dis", permission_overwrites: [{ id: "g", type: 0, allow: "0", deny: "1024" }] });
+  const ow = (f.bodies["PATCH /channels/re"] as { permission_overwrites: { id: string; allow: string; deny: string }[] }).permission_overwrites;
+  const e = ow.find((o) => o.id === "g")!;
+  eq([ow.length, BigInt(e.allow) === (1024n | 65536n), (BigInt(e.deny) & 2048n) !== 0n, (BigInt(e.deny) & 1024n) !== 0n], [2, true, true, false]);
 });
