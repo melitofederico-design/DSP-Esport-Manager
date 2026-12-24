@@ -11,6 +11,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { applyEaId, cleanEaId, eaModal, ingressoStep } from "./ingresso.ts";
 import { conferma, finale, giro, guidato, nomeConfermato, PASSO1 } from "./guida.ts";
+import { annuncio } from "./annuncio.ts";
 import { entro } from "./attesa.ts";
 import { lmuCopy, toEnglish } from "./en.ts";
 import { aggiorna, clic, classiDb, type Db as LmuDb, isLmu, lmuStep, roma, weeksOf } from "./lmu.ts";
@@ -894,6 +895,22 @@ Deno.serve(async (req) => {
           const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
           const g = String((await discord(`/channels/${st?.channel_id}`)).guild_id);
           return json(200, await ingressoStep(discord, g, String(cb.step ?? "stato"), PASSO1));
+        } catch (e) { return json(200, { error: (e as Error).message }); }
+      }
+      if (cb?.action === "annuncio") {   // annuncio con immagine (annuncio.ts): si pubblica solo con apply, dopo l'ok del proprietario
+        try {
+          const { data: st } = await db.from("availability_settings").select("channel_id").eq("id", 1).single();
+          const g = String((await discord(`/channels/${st?.channel_id}`)).guild_id);
+          return json(200, await annuncio(discord, async (id, body) => {
+            const r = await fetch(`${API}/channels/${id}/messages`, { method: "POST", headers: { Authorization: `Bot ${Deno.env.get("DISCORD_BOT_TOKEN")}` }, body });
+            const out = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(`Discord ${r.status}${out?.message ? `: ${out.message}` : ""}`);
+            return out;
+          }, async (path) => {
+            const r = await fetch(`https://raw.githubusercontent.com/melitofederico-design/DSP-Esport-Manager/main/docs/discord/${path}`);
+            if (!r.ok) throw new Error(`immagine non trovata (${r.status})`);
+            return new Blob([await r.arrayBuffer()], { type: "image/png" });
+          }, g, cb));
         } catch (e) { return json(200, { error: (e as Error).message }); }
       }
       if (cb?.action === "assenze_prova") {   // la prossima settimana in un canale che vedono solo gli amministratori: senza tag, non registrata
