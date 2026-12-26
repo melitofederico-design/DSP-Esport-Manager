@@ -97,3 +97,11 @@ Deno.test("Academy già data ma ID EA mancante: si completa; un Pilota F1 resta 
   for (const ruoli of [["att", "f"], ["att", "ac", "f"], ["ac"]]) if ((await applyEaId(api, "g", "u", ruoli, "Marco_46")).ok) throw new Error(ruoli.join());
   if (calls.length) throw new Error(calls.join());
 });
+Deno.test("stato: dice da dove arriva il ruolo provvisorio di un Pilota F1, senza modificare niente", async () => {
+  const id = String(BigInt(Date.parse("2026-12-24T10:00:00Z") - 1420070400000) << 22n);
+  const api: Api = (p, i) => { if (i?.method) throw new Error(p); return Promise.resolve(p.endsWith("/roles") ? [{ id: "ac", name: "Pilota Academy F1", position: 1, permissions: "0" }, { id: "att", name: "In attesa ID EA", position: 1, permissions: "0" }, { id: "f", name: "Pilota F1", position: 2, permissions: "0" }]
+    : p.endsWith("/channels") ? [] : p === "/users/@me" ? { id: "b" } : p.includes("/members?") ? [{ user: { id: "u", username: "x" }, roles: ["att", "f"], joined_at: "j" }] : p.includes("/members/") ? { roles: [] }
+    : { audit_log_entries: [{ id, target_id: "u", user_id: "u", changes: [{ key: "$add", new_value: [{ id: "att" }] }] }], users: [] }); };
+  const r = await ingressoStep(api, "g", "stato") as Record<string, unknown>;
+  if (JSON.stringify([r.attesa_data_da, r.academy_data_da]) !== JSON.stringify([[{ membro: "x", entrato: "j", da: "il pilota stesso (Onboarding)", quando: "2026-12-24T10:00:00.000Z" }], []])) throw new Error(JSON.stringify(r));
+});
