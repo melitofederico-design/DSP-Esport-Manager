@@ -93,16 +93,30 @@ export async function ingressoStep(api: Api, g: string, step: string, testoPasso
   const ch = channels.find((c) => c.name === CANALE_ID && c.type === 0);
 
   if (step === "stato") {
-    // chi ha dato Academy a chi non ha ancora scritto l'ID EA (registro di controllo di Discord)
-    const log = await api(`/guilds/${g}/audit-logs?action_type=25&limit=100`).catch(() => null);
-    const membri = f1 && attesa ? (await api(`/guilds/${g}/members?limit=1000`)) as { user: { id: string }; roles: string[] }[] : [];
-    const senza = membri.filter((m) => m.roles.includes(attesa!.id) && m.roles.includes(f1!.id)).map((m) => m.user.id);
+    // da dove arrivano i ruoli "doppi" (registro di controllo di Discord, fino a 45 giorni):
+    // Academy a chi non ha ancora scritto l'ID EA, e ruolo provvisorio a chi è già Pilota F1
+    const pilota = roles.find((r) => r.name === "Pilota F1");
     // deno-lint-ignore no-explicit-any
-    const academy_data_da = senza.map((id) => { const e = (log?.audit_log_entries ?? []).find((x: any) => x.target_id === id && (x.changes ?? []).some((c: any) => c.key === "$add" && (c.new_value ?? []).some((r: any) => r.id === f1!.id)));
+    const membri = attesa ? (await api(`/guilds/${g}/members?limit=1000`)) as any[] : [];
+    // deno-lint-ignore no-explicit-any
+    const voci: any[] = [], utenti: any[] = [];
+    for (let k = 0, prima = ""; k < 10; k++) {
+      const log = await api(`/guilds/${g}/audit-logs?action_type=25&limit=100${prima ? `&before=${prima}` : ""}`).catch(() => null);
+      const e = log?.audit_log_entries ?? [];
+      voci.push(...e); utenti.push(...(log?.users ?? []));
+      if (e.length < 100) break;
+      prima = e[e.length - 1].id;
+    }
+    const origine = (chi: Role | undefined, dato: Role | undefined) => !chi || !dato || !attesa ? [] : membri.filter((m) => m.roles.includes(attesa.id) && m.roles.includes(chi.id)).map((m) => {
       // deno-lint-ignore no-explicit-any
-      const u = (log?.users ?? []).find((x: any) => x.id === e?.user_id); return e ? { da: e.user_id === id ? "Onboarding (il pilota stesso)" : `${u?.username ?? "?"}${u?.bot ? " (bot)" : ""}`, quando: new Date(Number((BigInt(e.id) >> 22n) + 1420070400000n)).toISOString() } : { da: "non risulta nel registro" }; });
+      const e = voci.find((x) => x.target_id === m.user.id && (x.changes ?? []).some((c: any) => c.key === "$add" && (c.new_value ?? []).some((r: any) => r.id === dato.id)));
+      const u = utenti.find((x) => x.id === e?.user_id), nome = m.nick ?? m.user.global_name ?? m.user.username ?? m.user.id;
+      return { membro: nome, entrato: m.joined_at, da: !e ? "non risulta nel registro" : e.user_id === m.user.id ? "il pilota stesso (Onboarding)" : `${u?.username ?? "?"}${u?.bot ? " (bot)" : ""}`,
+        quando: e ? new Date(Number((BigInt(e.id) >> 22n) + 1420070400000n)).toISOString() : null };
+    });
+    const academy_data_da = origine(f1, f1), attesa_data_da = origine(pilota, attesa);
     return {
-      academy_data_da,
+      academy_data_da, attesa_data_da, voci_lette: voci.length,
       bot: { ruolo_piu_alto: bot.top.name, soprannomi: bot.has(P.NICK), ruoli: bot.has(P.ROLES), sopra_academy: !!f1 && bot.top.position > f1.position },
       ruolo_vecchio: roles.some((r) => r.name === RUOLO_VECCHIO), ruolo_attesa: !!attesa, canale: !!ch,
     };
