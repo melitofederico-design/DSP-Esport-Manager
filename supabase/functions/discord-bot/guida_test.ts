@@ -43,6 +43,11 @@ Deno.test("un solo promemoria, dopo 24 ore", async () => {
   await f.go();
   eq([(await f.go(T0 + 1439 * MIN)).promemoria, (await f.go(T0 + 1440 * MIN)).promemoria, (await f.go(T0 + 9999 * MIN)).promemoria], [0, 1, 0]);
 });
+Deno.test("Academy ricevuta per un'altra via senza ID EA: il promemoria arriva lo stesso", async () => {
+  const chi = { id: "u", roles: ["att"] }, f = fake([chi]);
+  await f.go(); chi.roles = ["att", "ac"];
+  eq([(await f.go(T0 + 1440 * MIN)).promemoria, (await f.go(T0 + 1441 * MIN)).promemoria], [1, 0]);
+});
 Deno.test("finito: dopo un minuto toglie il ruolo provvisorio e chiude, una volta", async () => {
   const f = fake([{ id: "u", roles: ["att", "ac"] }]);
   f.rows.set("u", { user_id: "u", joined_at: J, thread_id: "t", called_at: J, reminded_at: null, done_at: new Date(T0).toISOString(), closed_at: null });

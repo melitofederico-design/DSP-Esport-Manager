@@ -88,3 +88,12 @@ Deno.test("canali: permessi nascosto tra i dismessi, regole in sola lettura", as
   const e = ow.find((o) => o.id === "g")!;
   eq([ow.length, BigInt(e.allow) === (1024n | 65536n), (BigInt(e.deny) & 2048n) !== 0n, (BigInt(e.deny) & 1024n) !== 0n], [2, true, true, false]);
 });
+Deno.test("Academy già data ma ID EA mancante: si completa; un Pilota F1 resta com'è", async () => {
+  const calls: string[] = [];
+  const api: Api = (p, i) => { if (i?.method) calls.push(`${i.method} ${p}`); return Promise.resolve(p.endsWith("/roles") ? [{ id: "ac", name: "Pilota Academy F1", position: 1, permissions: "0" }, { id: "att", name: "In attesa ID EA", position: 1, permissions: "0" }, { id: "f", name: "Pilota F1", position: 2, permissions: "0" }] : {}); };
+  const r = await applyEaId(api, "g", "u", ["att", "ac"], "Marco_46");
+  if (!r.ok || !r.after || calls[0] !== "PATCH /guilds/g/members/u") throw new Error(JSON.stringify([r, calls]));
+  calls.length = 0;
+  for (const ruoli of [["att", "f"], ["att", "ac", "f"], ["ac"]]) if ((await applyEaId(api, "g", "u", ruoli, "Marco_46")).ok) throw new Error(ruoli.join());
+  if (calls.length) throw new Error(calls.join());
+});

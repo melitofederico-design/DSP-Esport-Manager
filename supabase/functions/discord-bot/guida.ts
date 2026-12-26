@@ -66,6 +66,7 @@ export async function giro(api: Api, store: Store, g: string, cfg: Cfg, now = Da
   const channels = (await api(`/guilds/${g}/channels`)) as any[];
   const ch = channels.find((c) => c.name === CANALE_ID && c.type === 0);
   if (!attesa || !ch) return { ...out, errori: ["mancano il ruolo provvisorio o il canale"] };
+  const academy = roles.find((r) => r.name === RUOLO_F1)?.id;
   const piloti = roles.filter((r) => GIA_PILOTI.includes(r.name)).map((r) => r.id);
   const members: { user: { id: string; username: string; bot?: boolean }; roles: string[]; joined_at: string; flags?: number }[] = [];
   for (let after = "0";;) {
@@ -94,7 +95,7 @@ export async function giro(api: Api, store: Store, g: string, cfg: Cfg, now = Da
         }
         continue;
       }
-      if (!inAttesa || m.user.bot || m.roles.some((x) => piloti.includes(x)) || !guidato(cfg, m.user.username)) continue;
+      if (!inAttesa || m.user.bot || m.roles.some((x) => piloti.includes(x) && !(r && stesso && x === academy)) || !guidato(cfg, m.user.username)) continue;
       if (r && stesso) {
         if (!r.closed_at && !r.reminded_at && r.thread_id && now - Date.parse(r.called_at) >= 24 * 60 * MIN) {
           await store.save({ user_id: r.user_id, reminded_at: iso });   // prima si segna: mai due promemoria

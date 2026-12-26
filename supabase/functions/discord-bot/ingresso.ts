@@ -49,7 +49,9 @@ export async function applyEaId(api: Api, g: string, userId: string, memberRoles
   const roles = (await api(`/guilds/${g}/roles`)) as Role[];
   const attesa = roles.find((r) => r.name === RUOLO_ATTESA), f1 = roles.find((r) => r.name === RUOLO_F1);
   const after = attesa && memberRoles.includes(attesa.id) ? () => api(`/guilds/${g}/members/${userId}/roles/${attesa.id}`, { method: "DELETE" }) : undefined;
-  if (roles.some((r) => GIA_PILOTI.includes(r.name) && memberRoles.includes(r.id))) return { text: "Sei già tra i piloti DSP: non serve fare altro.", after };
+  // Academy arrivata per un'altra via (staff o altri bot) mentre manca ancora l'ID EA: si può completare lo stesso (26/12/2026)
+  const manca = !!after && !!f1 && memberRoles.includes(f1.id);
+  if (roles.some((r) => GIA_PILOTI.includes(r.name) && memberRoles.includes(r.id) && !(manca && r.id === f1!.id))) return { text: "Sei già tra i piloti DSP: non serve fare altro.", after };
   if (!f1) return { text: `Non trovo il ruolo "${RUOLO_F1}": avvisa lo staff.` };
   try {
     await api(`/guilds/${g}/members/${userId}`, { method: "PATCH", body: JSON.stringify({ nick: eaId }) });
@@ -91,7 +93,16 @@ export async function ingressoStep(api: Api, g: string, step: string, testoPasso
   const ch = channels.find((c) => c.name === CANALE_ID && c.type === 0);
 
   if (step === "stato") {
+    // chi ha dato Academy a chi non ha ancora scritto l'ID EA (registro di controllo di Discord)
+    const log = await api(`/guilds/${g}/audit-logs?action_type=25&limit=100`).catch(() => null);
+    const membri = f1 && attesa ? (await api(`/guilds/${g}/members?limit=1000`)) as { user: { id: string }; roles: string[] }[] : [];
+    const senza = membri.filter((m) => m.roles.includes(attesa!.id) && m.roles.includes(f1!.id)).map((m) => m.user.id);
+    // deno-lint-ignore no-explicit-any
+    const academy_data_da = senza.map((id) => { const e = (log?.audit_log_entries ?? []).find((x: any) => x.target_id === id && (x.changes ?? []).some((c: any) => c.key === "$add" && (c.new_value ?? []).some((r: any) => r.id === f1!.id)));
+      // deno-lint-ignore no-explicit-any
+      const u = (log?.users ?? []).find((x: any) => x.id === e?.user_id); return e ? { da: e.user_id === id ? "Onboarding (il pilota stesso)" : `${u?.username ?? "?"}${u?.bot ? " (bot)" : ""}`, quando: new Date(Number((BigInt(e.id) >> 22n) + 1420070400000n)).toISOString() } : { da: "non risulta nel registro" }; });
     return {
+      academy_data_da,
       bot: { ruolo_piu_alto: bot.top.name, soprannomi: bot.has(P.NICK), ruoli: bot.has(P.ROLES), sopra_academy: !!f1 && bot.top.position > f1.position },
       ruolo_vecchio: roles.some((r) => r.name === RUOLO_VECCHIO), ruolo_attesa: !!attesa, canale: !!ch,
     };
