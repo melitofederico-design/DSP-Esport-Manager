@@ -114,7 +114,7 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   pilota", scartato). Il nome non si salva nel database. **Ingresso guidato** (`guida.ts`, migrazione 0080): ogni minuto il bot chiama i
   nuovi in una conversazione privata, fa confermare l'ID EA, un solo promemoria dopo 24 ore; si governa da
   `dsp.discord_ingresso_settings.mode` (`spento`, `prova` = solo `test_username`, `attivo`). **Benvenuto** in #benvenuto (migrazione 0081): un messaggio
-  per ogni nuovo arrivato, una volta sola; acceso se `welcome_since` è compilato. Azione interna `ingresso`, passi `stato`, `rimuovi`, `prepara`, `domanda`:
+  per ogni nuovo arrivato, una volta sola; acceso se `welcome_since` è compilato. A chi è già "Pilota F1" il bot toglie da solo il ruolo provvisorio (scelta DSP del 26/12/2026). Azione interna `ingresso`, passi `stato`, `rimuovi`, `prepara`, `domanda`:
   **ogni passo che modifica il server si fa solo dopo l'ok del proprietario**.
 - **Le Mans Ultimate su Discord** (richiesta DSP del 23/12/2026, `supabase/functions/discord-bot/lmu.ts`, migrazione 0082): nel canale
   `presenze-endurance` il bot pubblica ogni martedì dalle 12:00 le gare della settimana (fonte LMU Helper; se è in ritardo riprova ogni ora,
