@@ -59,13 +59,14 @@ export function testoBenvenuto(userId: string, channels: { id: string; name: str
 
 // Giro di ogni minuto: chiama i nuovi, un promemoria dopo 24 ore, chiude chi ha finito (dopo un minuto) o è uscito
 export async function giro(api: Api, store: Store, g: string, cfg: Cfg, now = Date.now(), benvenuti?: Benvenuti) {
-  const out = { benvenuti: 0, chiamati: 0, promemoria: 0, chiusi: 0, errori: [] as string[] };
+  const out = { benvenuti: 0, chiamati: 0, promemoria: 0, chiusi: 0, gia_piloti: 0, errori: [] as string[] };
   const roles = (await api(`/guilds/${g}/roles`)) as Role[];
   const attesa = roles.find((r) => r.name === RUOLO_ATTESA);
   // deno-lint-ignore no-explicit-any
   const channels = (await api(`/guilds/${g}/channels`)) as any[];
   const ch = channels.find((c) => c.name === CANALE_ID && c.type === 0);
   if (!attesa || !ch) return { ...out, errori: ["mancano il ruolo provvisorio o il canale"] };
+  const pilotaF1 = roles.find((r) => r.name === "Pilota F1")?.id;
   const academy = roles.find((r) => r.name === RUOLO_F1)?.id;
   const piloti = roles.filter((r) => GIA_PILOTI.includes(r.name)).map((r) => r.id);
   const members: { user: { id: string; username: string; bot?: boolean }; roles: string[]; joined_at: string; flags?: number }[] = [];
@@ -88,6 +89,14 @@ export async function giro(api: Api, store: Store, g: string, cfg: Cfg, now = Da
     const stesso = !!r && Date.parse(r.joined_at) === Date.parse(m.joined_at);
     const inAttesa = m.roles.includes(attesa.id);
     try {
+      // Un Pilota F1 che risponde di nuovo alla domanda di Discord ("Canali e ruoli") riprende il ruolo provvisorio:
+      // non gli serve, si toglie (scelta DSP del 26/12/2026)
+      if (inAttesa && pilotaF1 && m.roles.includes(pilotaF1) && !m.user.bot) {
+        await api(`/guilds/${g}/members/${m.user.id}/roles/${attesa.id}`, { method: "DELETE" });
+        out.gia_piloti++;
+        if (r && !r.closed_at) await chiudi(r);
+        continue;
+      }
       if (r && stesso && r.done_at) {
         if (!r.closed_at && now - Date.parse(r.done_at) >= MIN) {
           if (inAttesa) await api(`/guilds/${g}/members/${m.user.id}/roles/${attesa.id}`, { method: "DELETE" });

@@ -6,7 +6,7 @@ const ATTIVO: Cfg = { mode: "attivo", test_username: null };
 
 function fake(members: { id: string; username?: string; roles: string[]; joined?: string }[], failPost = false) {
   const calls: string[] = [], rows = new Map<string, Ingresso>();
-  const roles = [{ id: "g", name: "@everyone", permissions: "1024" }, { id: "ac", name: RUOLO_F1, permissions: "0" }, { id: "att", name: RUOLO_ATTESA, permissions: "0" }];
+  const roles = [{ id: "g", name: "@everyone", permissions: "1024" }, { id: "ac", name: RUOLO_F1, permissions: "0" }, { id: "att", name: RUOLO_ATTESA, permissions: "0" }, { id: "f1", name: "Pilota F1", permissions: "0" }];
   const nascosto = [{ id: "g", type: 0, allow: "0", deny: "1024" }];
   const api: Api = (path, init) => {
     const m = init?.method ?? "GET";
@@ -47,6 +47,10 @@ Deno.test("Academy ricevuta per un'altra via senza ID EA: il promemoria arriva l
   const chi = { id: "u", roles: ["att"] }, f = fake([chi]);
   await f.go(); chi.roles = ["att", "ac"];
   eq([(await f.go(T0 + 1440 * MIN)).promemoria, (await f.go(T0 + 1441 * MIN)).promemoria], [1, 0]);
+});
+Deno.test("già Pilota F1 con il ruolo provvisorio: si toglie solo quello, senza chiamarlo", async () => {
+  const f = fake([{ id: "p", roles: ["att", "f1"] }, { id: "q", roles: ["f1"] }, { id: "a", roles: ["att", "ac"] }]);
+  const r = await f.go(); eq([r.gia_piloti, r.chiamati, f.calls], [1, 0, ["DELETE /guilds/g/members/p/roles/att"]]);
 });
 Deno.test("finito: dopo un minuto toglie il ruolo provvisorio e chiude, una volta", async () => {
   const f = fake([{ id: "u", roles: ["att", "ac"] }]);
