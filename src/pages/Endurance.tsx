@@ -304,7 +304,7 @@ export default function Endurance() {
               <span className="lmu-classes">{(e.classes ?? []).map((c: string) => <span key={c} className="class-tag" style={{ background: classColor(c) }}>{c}</span>)}</span>
               {ph === "past" && <span className="badge">{e.status === "scheduled" ? "Disputato" : EV_STATUS.find((s) => s.value === e.status)?.label}</span>}
             </div>
-            <TrackOutline names={[e.track as string, e.name as string]} size={34} className="lmu-event-track" />
+            <TrackOutline names={[e.track as string, e.name as string]} size={150} className="lmu-event-track" />
           </button>
           );
         })}

@@ -41,3 +41,37 @@ export function bopTrackFor(tracks: BopTrack[], track: string | null | undefined
   const n = track.trim().toLowerCase(), f = findTrack(track);
   return tracks.find((t) => t.circuito.toLowerCase() === n) ?? (f ? tracks.find((t) => findTrack(t.circuito) === f) : undefined);
 }
+
+// ---- Auto consigliate: giro migliore e vittorie nelle gare online (fonte LMU BoP Tourism)
+export type CarForm = { nome: string; giro_ms: number | null; versione: string | null; gare: number; scelta: number; vittorie: number | null; podi: number | null };
+export type CarTip = { nome: string; gap: number | null; vittorie: number | null; score: number };
+/** Con meno gare di così le vittorie non dicono niente: si guarda solo il giro */
+export const MIN_RACES = 12;
+/** Auto scelte da pochissimi: vincono o perdono per caso */
+const MIN_PICK = 5;
+const simple = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** La riga del BoP che corrisponde al nome usato dal sito dei risultati ("Peugeot 9X8 EVO" → Peugeot 9x8 Evo) */
+export function bopCarFor(rows: BopRow[], nome: string): BopRow | undefined {
+  const n = simple(nome), l = rows.filter((r) => n.includes(simple(r.marca)));
+  return l.length < 2 ? l[0] : l.find((r) => /evo/i.test(r.auto) === /evo/i.test(nome));
+}
+/**
+ * Le auto migliori su un circuito. Metà conta il ritardo dal giro più veloce, metà quanto l'auto vince rispetto
+ * a quanto viene scelta (un'auto usata da tutti vince spesso solo perché è ovunque).
+ */
+export function suggestCars(rows: BopRow[], form: CarForm[]): { tips: CarTip[]; races: number; pace: boolean } {
+  const races = Math.max(0, ...form.map((f) => f.gare)), useWins = races >= MIN_RACES;
+  const best = Math.min(...form.filter((f) => f.giro_ms).map((f) => f.giro_ms as number)), pace = Number.isFinite(best);
+  const list = form.flatMap((f) => {
+    const row = bopCarFor(rows, f.nome); if (!row) return [];
+    const gap = f.giro_ms && pace ? (f.giro_ms / best - 1) * 100 : null;
+    const wins = useWins && f.scelta >= MIN_PICK ? f.vittorie : null;
+    // 0 = la più veloce; 1% di ritardo o più = 0 punti
+    const p = gap === null ? null : Math.max(0, 1 - gap);
+    // vittorie pari alla quota di scelta = 0,5; il doppio = 1
+    const w = wins === null ? null : Math.min(1, wins / f.scelta / 2);
+    if (useWins ? p === null || w === null : p === null) return [];
+    return [{ nome: `${row.marca} ${row.auto}`, gap, vittorie: wins, score: useWins ? ((p as number) + (w as number)) / 2 : (p as number) }];
+  });
+  return { tips: list.sort((a, b) => b.score - a.score).slice(0, 3), races, pace };
+}

@@ -27,3 +27,12 @@ Deno.test("se un circuito ha un elenco di auto diverso, si ferma", () => {
   eq(parseDoc([...pagine, ...altro.map((p) => rinomina(p, "Prova"))]).circuiti.length, 2);
   if (!/elenco delle auto diverso/.test(errore(() => parseDoc([...pagine, ...altro.slice(0, 2).map((p) => rinomina(p, "Prova"))])))) throw new Error("elenco");
 });
+
+import { CIRCUITI, unisciDati } from "./gare.ts";
+Deno.test("dati delle gare: giro migliore per auto e setup con più gare", () => {
+  const g = (car_name: string, fixed_setup: boolean, races_available: number, win_pct: number | null) => ({ car_name, fixed_setup, races_available, pick_pct: 10, win_pct, podium_pct: win_pct });
+  const r = unisciDati([{ car_name: "A", laptime_ms: 100, version: "V1.5" }, { car_name: "A", laptime_ms: 90, version: "V1.4" }], [g("A", false, 2, 50), g("A", true, 40, 20), g("B", true, 40, null)]);
+  eq(r, [{ nome: "A", giro_ms: 90, versione: "V1.4", gare: 40, scelta: 10, vittorie: 20, podi: 20 }, { nome: "B", giro_ms: null, versione: null, gare: 40, scelta: 10, vittorie: null, podi: null }]);
+  if (!/formato/.test(errore(() => unisciDati({}, [])))) throw new Error("formato");
+});
+Deno.test("tutti i circuiti del documento hanno il collegamento ai dati", () => eq([Object.keys(CIRCUITI).length, CIRCUITI[parseDoc(pagine).circuiti[0].circuito]], [23, "indianapolis"]));
