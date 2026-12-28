@@ -1,6 +1,7 @@
 import { slotsSummary } from "../lib/lmuSlots";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Row } from "../components/CrudPage";
+import BopPanel from "../components/BopPanel";
 import CalendarFeed from "../components/CalendarFeed";
 import DiscordPublish from "../components/DiscordPublish";
 import LmuHonours from "../components/LmuHonours";
@@ -37,6 +38,7 @@ export default function Endurance() {
   const [events, setEvents] = useState<Row[]>([]);
   const [selId, setSelId] = useState("");
   const [tab, setTab] = useState<"attendance" | "crews">("attendance");
+  const [area, setArea] = useState<"events" | "bop">("events");
   const [drivers, setDrivers] = useState<Row[]>([]);
   const [att, setAtt] = useState<Row[]>([]);
   const [crews, setCrews] = useState<Row[]>([]);
@@ -259,12 +261,28 @@ export default function Endurance() {
   const today = todayRome();
   const firstNext = events.find((e) => phaseOf(e, today) === "next")?.id;
 
+  const areaTabs = (
+    <div className="tabs">
+      <button className={area === "events" ? "active" : ""} aria-pressed={area === "events"} onClick={() => setArea("events")}>Special events</button>
+      <button className={area === "bop" ? "active" : ""} aria-pressed={area === "bop"} onClick={() => setArea("bop")}>Balance of Performance</button>
+    </div>
+  );
+  if (area === "bop") return (
+    <>
+      <div className="page-head"><h2>Le Mans Ultimate</h2></div>
+      {areaTabs}
+      <BopPanel eventTrack={(events.find((e) => phaseOf(e, today) === "live") ?? events.find((e) => e.id === firstNext))?.track as string | undefined} />
+      {isAdmin && settings?.bop_checked_at && <p className="small-note">Ultimo controllo: {new Date(settings.bop_checked_at).toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "short", timeStyle: "short" })} · {settings.bop_result}</p>}
+    </>
+  );
+
   return (
     <>
       <div className="page-head">
         <h2>Le Mans Ultimate – special events</h2>
         {canC && <button className="btn primary" onClick={() => { setMsg(null); setForm(emptyEvent()); }}>+ Nuovo evento</button>}
       </div>
+      {areaTabs}
       {msg && <p className={msg.ok ? "ok" : "alert"}>{msg.text}</p>}
 
       <div className="lmu-events">

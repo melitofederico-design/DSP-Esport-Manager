@@ -61,7 +61,7 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
 
 - Si pubblicano con lo strumento Supabase `deploy_edge_function` (file completo).
 - `verify_jwt`: **true** per `race-control-ai`, `png-reader`, `discord-post`, `admin-users`; **false** per tutte le altre
-  (`twitch`, `discord-bot`, `lmu-sync`, `segnalazioni-sync`, `calendario`, `registrazione`, `aggiornamenti`, `auth-bridge`, `push`, `iscrizioni-sync`, `discord-onboarding`:
+  (`twitch`, `discord-bot`, `lmu-sync`, `lmu-bop`, `segnalazioni-sync`, `calendario`, `registrazione`, `aggiornamenti`, `auth-bridge`, `push`, `iscrizioni-sync`, `discord-onboarding`:
   si autenticano da sole). Non cambiarlo.
 - Prima: `deno check` (in questo ambiente `esm.sh` può essere bloccato: usa una import map che lo
   rimanda a `npm:@supabase/supabase-js@2`). Dopo: controlla nei log di Supabase le prime chiamate.
@@ -121,6 +121,9 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   mai una settimana vecchia) e, per gli special events, i pulsanti Ci sono / Forse / No con più classi e più orari. Un solo tag al ruolo LMU per
   pubblicazione, nessun tag quando i piloti rispondono. Si governa da `dsp.lmu_discord_settings.mode` (`spento`, `attivo`); azione interna `lmu`,
   passi `stato`, `prepara`, `prova` (senza tag), `pulisci`, `apri` e `anticipa` (**solo dopo l'ok del proprietario**), `giro`. Immagini in `docs/discord/lmu`.
+- **Balance of Performance LMU** (richiesta DSP del 28/12/2026, migrazione 0084): la funzione `lmu-bop` controlla ogni ora la guida ufficiale
+  (categoria "Balance of Performance" indicata dal proprietario) e legge il PDF senza IA (`bop.ts`). Se manca anche una sola auto non salva niente e resta
+  la versione precedente (esito in `dsp.lmu_settings.bop_result`). I documenti prima della 1.4 hanno altre colonne e non si leggono.
 - **Messaggi Discord in inglese** (scelta DSP del 23/12/2026, `supabase/functions/discord-bot/en.ts`): indisponibilità F1/F2 e presenze LMU
   restano in italiano nel canale; il pulsante "English" ne manda una copia in inglese solo a chi lo preme. Testi fissi, senza IA: se cambi una frase
   italiana del bot, aggiorna anche `en.ts`. Risposte private in inglese a chi usa Discord in un'altra lingua. Testo inglese modificabile dallo staff:

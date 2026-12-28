@@ -1,4 +1,5 @@
 import { useState } from "react";
+import BopPanel from "../../components/BopPanel";
 import { itDate } from "../../lib/options";
 import { dayDate, EventStatus } from "../../components/EventBits";
 import { EmptyState } from "../../components/ui";
@@ -13,6 +14,7 @@ const LMU_ST = [{ v: "yes", l: "Ci sono", tone: "success", i: "✓" }, { v: "may
 export function Lmu(_ctx: Ctx) {
   const ev = useCall<J[]>("pilota_lmu", {});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [area, setArea] = useState<"events" | "bop">("events");
   const [editing, setEditing] = useState<{ e: J; status: string; classes: string[]; slots: string[]; notes: string } | null>(null);
   async function save(e: J, patch: J) {
     const cur = { status: e.mine?.status ?? "yes", classes: e.mine?.classes ?? [], slots: e.mine?.slots ?? [], notes: e.mine?.notes ?? null, ...patch };
@@ -23,8 +25,13 @@ export function Lmu(_ctx: Ctx) {
   }
   return (
     <>
-      <div className="page-head"><h2>Le Mans Ultimate – special events</h2></div>
-      <Msg m={msg} />
+      <div className="page-head"><h2>Le Mans Ultimate</h2></div>
+      <div className="tabs">
+        <button className={area === "events" ? "active" : ""} aria-pressed={area === "events"} onClick={() => setArea("events")}>Special events</button>
+        <button className={area === "bop" ? "active" : ""} aria-pressed={area === "bop"} onClick={() => setArea("bop")}>Balance of Performance</button>
+      </div>
+      {area === "bop" && <BopPanel eventTrack={(ev.data ?? []).find((e: J) => e.status === "scheduled")?.track} />}
+      {area === "events" && <><Msg m={msg} />
       <div className="lmu-crews">
         {(ev.data ?? []).map((e: J) => (
           <div key={e.id} className={`card crew${e.status !== "scheduled" ? " past" : ""}`}>
@@ -54,7 +61,7 @@ export function Lmu(_ctx: Ctx) {
         {ev.data !== null && !ev.data.length && (
           <EmptyState title="Nessun evento in programma.">Gli special events di Le Mans Ultimate compaiono qui appena lo staff li pubblica: potrai dire se ci sei, la classe e le fasce orarie.</EmptyState>
         )}
-      </div>
+      </div></>}
       {editing && (
         <Modal kicker="Presenza" title={editing.e.name} onClose={() => setEditing(null)}
           footer={<><button className="btn" onClick={() => setEditing(null)}>Annulla</button>

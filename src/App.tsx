@@ -98,7 +98,7 @@ export default function App() {
   const COMMON = ["announcements", "audit"];   // sotto "Generale": non dipendono dal gioco
   const visibleAll = MODULES.filter((m) => can(m.key, "view") && (isLmu ? LMU_PAGES : F1_PAGES).includes(m.key));
   const common = MODULES.filter((m) => can(m.key, "view") && COMMON.includes(m.key));
-  const label = (key: string, l: string) => (isLmu && key === "endurance" ? "Special events" : l);
+  const label = (key: string, l: string) => (isLmu && key === "endurance" ? "Special events e BoP" : l);
   const title = page === "dashboard" ? "Dashboard" : page === "settings" ? "Impostazioni" : page === "hall_of_fame" ? "Hall of Fame" : page === "statistics" ? "Statistiche" : page === "twitch" ? "Twitch" : page === "unavailability" ? "Indisponibilità" : page === "endurance" && isLmu ? "Special events" : page === "users" ? "Utenti" : page === "health" ? "Salute del sistema" : page === "registry" ? "Anagrafica iscritti" : page === "staff" ? "Staff e iscrizioni" : page === "stint" ? "Stint" : MODULES.find((m) => m.key === page)?.label ?? "";
   const pageGame = (p: string) => (LMU_PAGES.includes(p) && F1_PAGES.includes(p) ? "all" : LMU_PAGES.includes(p) ? "lmu" : F1_PAGES.includes(p) || ["statistics", "hall_of_fame"].includes(p) ? "f1" : "all");
   // Menu a gruppi espandibili: compaiono solo le voci che il ruolo dell'utente può vedere

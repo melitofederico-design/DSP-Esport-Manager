@@ -1338,3 +1338,13 @@ tr.audit-row.is-open td { background: var(--surface-2); }
    ===================================================================================== */
 .pw-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); font-size: var(--fs-sm); color: var(--text-3); }
 .pw-checks li.ok { color: var(--success-text); }
+
+/* Balance of Performance (Le Mans Ultimate) */
+.bop-table th { white-space: normal; min-width: 76px; vertical-align: bottom; }
+.bop-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bop-table th:first-child, .bop-table td:first-child { position: sticky; left: 0; background: var(--panel); min-width: 128px; white-space: normal; z-index: 1; }
+.bop-delta { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); white-space: nowrap; }
+.bop-delta.up { color: var(--success-text); }
+.bop-delta.down { color: var(--danger-text); }
+.bop-changes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 16px; }
+.bop-changes li { display: grid; gap: 6px; justify-items: start; }

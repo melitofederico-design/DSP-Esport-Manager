@@ -120,6 +120,7 @@ I dati personali (email, telefoni) non stanno nel repository: sono stati caricat
 | `aggiornamenti` | Versioni dell'app: GitHub carica l'installer in uno spazio privato (con il codice `RELEASE_TOKEN`), l'app chiede l'ultima versione e riceve un link temporaneo per scaricarla |
 | `calendario` | Calendario iCal per Google Calendar (indirizzo pubblico con codice; un amministratore può cambiarlo o disattivarlo) |
 | `lmu-sync` | Legge ogni giorno la pagina ufficiale degli special events di Le Mans Ultimate (e cerca da sola quella del trimestre successivo) e aggiorna gli eventi |
+| `lmu-bop` | Controlla ogni ora la guida ufficiale di Le Mans Ultimate e salva ogni nuovo Balance of Performance (circuito per circuito) |
 | `twitch` | Controllo della diretta (chiamata dal database ogni 2 minuti), avviso su Discord, video nel calendario, titolo della diretta. Richiede i secrets `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` |
 | `registrazione` | Registrazione di un pilota: crea l'account (senza accesso) e la richiesta che lo staff approva in Anagrafica iscritti |
 | `race-control-ai` | Suggerimento IA in Race Control: raccoglie segnalazione, difese, immagini, precedenti e patente, chiama Groq (gratuito; Gemini tolto il 09/12/2026) e restituisce una proposta di decisione. Richiede il secret `GROQ_API_KEY` |
