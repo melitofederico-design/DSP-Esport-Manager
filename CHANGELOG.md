@@ -4,6 +4,12 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.65.0 – 28/12/2026
+
+- **Le Mans Ultimate, Balance of Performance** (staff e piloti): una sezione nuova con i valori ufficiali di peso, potenza ed energia di ogni auto, circuito per circuito, con i colori del documento ufficiale. Le modifiche sono in verde se aiutano l'auto e in rosso se la penalizzano, e un elenco riassume cosa è cambiato. Si aggiorna da sola quando esce un nuovo documento.
+- **Auto consigliate**: per ogni circuito, le tre auto migliori tra Hypercar, LMGT3 e LMP3, in base al giro più veloce e alle vittorie nelle gare online (dati di LMU BoP Tourism). Dove ci sono ancora poche gare conta solo il giro. È un'indicazione: l'auto con cui ti trovi meglio può valere di più.
+- **Circuiti più grandi**: nelle schede degli special events il disegno della pista ora si vede bene, ed è più grande anche nella Dashboard. Corrette le sagome a cui mancava un pezzo di rettilineo, come Indianapolis, Lusail, Suzuka e Bahrain.
+
 ### 0.64.0 – 23/12/2026
 
 - **Indisponibilità di F1 e F2 su Discord, nuova grafica**: il messaggio della settimana ha banner, bandiera e disegno del circuito, con assenti e sostituti più facili da leggere. Le regole non cambiano: assenza entro le 20:00 del giorno di gara, e chi la segna prima viene sostituito per primo.
