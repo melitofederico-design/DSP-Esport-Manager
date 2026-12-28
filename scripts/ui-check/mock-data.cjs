@@ -30,7 +30,7 @@ function makeData(who) {
     announcements: [{ id: 'an1', number: 12, title: 'Cambio orario Gran Premio di Monaco', body: 'La gara è anticipata alle 21:00.', season_id: 's1', created_at: '2026-10-10', published_at: '2026-10-10' }],
     audit_log: Array.from({ length: 30 }, (_, i) => ({ id: i, at: '2026-11-2' + (i % 9) + 'T10:00:00Z', table_name: 'results', operation: ['UPDATE', 'INSERT', 'DELETE'][i % 3], row_id: 'r' + i, user_id: 'u1', actor_email: i % 4 ? 'admin@test.local' : null, reason: i % 5 ? null : 'Correzione dopo il ricorso', module: 'results', diff: { points: [10, 12] } })),
     health_acks: [{ key: 'verdicts', level: 'bad', until: '2099-12-31T10:00:00Z', note: 'decise su Discord', acked_name: 'Amministratore Prova', acked_at: '2026-12-01T10:00:00Z' }],
-    lmu_events: [], lmu_crews: [], lmu_stints: [], lmu_online_races: [], availability: [], discord_channels: [], app_releases: [],
+    lmu_events: [], lmu_crews: [], lmu_stints: [], lmu_online_races: [], lmu_bop: [{ article_id: 'b1', version: '1.5.0.2', valid_from: '2026-12-15', published_at: '2026-12-15T10:00:00Z', page_url: 'https://guide.lemansultimate.com/', tracks: require('./lmu-bop.json') }], availability: [], discord_channels: [], app_releases: [],
   };
   const standings = (cat) => entries.filter((e) => e.category_id === cat).map((e, i) => ({ listed: true, rank_position: i + 1, nickname: nick[+e.driver_id.slice(1)], driver_id: e.driver_id, race_number: e.race_number, team_id: e.team_id, wins: i ? 0 : 3, starts: 7, points: 180 - i * 12, races: Object.fromEntries(Array.from({ length: 7 }, (_, k) => [`e${cat === 'cat1' ? 0 : 1}_${k}`, PTS[(i + k) % 10]])) }));
   const RPC = {
