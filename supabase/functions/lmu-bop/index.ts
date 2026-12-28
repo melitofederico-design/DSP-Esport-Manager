@@ -5,6 +5,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getDocumentProxy } from "npm:unpdf@0.12.1";
 import { type Item, parseDoc } from "./bop.ts";
+import { aggiornaGare } from "./gare.ts";
 
 const ELENCO = "https://guide.lemansultimate.com/api/v2/help_center/en-gb/categories/16364289061135/articles.json?per_page=30&sort_by=created_at&sort_order=desc";
 const DA = "2026-07-01"; // i documenti prima della 1.4 hanno colonne diverse
@@ -61,6 +62,9 @@ Deno.serve(async (req) => {
   if (!cron || !p || p.cron_token !== cron) return json(401, { error: "Codice interno non valido" });
   let esito: string, ok = true;
   try { esito = await aggiorna(db); } catch (e) { ok = false; esito = e instanceof Error ? e.message : String(e); }
+  // i dati delle gare sono un di più: se mancano, il BoP resta valido
+  const b = await req.json().catch(() => ({}));
+  try { esito += ` · ${await aggiornaGare(db, Math.min(12, Number(b?.quante) || 3))}`; } catch (e) { esito += ` · dati delle gare non letti: ${(e as Error).message}`; }
   await db.from("lmu_settings").update({ bop_checked_at: new Date().toISOString(), bop_result: esito }).eq("id", 1);
   return json(ok ? 200 : 502, { ok, esito });
 });

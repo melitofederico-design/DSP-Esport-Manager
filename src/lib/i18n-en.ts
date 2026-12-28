@@ -971,6 +971,11 @@ export const EN: Record<string, string> = {
   // ---- aggiunte 0.50.0 (controllo completo delle pagine)
   "Special events": "Special events",
   "Marca": "Manufacturer",
+  "Auto consigliate su questo circuito": "Recommended cars at this track",
+  "giro più veloce": "fastest lap",
+  "È un'indicazione: l'auto con cui ti trovi meglio può valere di più.": "This is a guideline: the car you feel best in may matter more.",
+  "Ancora poche gare online qui: conta solo il giro migliore.": "Too few online races here yet: only the best lap counts.",
+  "Dati: LMU BoP Tourism": "Data: LMU BoP Tourism",
   "Special events e BoP": "Special events and BoP",
   "Dashboard": "Dashboard",
   "Impostazioni": "Settings",
@@ -1778,6 +1783,9 @@ export const EN: Record<string, string> = {
 
 // Testi con parti variabili: {0}, {1}... sono i valori (nomi, numeri) e restano come sono.
 export const EN_TEMPLATES: [string, string][] = [
+  ["a +{0}% dal giro più veloce", "+{0}% off the fastest lap"],
+  ["vince il {0}% delle gare", "wins {0}% of races"],
+  ["Contano il giro migliore e le vittorie in {0} gare online.", "Based on the best lap and wins across {0} online races."],
   ["e altre {0}", "and {0} more"],
   ["tra {0} giorni", "in {0} days"],
   ["Almeno 10 caratteri ({0})", "At least 10 characters ({0})"],

@@ -1362,3 +1362,6 @@ tr.audit-row.is-open td { background: var(--surface-2); }
 .bop-delta.down { color: var(--danger-text); }
 .bop-changes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 16px; }
 .bop-changes li { display: grid; gap: 6px; justify-items: start; }
+.bop-tips { margin-bottom: 14px; }
+.bop-tips ol { margin: 8px 0; padding-left: 22px; display: grid; gap: 8px; }
+.bop-tips li > strong { margin-right: 8px; }
