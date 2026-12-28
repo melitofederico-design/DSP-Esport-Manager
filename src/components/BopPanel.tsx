@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import TrackOutline from "./TrackOutline";
 import { EmptyState } from "./ui";
 import { itDate } from "../lib/options";
-import { BOP_CLASSES, BOP_COLS, bopCell, bopChanges, bopTrackFor, effect, signed, type BopCol, type BopTrack } from "../lib/lmuBop";
+import { BOP_CLASSES, BOP_COLS, TYRE_COLORS, bopCell, bopChanges, bopTrackFor, effect, signed, type BopCol, type BopTrack } from "../lib/lmuBop";
 import { supabase } from "../lib/supabase";
 import { openLink } from "../lib/twitch";
 
@@ -45,6 +45,7 @@ export default function BopPanel({ eventTrack }: { eventTrack?: string | null })
   const cur = tracks.find((t) => t.circuito === track) ?? bopTrackFor(tracks, eventTrack) ?? tracks[0];
   const ver = versions?.find((v) => v.article_id === verId);
   const cols = BOP_COLS[cls] ?? [];
+  const color = BOP_CLASSES.find((c) => c.v === cls)?.color ?? "#7f7f7f";
   const rows = cur?.righe.filter((r) => r.classe === cls) ?? [];
 
   if (err) return <p className="alert">{err}</p>;
@@ -69,20 +70,20 @@ export default function BopPanel({ eventTrack }: { eventTrack?: string | null })
         <div style={{ minWidth: 0 }}>
           <h3 style={{ margin: 0 }}>{cur.circuito}</h3>
           {cur.varianti && <p className="muted small" style={{ margin: "2px 0" }}>{cur.varianti}</p>}
-          {cur.gomme.length > 0 && <p className="muted small" style={{ margin: "2px 0" }}>Gomme da asciutto: {cur.gomme.join(", ")}</p>}
+          {cur.gomme.length > 0 && <p className="muted small bop-tyres">Gomme da asciutto: {cur.gomme.map((g) => <span key={g} style={{ background: TYRE_COLORS[g]?.bg ?? "#7f7f7f", color: TYRE_COLORS[g]?.fg ?? "#ffffff" }}>{g}</span>)}</p>}
         </div>
       </div>
       <div className="tabs">
-        {BOP_CLASSES.map((c) => <button key={c.v} className={cls === c.v ? "active" : ""} aria-pressed={cls === c.v} onClick={() => setCls(c.v)}>{c.l}</button>)}
+        {BOP_CLASSES.map((c) => <button key={c.v} className={cls === c.v ? "active" : ""} aria-pressed={cls === c.v} onClick={() => setCls(c.v)}><span className="bop-dot" style={{ background: c.color }} aria-hidden="true" />{c.l}</button>)}
       </div>
-      <div className="card table-wrap">
-        <table className="bop-table">
-          <thead><tr><th>Auto</th>{cols.map((c, i) => <th key={i}>{c.label}{c.unit && <span className="muted"> {c.unit}</span>}</th>)}</tr></thead>
+      <div className="card table-wrap bop-card">
+        <table className="bop-table" style={{ "--bop": color } as CSSProperties}>
+          <thead><tr><th>Marca</th><th>Auto</th>{cols.map((c, i) => <th key={i}>{c.label}{c.unit && <span> [{c.unit}]</span>}</th>)}</tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={`${r.marca}${r.auto}`}>
-                <td><strong>{r.marca}</strong> {r.auto}</td>
-                {cols.map((c, i) => { const v = bopCell(r.valori[i]); return <td key={i}>{v.value}{v.delta ? <> <Delta col={c} delta={v.delta} /></> : null}</td>; })}
+                <td>{r.marca}</td><td>{r.auto}</td>
+                {cols.map((c, i) => { const v = bopCell(r.valori[i]); return <td key={i} className={v.delta ? `bop-mod ${effect(c, v.delta)}` : undefined}>{v.value}{v.delta ? ` (${signed(v.delta)})` : ""}</td>; })}
               </tr>
             ))}
           </tbody>

@@ -970,6 +970,7 @@ export const EN: Record<string, string> = {
   "Race Control →": "Race Control →",
   // ---- aggiunte 0.50.0 (controllo completo delle pagine)
   "Special events": "Special events",
+  "Marca": "Manufacturer",
   "Special events e BoP": "Special events and BoP",
   "Dashboard": "Dashboard",
   "Impostazioni": "Settings",

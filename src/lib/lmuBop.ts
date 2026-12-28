@@ -16,7 +16,9 @@ export const BOP_COLS: Record<string, BopCol[]> = {
   LMP2: [peso, { label: "Potenza", verso: 0 }, { label: "Giri massimi", unit: "rpm", verso: 1 }, { label: "Serbatoio", unit: "L", verso: 1 }, { label: "Aerodinamica", verso: 0 }, { label: "Dive plane", verso: 0 }, { label: "Gurney ala", verso: 0 }, { label: "Gurney cofano", verso: 0 }, { label: "Diffusore", verso: 0 }],
   LMP3: [peso, { label: "Dive plane", verso: 0 }, { label: "Gurney cofano", verso: 0 }],
 };
-export const BOP_CLASSES = [{ v: "HYPERCAR", l: "Hypercar" }, { v: "LMGT3", l: "LMGT3" }, { v: "LMGTE", l: "LMGTE" }, { v: "LMP2", l: "LMP2" }, { v: "LMP3", l: "LMP3" }];
+// colori del documento ufficiale
+export const BOP_CLASSES = [{ v: "HYPERCAR", l: "Hypercar", color: "#ff0000" }, { v: "LMGT3", l: "LMGT3", color: "#00b050" }, { v: "LMGTE", l: "LMGTE", color: "#ed7d31" }, { v: "LMP2", l: "LMP2", color: "#0070c0" }, { v: "LMP3", l: "LMP3", color: "#7030a0" }];
+export const TYRE_COLORS: Record<string, { bg: string; fg: string }> = { Soft: { bg: "#ffffff", fg: "#000000" }, Medium: { bg: "#ffff00", fg: "#000000" }, Hard: { bg: "#ff0000", fg: "#000000" } };
 
 export function bopCell(s: string | undefined): { value: string; delta: number | null } {
   const m = (s ?? "").match(/^(.*?)\s*\(([+-]?[\d.]+)\)$/);
