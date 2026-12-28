@@ -121,3 +121,17 @@ export function findTrack(...texts: (string | null | undefined)[]): Track | null
 // Sagoma generica (pista ovale) quando non si riconosce il circuito, o quando non abbiamo ancora dati
 // reali per quella pista (es. Daytona): non è un errore, solo un segnaposto onesto.
 export const GENERIC_TRACK: Track = { label: "Circuito", d: "M30 60 C 30 40 55 28 100 28 C 145 28 170 40 170 60 C 170 80 145 92 100 92 C 55 92 30 80 30 60 Z" };
+
+/** La pista è un anello: in alcune sagome manca il pezzo di rettilineo tra l'ultimo punto e il primo, si chiude qui. */
+export const closeTrack = (d: string) => /z\s*$/i.test(d) ? d : `${d} Z`;
+
+/** Riquadro stretto attorno alla sagoma, così il disegno riempie lo spazio. I circuiti alti e stretti si girano in orizzontale. */
+export function fitTrack(d: string): { viewBox: string; turned: boolean } {
+  const n = (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+  const xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2 === 1);
+  if (!xs.length || xs.length !== ys.length) return { viewBox: TRACK_VIEWBOX, turned: false };
+  const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y;
+  const box = (a: number, b: number, c: number, e: number) => [a, b, c, e].map((v) => Math.round(v * 10) / 10).join(" ");
+  // girato di 90°: porta (x, y) in (-y, x)
+  return h > w * 1.25 ? { viewBox: box(-y - h, x, h, w), turned: true } : { viewBox: box(x, y, w, h), turned: false };
+}

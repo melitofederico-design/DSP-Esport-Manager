@@ -61,5 +61,6 @@
  "utenti.dsp-esport.invalid",
  "{0} ({1}) – Le Mans Ultimate",
  "{0}{1} (Le Mans Ultimate)",
- "{campionato} {categoria} {nome_categoria} {round} {gp} {circuito} {data}"
+ "{campionato} {categoria} {nome_categoria} {round} {gp} {circuito} {data}",
+  "rotate(90)"
 ]
