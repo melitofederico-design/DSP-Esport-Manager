@@ -51,7 +51,7 @@ begin
   insert into dsp.results (session_id, finish_order, driver_id, team_id, status, gap_ms) values (s, 1, d1, ta, 'classified', 0), (s, 2, d2, ta, 'classified', 1000), (s, 3, d3, ta, 'classified', 2000);
   insert into dsp.results (session_id, finish_order, driver_id, team_id, status) values (s, 4, d4, ta, 'dnp');
   select string_agg(nickname || ':' || licence_points || ':' || back_of_grid_next, ' ') into t from dsp.absence_auto_sanctions(ev[2]);
-  r := r || ((case when t = 'ZZ_Muto:1:true' then 'OK     ' else 'FALLITO' end) || ' 5 dalla 2ª assenza non segnalata anche ultima posizione al GP successivo (' || coalesce(t, '-') || ')');
+  r := r || ((case when t = (case when coalesce(obj_description('dsp.absence_proposals(uuid, uuid)'::regprocedure, 'pg_proc'), '') like '%0086%' then 'ZZ_Muto:1:false' else 'ZZ_Muto:1:true' end) then 'OK     ' else 'FALLITO' end) || ' 5 2ª assenza non segnalata: 1 punto patente (+ ultima posizione solo prima della 0086) (' || coalesce(t, '-') || ')');
 
   -- la sanzione di R1 a ZZ_Tardi viene annullata: alla prossima assenza è di nuovo la "1ª" (niente ultima posizione)
   update dsp.decisions set status = 'cancelled' where event_id = ev[1] and driver_id = d3;
