@@ -49,14 +49,14 @@ begin
   r := r || ((case when t = 'SNNNNN' then 'OK     ' else 'FALLITO' end) || ' 03 segnalata entro le 20:00 = giustificata, dopo = non segnalata (' || coalesce(t, '-') || ')');
 
   select string_agg(kind || '@R' || round_number, ' ' order by round_number, kind) into t from dsp.absence_proposals(se, ca) where driver_id = d2;
-  r := r || ((case when t = 'unannounced_first@R2 unannounced_repeat@R3 over_limit@R4 unannounced_repeat@R4 unannounced_repeat@R5 staff_review@R6 unannounced_repeat@R6'
+  r := r || ((case when t = 'unannounced_first@R2 unannounced_repeat@R3 ' || (case when coalesce(obj_description('dsp.absence_proposals(uuid, uuid)'::regprocedure, 'pg_proc'), '') like '%0087%' then 'staff_review' else 'over_limit' end) || '@R4 unannounced_repeat@R4 unannounced_repeat@R5 staff_review@R6 unannounced_repeat@R6'
                    then 'OK     ' else 'FALLITO' end) || ' 04 proposte: 1ª non segnalata, poi ripetute, oltre le 3 consentite (R4), oltre 5 (R6)');
   select allowed into v from dsp.absence_proposals(se, ca) limit 1;
   r := r || ((case when v = 3 then 'OK     ' else 'FALLITO' end) || ' 05 assenze consentite su 10 GP: ' || v);
   select licence_points || '/' || back_of_grid_next into t from dsp.absence_proposals(se, ca) where kind = 'unannounced_repeat' and round_number = 3;
   r := r || ((case when t = (case when coalesce(obj_description('dsp.absence_proposals(uuid, uuid)'::regprocedure, 'pg_proc'), '') like '%0086%' then '1/false' else '1/true' end) then 'OK     ' else 'FALLITO' end) || ' 06 dalla 2ª non segnalata: 1 punto patente (+ ultima posizione solo prima della 0086) (' || coalesce(t, '-') || ')');
-  select standings_points into v from dsp.absence_proposals(se, ca) where kind = 'over_limit';
-  r := r || ((case when v = -10 then 'OK     ' else 'FALLITO' end) || ' 07 superate le assenze consentite: -10 punti proposti');
+  select standings_points into v from dsp.absence_proposals(se, ca) where description like 'Superate le 3 assenze consentite%' and round_number = 4;
+  r := r || ((case when found and v is not distinct from (case when coalesce(obj_description('dsp.absence_proposals(uuid, uuid)'::regprocedure, 'pg_proc'), '') like '%0087%' then null else -10 end) then 'OK     ' else 'FALLITO' end) || ' 07 superate le assenze consentite: avviso allo staff (-10 punti solo prima della 0087)');
 
   -- conferma di una proposta e scarto di un'altra
   insert into dsp.decisions (event_id, driver_id, licence_points, reason, source_key)
@@ -66,7 +66,7 @@ begin
   select count(*) into n from dsp.absence_proposals(se, ca) where kind in ('unannounced_first', 'staff_review');
   r := r || ((case when n = 0 then 'OK     ' else 'FALLITO' end) || ' 08 una proposta confermata o scartata non viene più proposta');
   select count(*) into n from dsp.absence_proposals(se, ca);
-  r := r || ((case when n = 5 then 'OK     ' else 'FALLITO' end) || ' 09 restano le altre 5 proposte (' || n || ')');
+  r := r || ((case when n = (case when coalesce(obj_description('dsp.absence_proposals(uuid, uuid)'::regprocedure, 'pg_proc'), '') like '%0087%' then 4 else 5 end) then 'OK     ' else 'FALLITO' end) || ' 09 restano le altre proposte (' || n || ')');
 
   -- indisponibilità ritirata: il pilota poi ha corso
   update dsp.availability set status = 'withdrawn' where driver_id = d2 and event_id = ev[1];
