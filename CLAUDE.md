@@ -129,6 +129,6 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
 - **Messaggi Discord in inglese** (scelta DSP del 23/12/2026, `supabase/functions/discord-bot/en.ts`): indisponibilità F1/F2 e presenze LMU
   restano in italiano nel canale; il pulsante "English" ne manda una copia in inglese solo a chi lo preme. Testi fissi, senza IA: se cambi una frase
   italiana del bot, aggiorna anche `en.ts`. Risposte private in inglese a chi usa Discord in un'altra lingua. Testo inglese modificabile dallo staff:
-  `msg_intro_en` (migrazione 0083).
+  `msg_intro_en` (migrazione 0083). Dal 30/12/2026 il pulsante c'è anche nell'ingresso dei nuovi piloti (benvenuto, chiamata, promemoria, canale dell'ID EA).
 - I controlli sportivi sono avvisi, mai blocchi; gli amministratori possono correggere tutto a mano.
 - L'IA di Race Control propone soltanto: la decisione la registra sempre un giudice.

@@ -1,6 +1,7 @@
 // Ingresso guidato (richiesta DSP del 22/12/2026): il bot chiama il nuovo pilota di Formula 1 in una conversazione
 // privata, gli fa scrivere e confermare l'ID EA e alla fine gli mostra da dove iniziare. Un solo promemoria dopo 24 ore.
 import { type Api, CANALE_ID, cleanEaId, GIA_PILOTI, RUOLO_ATTESA, RUOLO_F1 } from "./ingresso.ts";
+import { EN_BUTTON } from "./en.ts";
 import { basePerms, channelPerms, type Role } from "./rolesMerge.ts";
 
 const VIEW = 1n << 10n;
@@ -12,7 +13,8 @@ export type Cfg = { mode: string; test_username: string | null };
 export const guidato = (c: Cfg | null, username: string) => c?.mode === "attivo" || (c?.mode === "prova" && !!c.test_username && c.test_username === username);
 const md = (s: string) => s.replace(/[\\*_`~|>]/g, "\\$&");
 const btn = (style: number, label: string, custom_id: string) => ({ type: 2, style, label, custom_id });
-const START = [{ type: 1, components: [btn(3, "Inserisci il tuo ID EA", "dsp:ea")] }];
+const START = [{ type: 1, components: [btn(3, "Inserisci il tuo ID EA", "dsp:ea"), EN_BUTTON("dsp:ingen")] }];
+const SOLO_EN = [{ type: 1, components: [EN_BUTTON("dsp:ingen")] }];
 
 export const PASSO1 = "**Passo 1 di 2: scrivi il tuo ID EA**\nÈ il nome che gli altri vedono quando corri online. Scrivilo uguale, con maiuscole, numeri e trattini.\n✅ Marco_46   ❌ Marco Rossi";
 export const conferma = (ea: string) => ({
@@ -138,7 +140,7 @@ export async function giro(api: Api, store: Store, g: string, cfg: Cfg, now = Da
     for (const m of nuovi.filter((x) => !gia.has(x.user.id)).slice(0, 5)) {
       try {
         await benvenuti.save(m.user.id);   // prima si segna: mai due saluti
-        await api(`/channels/${pub.id}/messages`, { method: "POST", body: JSON.stringify({ content: testoBenvenuto(m.user.id, channels), allowed_mentions: { users: [m.user.id] } }) })
+        await api(`/channels/${pub.id}/messages`, { method: "POST", body: JSON.stringify({ content: testoBenvenuto(m.user.id, channels), components: SOLO_EN, allowed_mentions: { users: [m.user.id] } }) })
           .catch(async (e) => { await benvenuti.remove(m.user.id); throw e; });
         out.benvenuti++;
       } catch (e) { out.errori.push((e as Error).message); }

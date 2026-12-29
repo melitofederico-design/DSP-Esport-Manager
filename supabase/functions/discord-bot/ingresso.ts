@@ -2,6 +2,8 @@
 // iRacing e LMU danno subito il loro ruolo; "Formula 1" dà il ruolo provvisorio RUOLO_ATTESA, che vede solo il canale
 // CANALE_ID con il pulsante. Il pilota scrive l'ID EA: il bot lo mette come soprannome, dà RUOLO_F1 e toglie il
 // provvisorio (il canale sparisce). Niente dati nel database: il nome resta solo su Discord.
+import { EN_BUTTON } from "./en.ts";
+
 export const RUOLO_F1 = "Pilota Academy F1";
 export const RUOLO_ATTESA = "In attesa ID EA";
 export const CANALE_ID = "inserisci-id-ea";
@@ -21,7 +23,7 @@ export function cleanEaId(raw: unknown): string | null {
   return v;
 }
 
-const buttonRow = [{ type: 1, components: [{ type: 2, style: 3, label: "Inserisci il tuo ID EA", custom_id: "dsp:ea" }] }];
+const buttonRow = [{ type: 1, components: [{ type: 2, style: 3, label: "Inserisci il tuo ID EA", custom_id: "dsp:ea" }, EN_BUTTON("dsp:ingen")] }];
 export const eaModal = {
   type: 9,
   data: {
