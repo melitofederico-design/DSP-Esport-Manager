@@ -76,7 +76,7 @@ const RULES: [RegExp, string | ((...a: string[]) => string)][] = [
   [/\*\*Passo 2 di 2: controlla\*\*\nNel server ti chiamerai (.+)\. È giusto\?/g, "**Step 2 of 2: check it**\nYour name on this server will be $1. Is that right?"],
   [/^Inserisci il tuo ID EA$/g, "Enter your EA ID"], [/^Sì, conferma$/g, "Yes, confirm"], [/^Correggi$/g, "Edit"], [/^Il tuo ID EA$/g, "Your EA ID"], [/^ID EA, come compare in gioco$/g, "EA ID, as shown in the game"], [/^Un attimo…$/g, "One moment…"],
   [/🎉 \*\*Fatto, (.+)! Ora sei (.+)\.\*\*/g, "🎉 **Done, $1! You are now $2.**"], [/Da dove vuoi iniziare\?/g, "Where do you want to start?"], [/I canali della Formula 1 sono aperti\./g, "The Formula 1 channels are open."],
-  [/^Comunicati$/g, "News"], [/^Calendario$/g, "Calendar"], [/^Regolamento$/g, "Rules (Italian)"], [/^Chat piloti$/g, "Drivers' chat"],
+  [/^Comunicati$/g, "News"], [/^Calendario$/g, "Calendar"], [/^Regolamento$/g, "Rules"], [/^Chat piloti$/g, "Drivers' chat"],
   [/^Nome non valido: da 2 a 32 caratteri, senza @, # o due punti\. Premi di nuovo il pulsante\.$/g, "Invalid name: 2 to 32 characters, without @, # or colons. Press the button again."],
   [/^Sei già tra i piloti DSP: non serve fare altro\.$/g, "You're already a DSP driver: nothing else to do."], [/^Non trovo il ruolo (.+): avvisa lo staff\.$/g, "I can't find the role $1: please tell the staff."],
   [/^Il tuo account è dello staff: .+$/g, "Your account belongs to the staff: Discord doesn't let the bot rename you. To test, use an account without staff roles."],
