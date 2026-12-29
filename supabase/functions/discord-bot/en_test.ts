@@ -1,4 +1,6 @@
-import { en, lmuCopy, toEnglish } from "./en.ts";
+import { en, ingressoCopy, lmuCopy, toEnglish } from "./en.ts";
+import { conferma, PASSO1, testoBenvenuto } from "./guida.ts";
+import { eaModal } from "./ingresso.ts";
 import { clic, isLmu, type LmuEvent, messaggioEvento, orari, specchietto, type Week } from "./lmu.ts";
 import { buildWeekEnglish, buildWeekMessage, GP_ID, type QueueRow } from "./logic.ts";
 const ok = (c: unknown, m: string) => { if (!c) throw new Error(m); };
@@ -52,7 +54,7 @@ Deno.test("LMU: i passi della risposta in inglese, valori invariati", async () =
 });
 Deno.test("nessuna risposta del bot o del database resta in italiano", async () => {
   const src = (await Deno.readTextFile(new URL("./index.ts", import.meta.url))).split("async function answer(")[1].split("\n}\n")[0];
-  const frasi = [...src.matchAll(/(?:reply\(|err = |done = |\? |: )"([A-Z][^"]{8,})"/g)].map((m) => m[1]).filter((t) => !/^Nome non valido|^Qualcosa non ha|^Un attimo/.test(t));   // ingresso con ID EA: solo italiano
+  const frasi = [...src.matchAll(/(?:reply\(|err = |done = |\? |: )"([A-Z][^"]{8,})"/g)].map((m) => m[1]);
   for (const [f, fino] of [["0054_assenze_discord", "function dsp.discord_link_decide"], ["0074_scuderia_da_discord", ""], ["0075_piattaforma_da_discord", ""]]) {
     const sql = await Deno.readTextFile(new URL(`../../migrations/${f}.sql`, import.meta.url));
     frasi.push(...[...(fino ? sql.split(fino)[0] : sql).matchAll(/return '((?:[^']|'')+)';/g)].map((m) => m[1].replaceAll("''", "'")));
@@ -64,3 +66,23 @@ Deno.test("nessuna risposta del bot o del database resta in italiano", async () 
   for (const t of frasi) pulito({ content: en(t) });
 });
 Deno.test("immagini dei circuiti F1 presenti", async () => { for (const g of GP_ID) for (const c of ["rosso", "blu"]) await Deno.stat(new URL(`../../../docs/discord/f1/${g}-${c}.png`, import.meta.url)); });
+
+Deno.test("ingresso dei nuovi piloti in inglese: messaggi, conferma e risposte", async () => {
+  const ch = [["1", "regole"], ["2", "annunci"], ["3", "chat-generale"]].map(([id, name]) => ({ id, name, type: 0 }));
+  const riga = { type: 1, components: [{ type: 2, style: 3, label: "Inserisci il tuo ID EA", custom_id: "dsp:ea" }, { type: 2, style: 2, label: "English", emoji: { name: "🇬🇧" }, custom_id: "dsp:ingen" }] };
+  const chiama = ingressoCopy({ content: `👋 Ciao <@77>, benvenuto in DSP! Ti manca **un solo passaggio** per vedere i canali della Formula 1.\n\n${PASSO1}`, components: [riga] });
+  eq(chiama.content, "👋 Hi <@77>, welcome to DSP! You're **just one step** away from the Formula 1 channels.\n\n**Step 1 of 2: enter your EA ID**\nIt's the name other players see when you race online. Type it exactly, with capitals, numbers and dashes.\n✅ Marco_46   ❌ Marco Rossi");
+  eq(chiama.components, [{ type: 1, components: [{ type: 2, style: 3, label: "Enter your EA ID", custom_id: "dsp:ea:en" }] }]);
+  const saluto = ingressoCopy({ content: testoBenvenuto("77", ch), components: [{ type: 1, components: [riga.components[1]] }] });
+  eq(saluto.components, []); ok(saluto.content.includes("Read the rules: <#1>\n📢 Follow the announcements: <#2>\n💬 Introduce yourself in <#3>: where are you from"), saluto.content);
+  const c = toEnglish(conferma("Marco_46")); eq(c.components[0].components.map((x: any) => [x.label, x.custom_id]), [["Yes, confirm", "dsp:eaok:Marco_46:en"], ["Edit", "dsp:ea:en"]]);
+  ok(c.content.includes("**Marco\\_46**. Is that right?"), c.content);
+  eq(toEnglish(eaModal.data).custom_id, "dsp:eaid:en");
+  const src = await Deno.readTextFile(new URL("./ingresso.ts", import.meta.url));
+  const fatti = [...src.split("async function applyEaId")[1].split("\n}\n")[0].matchAll(/text: (["`])(.+?)\1[, ]/g)].map((m) => m[2].replace(/\$\{[^}]*\}(?:, "[^"]*"\)\})?/g, "X"));
+  ok(fatti.length >= 6, `solo ${fatti.length} risposte trovate`);
+  for (const t of [chiama, saluto, c, toEnglish(eaModal.data), ...fatti.map((x) => ({ content: en(x) })),
+    { content: en("Ciao <@77>, ti manca solo l'**ID EA** per vedere i canali della Formula 1. Ci vogliono 10 secondi.") }, { content: en("🎉 **Fatto, Marco! Ora sei Pilota Academy F1.**\nDa dove vuoi iniziare?") }]) {
+    pulito(t); ok(!/\b(?:il|tuo|tua|ti|sei|canali|staff\.? ti|premi|avvisa|nome|benvenuto|passaggio|vuoi)\b/i.test(JSON.stringify(t)), JSON.stringify(t));
+  }
+});

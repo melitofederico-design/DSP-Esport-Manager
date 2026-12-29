@@ -13,7 +13,7 @@ import { applyEaId, cleanEaId, eaModal, ingressoStep } from "./ingresso.ts";
 import { conferma, finale, giro, guidato, nomeConfermato, PASSO1 } from "./guida.ts";
 import { annuncio } from "./annuncio.ts";
 import { entro } from "./attesa.ts";
-import { lmuCopy, toEnglish } from "./en.ts";
+import { ingressoCopy, lmuCopy, toEnglish } from "./en.ts";
 import { aggiorna, clic, classiDb, type Db as LmuDb, isLmu, lmuStep, roma, weeksOf } from "./lmu.ts";
 import { basePerms, channelPerms, names as permNamesOf, planMerge, relevant, type Role } from "./rolesMerge.ts";
 import { addDays, buildWeekEnglish, buildWeekMessage, type Texts, mondayOf, type EventInfo, planPosts, type QueueRow, type Race, ROME, safe, similarity, verifyDiscord, type WeekItem } from "./logic.ts";
@@ -634,6 +634,7 @@ async function onInteraction(db: Db, it: any): Promise<Response> {
   // Lingua (scelta DSP del 23/12/2026): inglese dai pulsanti della copia inglese (":en") e per chi usa Discord in un'altra lingua
   const cid = String(it.data?.custom_id ?? "");
   if (it.type === 3 && cid === "lmu:en") return json(200, { type: 4, data: { ...lmuCopy(it.message), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+  if (it.type === 3 && cid === "dsp:ingen") return json(200, { type: 4, data: { ...ingressoCopy(it.message), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
   // i pulsanti che leggono il database possono tardare: entro 1,2 secondi si risponde comunque (attesa.ts)
   if (/^(dsp:(en|abs|off|out|who|plat|team)|lmu)(:|$)/.test(cid)) {
     const privato = it.type === 3 && !!(Number(it.message?.flags ?? 0) & EPHEMERAL);
@@ -687,27 +688,30 @@ async function answer(db: Db, it: any): Promise<Response> {
   const name = String(it.member?.nick ?? user?.global_name ?? user?.username ?? "").slice(0, 60);
 
   // Ingresso dei nuovi piloti: pulsante → modulo con l'ID EA → soprannome e ruolo (ingresso.ts)
-  const cid = String(it.data?.custom_id ?? "");
-  if (cid === "dsp:ea" && it.type === 3) return json(200, eaModal);
+  const cidIn = String(it.data?.custom_id ?? ""), ingresso = /^dsp:ea(id|ok)?(:|$)/.test(cidIn);
+  const cid = ingresso ? cidIn.replace(/:en$/, "") : cidIn;   // l'ID EA non può contenere ":"
+  // deno-lint-ignore no-explicit-any
+  const lingua = (data: any) => (ingresso && inEnglish(it, cidIn) ? toEnglish(data) : data);
+  if (cid === "dsp:ea" && it.type === 3) return json(200, { ...eaModal, data: lingua(eaModal.data) });
   const eaOk = it.type === 3 && cid.startsWith("dsp:eaok:");
   if (it.guild_id && (eaOk || (cid === "dsp:eaid" && it.type === 5))) {
     const eaId = eaOk ? nomeConfermato(cid) : cleanEaId(it.data?.components?.[0]?.components?.[0]?.value);
-    if (!eaId) return reply("Nome non valido: da 2 a 32 caratteri, senza @, # o due punti. Premi di nuovo il pulsante.");
+    if (!eaId) return json(200, { type: 4, data: lingua({ content: "Nome non valido: da 2 a 32 caratteri, senza @, # o due punti. Premi di nuovo il pulsante.", flags: EPHEMERAL, allowed_mentions: { parse: [] } }) });
     const { data: cfg } = await db.from("discord_ingresso_settings").select("mode, test_username").eq("id", 1).maybeSingle();
     const guida = eaOk || guidato(cfg, String(user?.username ?? ""));
     // Ingresso guidato: prima si chiede conferma. Dopo "Correggi" si aggiorna lo stesso messaggio privato.
     if (guida && !eaOk) {
       const privato = !!(Number(it.message?.flags ?? 0) & EPHEMERAL);
-      return json(200, { type: privato ? 7 : 4, data: { ...conferma(eaId), flags: EPHEMERAL } });
+      return json(200, { type: privato ? 7 : 4, data: { ...lingua(conferma(eaId)), flags: EPHEMERAL } });
     }
     // Discord aspetta 3 secondi: si risponde subito e si completa dopo
     later((async () => {
       const g = String(it.guild_id);
       const r: Awaited<ReturnType<typeof applyEaId>> = await applyEaId(discord, g, uid, (it.member?.roles ?? []).map(String), eaId)
         .catch(() => ({ text: "Qualcosa non ha funzionato, riprova tra poco o avvisa lo staff." }));
-      const semplice = { content: r.text, components: [], allowed_mentions: { parse: [] } };
+      const semplice = { content: r.text as string, components: [], allowed_mentions: { parse: [] } };
       const data = guida && r.ok ? await finale(discord, g, eaId).catch(() => semplice) : semplice;
-      await discord(`/webhooks/${it.application_id}/${it.token}/messages/@original`, { method: "PATCH", body: JSON.stringify(data) }).catch((e) => console.error("ingresso: risposta", (e as Error).message));
+      await discord(`/webhooks/${it.application_id}/${it.token}/messages/@original`, { method: "PATCH", body: JSON.stringify(lingua(data)) }).catch((e) => console.error("ingresso: risposta", (e as Error).message));
       if (!r.after) return;
       if (guida) {   // il giro di ogni minuto toglie il ruolo provvisorio e chiude la conversazione
         const { error } = await db.from("discord_ingressi").upsert({ user_id: uid, joined_at: it.member?.joined_at, done_at: new Date().toISOString() });
@@ -717,7 +721,7 @@ async function answer(db: Db, it: any): Promise<Response> {
       await new Promise((ok) => setTimeout(ok, 10_000));   // tempo per leggere: poi il canale sparisce
       await r.after().catch((e) => console.error("ingresso: ruolo provvisorio", (e as Error).message));
     })());
-    return eaOk ? json(200, { type: 7, data: { content: "Un attimo…", components: [] } }) : json(200, { type: 5, data: { flags: EPHEMERAL } });
+    return eaOk ? json(200, { type: 7, data: lingua({ content: "Un attimo…", components: [] }) }) : json(200, { type: 5, data: { flags: EPHEMERAL } });
   }
 
   // Presenze LMU: risposta → classi → orari, tutto in un messaggio che vede solo il pilota

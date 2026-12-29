@@ -61,6 +61,28 @@ const RULES: [RegExp, string | ((...a: string[]) => string)][] = [
   [/^Piattaforma indicata: /g, "Platform saved: "], [/^Scuderia indicata: /g, "Team saved: "], [/ Grazie!$/g, " Thanks!"],
   [/La richiesta non è più in attesa: per la (?:piattaforma|scuderia) scrivi allo staff\./g, "This request is no longer pending: please contact the staff."],
   [/La tua (?:piattaforma|scuderia) è già indicata: per cambiarla scrivi allo staff\./g, "It's already set: contact the staff to change it."], [/Scuderia non trovata\./g, "Team not found."], [/Piattaforma non valida\./g, "Invalid platform."], [/Scelta non valida\./g, "Invalid choice."],
+  // ingresso dei nuovi piloti: benvenuto, chiamata e ID EA
+  [/Benvenuto in DSP Esport Community, /g, "Welcome to DSP Esport Community, "], [/Qui corriamo insieme su (.+) e (\*\*Le Mans Ultimate\*\*)\./g, "We race together on $1 and $2."],
+  [/\*\*Per iniziare:\*\*/g, "**Getting started:**"],
+  [/\*\*Hai scelto Formula 1\?\*\* Il bot ti ha scritto in una conversazione privata: inserisci il tuo \*\*ID EA\*\* e si aprono i canali del campionato\./g, "**Did you pick Formula 1?** The bot has messaged you in a private thread: enter your **EA ID** and the championship channels will open."],
+  [/\*\*iRacing o Le Mans Ultimate\?\*\* I tuoi canali sono già aperti\./g, "**iRacing or Le Mans Ultimate?** Your channels are already open."],
+  [/Leggi le (?=<#)/g, "Read the rules: "], [/Segui gli (?=<#)/g, "Follow the announcements: "], [/Presentati in (<#\d+>): da dove vieni e su cosa corri\?/g, "Introduce yourself in $1: where are you from and what do you race?"],
+  [/Hai bisogno di aiuto\? Scrivi in chat, lo staff ti risponde\. \*\*Ci vediamo in pista!\*\*/g, "Need help? Write in the chat, the staff will answer. **See you on track!**"],
+  [/👋 Ciao (<@\d+>), benvenuto in DSP! /g, "👋 Hi $1, welcome to DSP! "], [/\*\*Benvenuto in DSP!\*\*/g, "**Welcome to DSP!**"],
+  [/Ti manca \*\*un solo passaggio\*\* per vedere i canali della Formula 1\./g, "You're **just one step** away from the Formula 1 channels."],
+  [/Per correre in Formula 1 ci serve il tuo \*\*ID EA\*\*: diventerà il tuo nome in questo server\.\nPremi il pulsante qui sotto: subito dopo si aprono i canali della Formula 1\./g, "To race in Formula 1 we need your **EA ID**: it will become your name on this server.\nPress the button below: the Formula 1 channels open right after."],
+  [/\*\*Passo 1 di 2: scrivi il tuo ID EA\*\*\nÈ il nome che gli altri vedono quando corri online\. Scrivilo uguale, con maiuscole, numeri e trattini\./g, "**Step 1 of 2: enter your EA ID**\nIt's the name other players see when you race online. Type it exactly, with capitals, numbers and dashes."],
+  [/^Ciao (<@\d+>), ti manca solo l'\*\*ID EA\*\* per vedere i canali della Formula 1\. Ci vogliono 10 secondi\./g, "Hi $1, you only need to enter your **EA ID** to see the Formula 1 channels. It takes 10 seconds."],
+  [/\*\*Passo 2 di 2: controlla\*\*\nNel server ti chiamerai (.+)\. È giusto\?/g, "**Step 2 of 2: check it**\nYour name on this server will be $1. Is that right?"],
+  [/^Inserisci il tuo ID EA$/g, "Enter your EA ID"], [/^Sì, conferma$/g, "Yes, confirm"], [/^Correggi$/g, "Edit"], [/^Il tuo ID EA$/g, "Your EA ID"], [/^ID EA, come compare in gioco$/g, "EA ID, as shown in the game"], [/^Un attimo…$/g, "One moment…"],
+  [/🎉 \*\*Fatto, (.+)! Ora sei (.+)\.\*\*/g, "🎉 **Done, $1! You are now $2.**"], [/Da dove vuoi iniziare\?/g, "Where do you want to start?"], [/I canali della Formula 1 sono aperti\./g, "The Formula 1 channels are open."],
+  [/^Comunicati$/g, "News"], [/^Calendario$/g, "Calendar"], [/^Regolamento$/g, "Rules (Italian)"], [/^Chat piloti$/g, "Drivers' chat"],
+  [/^Nome non valido: da 2 a 32 caratteri, senza @, # o due punti\. Premi di nuovo il pulsante\.$/g, "Invalid name: 2 to 32 characters, without @, # or colons. Press the button again."],
+  [/^Sei già tra i piloti DSP: non serve fare altro\.$/g, "You're already a DSP driver: nothing else to do."], [/^Non trovo il ruolo (.+): avvisa lo staff\.$/g, "I can't find the role $1: please tell the staff."],
+  [/^Il tuo account è dello staff: .+$/g, "Your account belongs to the staff: Discord doesn't let the bot rename you. To test, use an account without staff roles."],
+  [/^Non riesco a cambiarti il nome\. Avvisa lo staff\.$/g, "I can't change your name. Please tell the staff."], [/^Ho cambiato il nome, ma non riesco a darti il ruolo\. Avvisa lo staff\.$/g, "I changed your name but couldn't give you the role. Please tell the staff."],
+  [/^Fatto! Ora nel server ti chiami (.+) e hai il ruolo (.+): i canali della Formula 1 sono aperti\.$/g, "Done! Your name on this server is now $1 and you have the role $2: the Formula 1 channels are open."],
+  [/^Qualcosa non ha funzionato, riprova tra poco o avvisa lo staff\.$/g, "Something went wrong, try again shortly or tell the staff."],
   [/^Utente Discord non riconosciuto\.$/g, "Discord user not recognised."], [/^Azione non supportata\.$/g, "Action not supported."],
   [/^Chi sei\? \(solo la prima volta\)$/g, "Who are you? (first time only)"], [/^Il tuo nickname nel campionato DSP$/g, "Your nickname in the DSP championship"], [/^Scrivi il tuo nickname\.$/g, "Write your nickname."],
   [/^Non è stato possibile registrare la richiesta, riprova tra poco\.$/g, "The request could not be recorded, please try again shortly."], [/^Richiesta non valida\.$/g, "Invalid request."], [/^Pulsante non valido\.$/g, "Invalid button."],
@@ -74,6 +96,16 @@ export function toEnglish(v: any, key = ""): any {
   if (typeof v === "string") return TEXT.has(key) ? en(v) : key === "custom_id" && /^(dsp|lmu):/.test(v) && !v.endsWith(":en") ? `${v}:en` : v;
   if (Array.isArray(v)) return v.map((x) => toEnglish(x, key));
   return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toEnglish(x, k)])) : v;
+}
+
+/** Copia in inglese di un messaggio di ingresso (benvenuto, chiamata, promemoria), visibile solo a chi preme "English". */
+// deno-lint-ignore no-explicit-any
+export function ingressoCopy(message: any) {
+  // deno-lint-ignore no-explicit-any
+  const components = (message?.components ?? []).map((r: any) => ({ type: 1, components: (r.components ?? []).filter((c: any) => c.custom_id !== "dsp:ingen")
+    // deno-lint-ignore no-explicit-any
+    .map((c: any) => ({ type: c.type, style: c.style, label: c.label, custom_id: c.custom_id })) })).filter((r: any) => r.components.length);
+  return toEnglish({ content: String(message?.content ?? ""), components });
 }
 
 /** Copia in inglese di un messaggio LMU già pubblicato (riquadri e pulsanti), visibile solo a chi la chiede. */
