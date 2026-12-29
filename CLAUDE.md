@@ -96,7 +96,7 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   fondo come DNP, con il controllo delle indisponibilità. Indisponibilità mancante o segnata dopo le 20:00 del giorno
   di gara → la sanzione (sempre 1 punto patente, Tabella Penalità 2.3: niente ultima posizione dalla 2ª, scelta DSP del 29/12/2026, migrazione 0086) si
   registra **da sola** al salvataggio della Gara, solo per i GP da Suzuka (14/12/2026) in poi (`dsp.absence_auto_sanctions`).
-  Superamento delle assenze consentite e oltre 5 assenze restano proposte da confermare.
+  Superamento delle assenze consentite e oltre 5 assenze sono solo avvisi per lo staff: niente -10 punti in classifica (scelta DSP del 29/12/2026, migrazione 0087).
 - **Patente** (Tabella Penalità F1 25, punto 1.3, scelta DSP del 13/12/2026: vale sul regolamento 9): un nuovo pilota
   senza apertura parte da 5; massimo 8; a 0 **salta un GP** (sospensione) e poi riparte da **3**.
   **Ricarica** (correzione DSP del 13/12/2026): all'inizio di **ogni Season** (quando una stagione diventa "attiva")
