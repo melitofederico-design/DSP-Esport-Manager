@@ -54,7 +54,7 @@ begin
   select allowed into v from dsp.absence_proposals(se, ca) limit 1;
   r := r || ((case when v = 3 then 'OK     ' else 'FALLITO' end) || ' 05 assenze consentite su 10 GP: ' || v);
   select licence_points || '/' || back_of_grid_next into t from dsp.absence_proposals(se, ca) where kind = 'unannounced_repeat' and round_number = 3;
-  r := r || ((case when t = '1/true' then 'OK     ' else 'FALLITO' end) || ' 06 dalla 2ª non segnalata: 1 punto patente + ultima posizione (' || coalesce(t, '-') || ')');
+  r := r || ((case when t = (case when coalesce(obj_description('dsp.absence_proposals(uuid, uuid)'::regprocedure, 'pg_proc'), '') like '%0086%' then '1/false' else '1/true' end) then 'OK     ' else 'FALLITO' end) || ' 06 dalla 2ª non segnalata: 1 punto patente (+ ultima posizione solo prima della 0086) (' || coalesce(t, '-') || ')');
   select standings_points into v from dsp.absence_proposals(se, ca) where kind = 'over_limit';
   r := r || ((case when v = -10 then 'OK     ' else 'FALLITO' end) || ' 07 superate le assenze consentite: -10 punti proposti');
 

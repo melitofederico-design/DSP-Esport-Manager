@@ -8,7 +8,8 @@ declare
   a1 uuid; g1 uuid := gen_random_uuid(); g2 uuid := gen_random_uuid();
   ev uuid; ev2 uuid; ref record;
   n int; ok boolean; v text;
-  today date := (now() at time zone 'Europe/Rome')::date;
+  -- giorno e ora della gara insieme: dalle 23:30 la gara "tra 30 minuti" è domani
+  today date := ((now() at time zone 'Europe/Rome') + interval '30 minutes')::date;
   soon time := ((now() at time zone 'Europe/Rome') + interval '30 minutes')::time;
 begin
   select id into a1 from dsp.profiles where role = 'admin' and active order by created_at limit 1;
@@ -39,7 +40,7 @@ begin
   select count(*) into n from dsp.twitch_title_candidate() where event_id = ev;
   r := r || ((case when n = 0 then 'OK     ' else 'FALLITO' end) || ' 03 il titolo si imposta una sola volta per gara');
   -- 04-05 video registrato: collegato alla gara del giorno, senza sovrascrivere quello già presente
-  n := dsp.twitch_attach_vod(now(), 'https://www.twitch.tv/videos/999');
+  n := dsp.twitch_attach_vod(now() + interval '30 minutes', 'https://www.twitch.tv/videos/999');
   select vod_url into v from dsp.events where id = ev;
   r := r || ((case when v = 'https://www.twitch.tv/videos/999' then 'OK     ' else 'FALLITO' end) || ' 04 il video si collega alla gara del giorno');
   select vod_url into v from dsp.events where id = ev2;

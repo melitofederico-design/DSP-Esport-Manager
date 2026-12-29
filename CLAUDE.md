@@ -94,7 +94,7 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   dell'iscrizione; quella del PNG serve solo per chi non è iscritto alla categoria.
 - **Assenze** (scelta DSP del 09/12/2026): dopo la lettura dei PNG gli iscritti ufficiali che non compaiono vanno in
   fondo come DNP, con il controllo delle indisponibilità. Indisponibilità mancante o segnata dopo le 20:00 del giorno
-  di gara → la sanzione (1 punto patente; dalla 2ª sanzione non annullata anche ultima posizione al GP successivo) si
+  di gara → la sanzione (sempre 1 punto patente, Tabella Penalità 2.3: niente ultima posizione dalla 2ª, scelta DSP del 29/12/2026, migrazione 0086) si
   registra **da sola** al salvataggio della Gara, solo per i GP da Suzuka (14/12/2026) in poi (`dsp.absence_auto_sanctions`).
   Superamento delle assenze consentite e oltre 5 assenze restano proposte da confermare.
 - **Patente** (Tabella Penalità F1 25, punto 1.3, scelta DSP del 13/12/2026: vale sul regolamento 9): un nuovo pilota
