@@ -1,3 +1,4 @@
+import { dateRome } from "./romeDate";
 import type { Row } from "../components/CrudPage";
 import { describeDecision } from "../components/DecisionForm";
 import type { Table } from "./exporter";
@@ -50,13 +51,20 @@ export const sessionLabel = (x: Row, events: Row[]) => {
   return `R${e?.round_number ?? "?"} ${e?.title ?? ""} · ${x.kind === "sprint" ? "Sprint" : "Gara"}`;
 };
 
+// Una lettura non riuscita non deve diventare una tabella vuota (finirebbe pubblicata su Discord): si ferma tutto.
+export async function must<T extends { error: { message: string } | null }>(q: PromiseLike<T>): Promise<T> {
+  const r = await q;
+  if (r.error) throw new Error(`Dati non caricati, riprova: ${r.error.message}`);
+  return r;
+}
+
 export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | null> {
   if (!c.seasonId || !c.categoryId || kind === "pack" || kind === "standings") return null;
   const [{ data: tm }, { data: dr }, { data: en }, { data: ev }] = await Promise.all([
-    supabase.from("teams").select("id, name, color"),
-    supabase.from("drivers").select("id, nickname"),
-    supabase.from("entries").select("driver_id, team_id").eq("season_id", c.seasonId).eq("category_id", c.categoryId),
-    supabase.from("events").select("*").eq("season_id", c.seasonId).or(`category_id.eq.${c.categoryId},category_id.is.null`).order("starts_on"),
+    must(supabase.from("teams").select("id, name, color")),
+    must(supabase.from("drivers").select("id, nickname")),
+    must(supabase.from("entries").select("driver_id, team_id").eq("season_id", c.seasonId).eq("category_id", c.categoryId)),
+    must(supabase.from("events").select("*").eq("season_id", c.seasonId).or(`category_id.eq.${c.categoryId},category_id.is.null`).order("starts_on")),
   ]);
   const teams = (tm ?? []) as Row[], drivers = (dr ?? []) as Row[], entries = (en ?? []) as Row[], events = (ev ?? []) as Row[];
   const team = (id: unknown) => teams.find((t) => t.id === id);
@@ -65,7 +73,7 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
   const races = events.filter((e) => e.kind === "race" && e.category_id === c.categoryId);
 
   if (kind === "drivers") {
-    const { data } = await supabase.rpc("driver_standings", { p_season: c.seasonId, p_category: c.categoryId });
+    const { data } = await must(supabase.rpc("driver_standings", { p_season: c.seasonId, p_category: c.categoryId }));
     const rows = ((data ?? []) as Row[]).filter((r) => r.listed);
     const sheet = (await fetchStandingsSheet(c.seasonId, c.categoryId, c.catCode)) ?? undefined;
     // versione estesa: una colonna per ogni gara e sprint (Excel, CSV, tabelle); l'immagine usa il disegno completo in `sheet`
@@ -77,7 +85,7 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
       colors: rows.map((r) => team(r.team_id)?.color ?? null) };
   }
   if (kind === "teams") {
-    const { data } = await supabase.rpc("team_standings", { p_season: c.seasonId, p_category: c.categoryId });
+    const { data } = await must(supabase.rpc("team_standings", { p_season: c.seasonId, p_category: c.categoryId }));
     const rows = (data ?? []) as Row[];
     const sheet = (await fetchStandingsSheet(c.seasonId, c.categoryId, c.catCode)) ?? undefined;
     const ext = sheet && sheet.teams.length === rows.length ? sheet : null;
@@ -90,15 +98,15 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
     let sid = c.sessionId;
     let x: Row | undefined;
     if (races.length) {
-      const { data: ss } = await supabase.from("sessions").select("*").in("event_id", races.map((e) => e.id));
+      const { data: ss } = await must(supabase.from("sessions").select("*").in("event_id", races.map((e) => e.id)));
       const opts = ((ss ?? []) as Row[]).sort((a, b) => sessionLabel(a, races).localeCompare(sessionLabel(b, races), "it", { numeric: true }));
       x = opts.find((o) => o.id === sid) ?? opts[opts.length - 1];
       sid = x?.id;
     }
     if (!sid || !x) return null;
     const [{ data }, { data: res }] = await Promise.all([
-      supabase.rpc("session_classification", { p_session: sid }),
-      supabase.from("results").select("id, grid, pits, gap_text").eq("session_id", sid),
+      must(supabase.rpc("session_classification", { p_session: sid })),
+      must(supabase.from("results").select("id, grid, pits, gap_text").eq("session_id", sid)),
     ]);
     const rows = (data ?? []) as Row[];
     const raw = (id: unknown) => ((res ?? []) as Row[]).find((r) => r.id === id);
@@ -110,14 +118,14 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
   }
   if (kind === "calendar") {
     const ids = [...new Set(events.map((e) => e.circuit_id).filter(Boolean))] as string[];
-    const { data: ci } = ids.length ? await supabase.from("circuits").select("id, name").in("id", ids) : { data: [] };
+    const { data: ci } = ids.length ? await must(supabase.from("circuits").select("id, name").in("id", ids)) : { data: [] };
     const circ = (id: unknown) => ((ci ?? []) as Row[]).find((x) => x.id === id)?.name ?? "";
     return { title: `Calendario ${c.catCode}`, subtitle: c.label, columns: ["Round", "Data", "Ora", "Evento", "Circuito", "Stato"],
       rows: events.map((e) => [e.round_number ? `R${e.round_number}` : "", itDate(e.starts_on), e.start_time ? String(e.start_time).slice(0, 5) : "",
         `${e.title}${e.has_sprint ? " (Sprint)" : ""}`, circ(e.circuit_id), EV_STATUS[e.status] ?? e.status]) };
   }
   if (kind === "stats") {
-    const { data } = await supabase.rpc("driver_season_stats", { p_season: c.seasonId, p_category: c.categoryId });
+    const { data } = await must(supabase.rpc("driver_season_stats", { p_season: c.seasonId, p_category: c.categoryId }));
     const rows = (data ?? []) as Row[];
     return { title: `Statistiche ${c.catCode}`, subtitle: c.label, colorCol: 0,
       columns: ["Pilota", "Punti", "Gare", "Vittorie", "Podi", "Top 10", "Pole", "Giri veloci", "DOTR", "Arrivo medio", "Griglia media", "+/- pos.", "DNF", "DNP"],
@@ -127,7 +135,7 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
   // Decisioni dei giudici. Versione pubblica: niente motivazione e niente "nessuna azione".
   let q = supabase.from("decisions").select("*").eq("season_id", c.seasonId).eq("category_id", c.categoryId).eq("status", "active").order("decided_at");
   if (c.eventId) q = q.eq("event_id", c.eventId);
-  const { data } = await q;
+  const { data } = await must(q);
   let rows = (data ?? []) as Row[];
   if (c.publicView) rows = rows.filter((d) => d.outcome !== "no_action");
   const round = (d: Row) => (d.event_id ? `R${events.find((e) => e.id === d.event_id)?.round_number ?? "?"}` : "");
@@ -136,7 +144,7 @@ export async function buildTable(kind: TableKind, c: TableCtx): Promise<Table | 
     ? { title: `Decisioni dei giudici ${c.catCode}${roundTitle}`, subtitle: c.label, colorCol: 1, columns: ["Round", "Pilota", "Decisione"],
         rows: rows.map((d) => [round(d), nick(d.driver_id), describeDecision(d)]), colors: rows.map((d) => carColor(d.driver_id)) }
     : { title: `Decisioni dei giudici ${c.catCode}${roundTitle}`, subtitle: c.label, colorCol: 2, columns: ["Data", "Round", "Pilota", "Decisione", "Motivazione"],
-        rows: rows.map((d) => [new Date(d.decided_at).toLocaleDateString("it-IT"), round(d), nick(d.driver_id), describeDecision(d), d.reason ?? ""]),
+        rows: rows.map((d) => [dateRome(d.decided_at), round(d), nick(d.driver_id), describeDecision(d), d.reason ?? ""]),
         colors: rows.map((d) => carColor(d.driver_id)) };
 }
 

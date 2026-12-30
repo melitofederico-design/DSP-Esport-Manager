@@ -49,6 +49,8 @@ export async function fetchStandingsSheet(seasonId: string, categoryId: string, 
     supabase.rpc("licence_overview", { p_season: seasonId }),
     supabase.from("seasons").select("name").eq("id", seasonId).maybeSingle(),
   ]);
+  const bad = [ev, tm, ds, ts, gr, lic, se].find((x) => x.error);
+  if (bad?.error) throw new Error(`Dati non caricati, riprova: ${bad.error.message}`);
   const events = (ev.data ?? []) as Row[];
   const grid = (gr.data ?? []) as Row[];
   const driversRaw = ((ds.data ?? []) as Row[]).filter((r) => r.listed);

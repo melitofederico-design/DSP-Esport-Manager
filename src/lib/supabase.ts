@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { invoke } from "@tauri-apps/api/core";
+import { retryFetch } from "./retryFetch";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 // Versione Android (stessa app dentro una WebView): non ha Credential Manager né "Salva con nome"
@@ -41,6 +42,7 @@ export const supabaseKey = key;
 // Solo chiave PUBBLICA. La chiave segreta non è mai nell'app.
 export const supabase = createClient<any, "dsp">(url || "http://invalid.local", key || "missing", {
   db: { schema: "dsp" },
+  global: { fetch: retryFetch() },
   auth: {
     storage: secureStorage,
     persistSession: true,

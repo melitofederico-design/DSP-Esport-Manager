@@ -1,3 +1,4 @@
+import { useLatest } from "./latest";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import type { Row } from "../components/CrudPage";
@@ -6,11 +7,14 @@ import type { Row } from "../components/CrudPage";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function useRows(table: string, order: string, scope?: (q: any) => any, dep?: unknown, enabled = true) {
   const [rows, setRows] = useState<Row[]>([]);
+  const begin = useLatest();
   const reload = useCallback(async () => {
+    const current = begin();
     if (!enabled) { setRows([]); return; }
     let q = supabase.from(table).select("*");
     if (scope) q = scope(q);
     const { data } = await q.order(order);
+    if (!current()) return;
     setRows((data ?? []) as Row[]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [table, order, dep, enabled]);

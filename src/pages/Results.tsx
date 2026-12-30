@@ -1,3 +1,4 @@
+import { useLatest } from "../lib/latest";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import DriverTag from "../components/DriverTag";
 import { absenceTexts, absentLine, findAbsent } from "../lib/absences";
@@ -111,19 +112,29 @@ export default function Results() {
   }, [events.rows, eventId]);
   useEffect(() => { if (kind === "sprint" && event && !event.has_sprint) setKind("race"); }, [event, kind]);
 
+  const [loadErr, setLoadErr] = useState("");
+  const begin = useLatest();
   const load = useCallback(async () => {
+    const current = begin();
+    // lettura non riuscita: niente tabella vuota (salvandola si cancellerebbe il risultato vero)
+    const fail = (m: string) => { setSession(null); setLines([]); setClassif([]); setAdjs([]); setLoadErr(m); };
     setMsg(null);
+    setLoadErr("");
     setLoadedKey("");
     const key = `${eventId}:${kind}`;
     if (!eventId) { setSession(null); setLines([]); setClassif([]); setAdjs([]); return; }
-    const { data: ss } = await supabase.from("sessions").select("*").eq("event_id", eventId).eq("kind", kind).maybeSingle();
-    setSession(ss ?? null);
-    setMeta(ss ?? {});
-    if (!ss) { setLines([]); setSavedSnap(JSON.stringify({ lines: [], meta: {} })); setClassif([]); setAdjs([]); setLoadedKey(key); return; }
-    const [{ data: rs }, { data: cl }] = await Promise.all([
+    const { data: ss, error: e1 } = await supabase.from("sessions").select("*").eq("event_id", eventId).eq("kind", kind).maybeSingle();
+    if (!current()) return;
+    if (e1) return fail(e1.message);
+    if (!ss) { setSession(null); setMeta({}); setLines([]); setSavedSnap(JSON.stringify({ lines: [], meta: {} })); setClassif([]); setAdjs([]); setLoadedKey(key); return; }
+    const [{ data: rs, error: e2 }, { data: cl, error: e3 }] = await Promise.all([
       supabase.from("results").select("*").eq("session_id", ss.id).order("finish_order"),
       supabase.rpc("session_classification", { p_session: ss.id }),
     ]);
+    if (!current()) return;
+    if (e2 || e3) return fail((e2 ?? e3)!.message);
+    setSession(ss);
+    setMeta(ss);
     const res = (rs ?? []) as Row[];
     const loaded: Line[] = res.map((r) => ({
       id: r.id, version: r.version, driver_id: r.driver_id, team_id: r.team_id ?? "", role: r.role,
@@ -136,6 +147,7 @@ export default function Results() {
     setClassif((cl ?? []) as Row[]);
     if (res.length) {
       const { data: ad } = await supabase.from("result_adjustments").select("*").in("result_id", res.map((r) => r.id)).order("created_at");
+      if (!current()) return;
       setAdjs((ad ?? []) as Row[]);
     } else setAdjs([]);
     setLoadedKey(key);
@@ -174,7 +186,7 @@ export default function Results() {
   // Con 22 piloti la schermata del gioco ne mostra una parte: si caricano due PNG (insieme, oppure
   // il secondo con "Aggiungi un altro PNG"); le righe si uniscono per posizione, senza doppioni.
   async function importPngs(files: File[], add: boolean) {
-    if (!event || !files.length) return;
+    if (!event || !files.length || loadErr) return;
     setMsg(null);
     setWrongGp(null);
     const done: PngRead[] = add ? [...reads] : [];
@@ -398,35 +410,26 @@ export default function Results() {
     setBusy(true);
     setMsg(null);
     try {
-      const sm = await supabase.from("sessions").update({
-        pole_driver_id: meta.pole_driver_id || null, pole_time: meta.pole_time || null,
-        fastest_lap_driver_id: meta.fastest_lap_driver_id || null, fastest_lap_time: meta.fastest_lap_time || null,
-        driver_of_the_race_id: meta.driver_of_the_race_id || null, winner_time: meta.winner_time || null, notes: meta.notes || null,
-        total_laps: num(String(meta.total_laps ?? "")),
-      }).eq("id", session.id).eq("version", session.version).select("id");
-      if (sm.error) throw new Error(sm.error.message);
-      if (!sm.data?.length) throw new Error("Il risultato è stato modificato da un altro utente: ricarica la pagina.");
-
-      const { data: current } = await supabase.from("results").select("id").eq("session_id", session.id);
-      const keep = new Set(lines.filter((l) => l.id).map((l) => l.id));
-      const removed = ((current ?? []) as Row[]).filter((r) => !keep.has(r.id)).map((r) => r.id);
-      if (removed.length) {
-        const d = await supabase.from("results").delete().in("id", removed);
-        if (d.error) throw new Error(d.error.message);
-      }
-      // Ordini temporanei alti per evitare conflitti durante il riordino
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
+      // tutto in una sola operazione del database (migrazione 0088): o si salva tutto o non cambia niente
+      const rows = lines.map((l, i) => {
         const g = parseGap(l.gap_text, i === 0);
-        const row = {
-          session_id: session.id, finish_order: i + 1, driver_id: l.driver_id, team_id: l.team_id || null, role: l.role,
+        return {
+          id: l.id ?? null, finish_order: i + 1, driver_id: l.driver_id, team_id: l.team_id || null, role: l.role,
           status: g?.status ?? "classified", gap_ms: g?.gapMs ?? null, laps_behind: g?.lapsBehind ?? 0, gap_text: l.gap_text || null,
           grid: num(l.grid), pits: num(l.pits), game_penalty: l.game_penalty || null, png_points: num(l.png_points), notes: l.notes || null,
           laps_done: num(l.laps ?? ""),
         };
-        const r = l.id ? await supabase.from("results").update(row).eq("id", l.id) : await supabase.from("results").insert(row);
-        if (r.error) throw new Error(`Riga ${i + 1} (${driverName(l.driver_id)}): ${r.error.message}`);
-      }
+      });
+      const sm = await supabase.rpc("save_result", {
+        p_session: session.id, p_version: session.version, p_rows: rows,
+        p_meta: {
+          pole_driver_id: meta.pole_driver_id || null, pole_time: meta.pole_time || null,
+          fastest_lap_driver_id: meta.fastest_lap_driver_id || null, fastest_lap_time: meta.fastest_lap_time || null,
+          driver_of_the_race_id: meta.driver_of_the_race_id || null, winner_time: meta.winner_time || null, notes: meta.notes || null,
+          total_laps: num(String(meta.total_laps ?? "")),
+        },
+      });
+      if (sm.error) throw new Error(sm.error.message);
       // nomi del PNG scelti a mano: la prossima volta il pilota si riconosce da solo
       const learn = aliasesToLearn(lines, drivers.rows, aliases.rows);
       const learned: string[] = [];
@@ -636,7 +639,14 @@ export default function Results() {
         </details>
       )}
 
-      {event && !session && (
+      {event && loadErr && (
+        <div className="card">
+          <p className="alert">Risultato non caricato: controlla la connessione e riprova.</p>
+          <p className="small-note">{loadErr}</p>
+          <button className="btn primary" onClick={() => void load()}>Riprova</button>
+        </div>
+      )}
+      {event && !session && !loadErr && loadedKey === `${eventId}:${kind}` && (
         <div className="card">
           <p>Nessun risultato caricato per {kind === "sprint" ? "la Sprint" : "la Gara"} di {event.title}.</p>
           <p className="small-note">In alternativa al PNG: parti con tutti gli iscritti della categoria, li metti nell'ordine d'arrivo e completi i distacchi a mano.</p>

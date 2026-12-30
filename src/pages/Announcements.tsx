@@ -1,3 +1,4 @@
+import { dayRome } from "../lib/romeDate";
 import { useEffect, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import { useAuth } from "../lib/auth";
@@ -10,7 +11,7 @@ import Modal, { ConfirmModal } from "../components/Modal";
 import { HowTo } from "../components/PhoneFold";
 
 const SIGNATURE = "La Direzione Gara · DSP eSport Community";
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => dayRome();
 type Draft = { id?: string; version?: number; kind: string; title: string; body: string; category_id: string; event_id: string; signature: string; issued_on: string };
 const blank = (): Draft => ({ kind: "info", title: "", body: "", category_id: "", event_id: "", signature: SIGNATURE, issued_on: today() });
 

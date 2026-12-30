@@ -49,7 +49,7 @@ export function Home(ctx: Ctx) {
     <>
       <header className="dash-head">
         <div>
-          <span className="dash-date">{new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}</span>
+          <span className="dash-date">{new Date().toLocaleDateString("it-IT", { timeZone: "Europe/Rome", weekday: "long", day: "numeric", month: "long" })}</span>
           <h2>Ciao{me?.driver?.nickname ? `, ${me.driver.nickname}` : ""}</h2>
         </div>
       </header>

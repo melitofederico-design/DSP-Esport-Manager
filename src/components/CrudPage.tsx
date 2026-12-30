@@ -1,3 +1,4 @@
+import { useLatest } from "../lib/latest";
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
@@ -78,11 +79,14 @@ export default function CrudPage(p: Props) {
   const [search, setSearch] = useState("");
 
   const { table, orderBy, scope, ready, reloadKey } = p;
+  const begin = useLatest();
   const load = useCallback(async () => {
+    const current = begin();
     if (ready === false) { setRows([]); return; }
     let q = supabase.from(table).select("*");
     if (scope) q = scope(q);
     const { data, error } = await q.order(orderBy ?? "created_at");
+    if (!current()) return;
     if (error) setMsg({ ok: false, text: explain(error.message) });
     else setRows((data ?? []) as Row[]);
     // eslint-disable-next-line react-hooks/exhaustive-deps

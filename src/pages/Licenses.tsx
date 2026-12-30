@@ -1,3 +1,4 @@
+import { dateRome } from "../lib/romeDate";
 import { useCallback, useEffect, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import DriverTag from "../components/DriverTag";
@@ -64,7 +65,7 @@ export default function Licenses() {
 
   const alerts = rows.flatMap((r) => [
     ...(r.back_of_grid > 0 ? [`${r.nickname}: ${r.back_of_grid} partenz${r.back_of_grid > 1 ? "e" : "a"} dall'ultima posizione (reprimende o decisione)`] : []),
-    ...(r.resets > 0 ? [`${r.nickname}: patente azzerata ${r.resets > 1 ? `${r.resets} volte` : ""} (ultima il ${new Date(r.last_reset_at).toLocaleDateString("it-IT")}): sospeso per il GP successivo, ripartito da 3 punti`] : []),
+    ...(r.resets > 0 ? [`${r.nickname}: patente azzerata ${r.resets > 1 ? `${r.resets} volte` : ""} (ultima il ${dateRome(r.last_reset_at)}): sospeso per il GP successivo, ripartito da 3 punti`] : []),
   ]);
   const driverName = (id: unknown) => drivers.rows.find((d) => d.id === id)?.nickname ?? "?";
 
