@@ -105,7 +105,7 @@ export default function Calendar() {
           { key: "starts_on", label: "Data", render: (r) => <span className="nowrap">{dayDate(r.starts_on, r.ends_on)}</span> },
           { key: "start_time", label: "Ora", render: (r) => (r.start_time ? String(r.start_time).slice(0, 5) : "—") },
           { key: "round_number", label: "Round", render: (r) => (r.round_number ? <span className="badge">R{r.round_number}</span> : "—") },
-          { key: "title", label: "Evento", render: (r) => <>{r.title}{r.has_sprint && <span className="badge on sprint">Sprint</span>}{r.id === nextId && <span className="badge info sprint">Prossimo</span>}</> },
+          { key: "title", label: "Evento", render: (r) => <span className="cell-group">{r.title}{r.has_sprint && <span className="badge on sprint">Sprint</span>}{r.id === nextId && <span className="badge info sprint">Prossimo</span>}</span> },
           { key: "circuit_id", label: "Circuito", render: (r) => nameOf(circuits.rows, r.circuit_id) },
           { key: "kind", label: "Tipo", render: (r) => labelOf(KINDS, r.kind) },
           { key: "category_id", label: "Categoria", render: (r) => (r.category_id ? <span className="badge on">{nameOf(cats.rows, r.category_id, "code")}</span> : <span className="muted">Tutte</span>) },

@@ -72,6 +72,11 @@ begin
   end loop;
 end $$;
 
+-- lo stesso controllo, calcolato una volta sola per lettura invece che per ogni riga
+alter policy push_devices_select on dsp.push_devices using (user_id = (select auth.uid()));
+alter policy push_devices_delete on dsp.push_devices using (user_id = (select auth.uid()));
+alter policy push_preferences_select on dsp.push_preferences using (user_id = (select auth.uid()));
+
 -- un account in attesa di approvazione non deve vedere nulla
 alter policy twitch_settings_select on dsp.twitch_settings using (dsp.is_active_user());
 alter policy twitch_status_select on dsp.twitch_status using (dsp.is_active_user());

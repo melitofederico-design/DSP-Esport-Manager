@@ -639,6 +639,7 @@ export default function Results() {
         </details>
       )}
 
+      {event && !session && !loadErr && loadedKey !== `${eventId}:${kind}` && <p className="muted" role="status">Caricamento…</p>}
       {event && loadErr && (
         <div className="card">
           <p className="alert">Risultato non caricato: controlla la connessione e riprova.</p>
