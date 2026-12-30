@@ -4,6 +4,15 @@ Novità di ogni versione, dalla più recente. Il testo della sezione "### VERSIO
 
 ## Versioni
 
+### 0.66.0 – 30/12/2026
+
+- **Risultati di gara più sicuri**: il risultato si salva tutto insieme o per niente. Se la connessione cade mentre la pagina si apre, compare "Riprova" invece di una tabella vuota.
+- **Due piloti scambiati** nel risultato si correggono senza errori, e le penalità restano al loro pilota.
+- **Patenti a punti**: al posto di "+1 a tutti" c'è il controllo della ricarica di inizio Season. Il punto va solo ai piloti ufficiali della Season precedente e mai due volte.
+- **Classifiche su Discord**: se i dati non si caricano, non viene più pubblicata una tabella vuota.
+- **Date e scadenze** sempre con l'ora di Roma, anche per chi è all'estero.
+- **Più ordine sul telefono**: il nome della stagione si legge per intero e i pulsanti dei risultati sono allineati. Le schede delle pagine hanno tutte lo stesso stile.
+
 ### 0.65.0 – 28/12/2026
 
 - **Le Mans Ultimate, Balance of Performance** (staff e piloti): una sezione nuova con i valori ufficiali di peso, potenza ed energia di ogni auto, circuito per circuito, con i colori del documento ufficiale. Le modifiche sono in verde se aiutano l'auto e in rosso se la penalizzano, e un elenco riassume cosa è cambiato. Si aggiorna da sola quando esce un nuovo documento.
