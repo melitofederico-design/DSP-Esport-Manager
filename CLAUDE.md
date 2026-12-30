@@ -46,7 +46,7 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
 
 ## Pubblicare una nuova versione
 
-1. Aumenta la versione **negli stessi 4 punti**: `package.json`, `src-tauri/tauri.conf.json`,
+1. Aumenta la versione **negli stessi 5 punti**: `package.json`, `package-lock.json` (2 righe in alto), `src-tauri/tauri.conf.json`,
    `src-tauri/Cargo.toml`, riga "Versione attuale" del `README.md`.
    Correzioni: 0.33.0 → 0.33.1; novità: 0.33.x → 0.34.0.
 2. In `CHANGELOG.md` aggiungi in cima la sezione `### X.Y.Z – gg/mm/aaaa`: è il testo che staff e piloti
