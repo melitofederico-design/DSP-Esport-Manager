@@ -1,3 +1,5 @@
+import { useLatest } from "../lib/latest";
+import { romeInstant } from "../lib/romeDate";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { takeTab, useOpenTab } from "../lib/deepLink";
 import type { Row } from "../components/CrudPage";
@@ -31,11 +33,9 @@ const StatusBadge = ({ status }: { status: string }) => (
 
 // Scadenze del regolamento 7.3: giorno della gara + N giorni, alle 23:59
 function deadline(raceDate: string, days: number): Date {
-  const d = new Date(`${raceDate}T23:59:59`);
-  d.setDate(d.getDate() + days);
-  return d;
+  return romeInstant(raceDate, "23:59", days);
 }
-const fmt = (d: Date) => d.toLocaleString("it-IT", { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const fmt = (d: Date) => d.toLocaleString("it-IT", { timeZone: "Europe/Rome", weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export default function RaceControl() {
   const { can, categoryAllowed, profile } = useAuth();
@@ -106,11 +106,15 @@ export default function RaceControl() {
     if (eventId && !events.rows.some((e) => e.id === eventId)) setEventId("");
   }, [events.rows, eventId]);
 
+  const begin = useLatest();
   const load = useCallback(async () => {
+    const current = begin();
     if (!eventIds.length) { setReports([]); setDefenses([]); setDecisions([]); return; }
     let q = supabase.from("incident_reports").select("*").in("event_id", eventIds);
     if (eventId) q = q.eq("event_id", eventId);
-    const { data: rs } = await q.order("submitted_at");
+    const { data: rs, error } = await q.order("submitted_at");
+    if (!current()) return;
+    if (error) setMsg({ ok: false, text: error.message });
     const list = (rs ?? []) as Row[];
     setReports(list);
     const ids = list.map((r) => r.id);
@@ -119,6 +123,7 @@ export default function RaceControl() {
         supabase.from("report_defenses").select("*").in("report_id", ids).order("submitted_at"),
         supabase.from("decisions").select("*").in("report_id", ids).order("decided_at"),
       ]);
+      if (!current()) return;
       setDefenses((df ?? []) as Row[]);
       setDecisions((dc ?? []) as Row[]);
     } else { setDefenses([]); setDecisions([]); }

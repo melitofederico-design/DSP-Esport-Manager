@@ -36,11 +36,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
 
-      - uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: "./src-tauri -> target"
 
@@ -52,7 +52,7 @@ jobs:
           echo "NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VER}" >> "$GITHUB_ENV"
 
       - name: Installa dipendenze
-        run: npm install
+        run: npm ci
 
       - name: Icone e progetto Android
         run: |

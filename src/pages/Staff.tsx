@@ -48,6 +48,7 @@ export default function Staff() {
 
   return (
     <div>
+      <h2>Staff e iscrizioni</h2>
       <div className="tabs">
         <button className={tab === "staff" ? "active" : ""} onClick={() => setTab("staff")}>Staff</button>
         <button className={tab === "signups" ? "active" : ""} onClick={() => setTab("signups")}>Iscrizioni dal modulo</button>

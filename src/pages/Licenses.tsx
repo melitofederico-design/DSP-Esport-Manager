@@ -1,3 +1,4 @@
+import { dateRome } from "../lib/romeDate";
 import { useCallback, useEffect, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import DriverTag from "../components/DriverTag";
@@ -14,14 +15,14 @@ const KIND: Record<string, string> = {
 
 // Patente a punti (regolamento 9): saldo calcolato dai movimenti, massimo 8, a 0 sospensione per un GP e ripartenza da 3 (Tabella penalità 1.3)
 export default function Licenses() {
-  const { can } = useAuth();
+  const { can, profile } = useAuth();
   const s = useSeasons();
   const drivers = useRows("drivers", "nickname");
   const [rows, setRows] = useState<Row[]>([]);
   const [sel, setSel] = useState<string | null>(null);
   const [moves, setMoves] = useState<Row[]>([]);
   const [form, setForm] = useState<Row>({ delta: "", reason: "" });
-  const [bulk, setBulk] = useState(false);
+  const [bulk, setBulk] = useState<Row[] | null>(null);   // anteprima della ricarica di inizio Season
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [tick, setTick] = useState(0);
 
@@ -51,20 +52,24 @@ export default function Licenses() {
     setForm({ delta: "", reason: "" }); setTick((t) => t + 1);
   }
 
-  async function rechargeAll() {
-    const ids = rows.filter((r) => r.balance !== null).map((r) => r.driver_id);
-    const { error } = await supabase.from("licence_movements").insert(ids.map((id) => ({
-      driver_id: id, season_id: s.seasonId, delta: 1, kind: "recharge", reason: "+1 punto patente (regolamento 9.3)",
-    })));
-    setBulk(false);
-    if (error) return setMsg({ ok: false, text: error.message });
-    setMsg({ ok: true, text: `Aggiunto 1 punto patente a ${ids.length} piloti (massimo 8).` });
+  // Ricarica di inizio Season (Tabella Penalità 1.3): parte da sola quando la stagione diventa attiva; da qui si controlla
+  // o si completa. Il database la dà solo ai piloti ufficiali della Season precedente e mai due volte.
+  async function recharge(apply: boolean) {
+    const { data, error } = await supabase.rpc("licence_recharge", { p_season: s.seasonId, p_apply: apply });
+    if (error) { setBulk(null); return setMsg({ ok: false, text: error.message }); }
+    const todo = ((data ?? []) as Row[]).filter((x) => !x.already);
+    if (!apply) {
+      if (todo.length) return setBulk(todo);
+      return setMsg({ ok: true, text: "Ricarica già fatta: nessun pilota deve ricevere il punto patente in questa stagione." });
+    }
+    setBulk(null);
+    setMsg({ ok: true, text: `Ricarica fatta: ${todo.length} piloti (massimo 8 punti).` });
     setTick((t) => t + 1);
   }
 
   const alerts = rows.flatMap((r) => [
     ...(r.back_of_grid > 0 ? [`${r.nickname}: ${r.back_of_grid} partenz${r.back_of_grid > 1 ? "e" : "a"} dall'ultima posizione (reprimende o decisione)`] : []),
-    ...(r.resets > 0 ? [`${r.nickname}: patente azzerata ${r.resets > 1 ? `${r.resets} volte` : ""} (ultima il ${new Date(r.last_reset_at).toLocaleDateString("it-IT")}): sospeso per il GP successivo, ripartito da 3 punti`] : []),
+    ...(r.resets > 0 ? [`${r.nickname}: patente azzerata ${r.resets > 1 ? `${r.resets} volte` : ""} (ultima il ${dateRome(r.last_reset_at)}): sospeso per il GP successivo, ripartito da 3 punti`] : []),
   ]);
   const driverName = (id: unknown) => drivers.rows.find((d) => d.id === id)?.nickname ?? "?";
 
@@ -72,7 +77,7 @@ export default function Licenses() {
     <>
       <div className="page-head">
         <h2>Patenti a punti</h2>
-        {can("licenses", "create") && <button className="btn" onClick={() => setBulk(true)}>+1 a tutti (inizio campionato)</button>}
+        {profile?.role === "admin" && s.seasonId && <button className="btn" onClick={() => void recharge(false)}>Controlla la ricarica di inizio Season</button>}
       </div>
       <div className="filters">
         <label>Stagione
@@ -86,9 +91,9 @@ export default function Licenses() {
       {alerts.length > 0 && <div className="warn"><strong>Da applicare o verificare:</strong><ul>{alerts.map((a) => <li key={a}>{a}</li>)}</ul></div>}
 
       {bulk && (
-        <ConfirmModal title="Aggiungere 1 punto patente a tutti?" danger={false} confirmLabel="Aggiungi"
-          text={`Vale per tutti i piloti con una patente in questa stagione (${rows.filter((r) => r.balance !== null).length}). Nessuno supera 8 punti. Si può annullare eliminando i movimenti "Ricarica".`}
-          onConfirm={() => void rechargeAll()} onClose={() => setBulk(false)} />
+        <ConfirmModal title="Dare il +1 di inizio Season?" danger={false} confirmLabel="Dai il +1"
+          text={`Lo ricevono ${bulk.length} piloti ufficiali della Season precedente che non l'hanno ancora avuto: ${bulk.map((x) => x.nickname).join(", ")}. Nessuno supera 8 punti.`}
+          onConfirm={() => void recharge(true)} onClose={() => setBulk(null)} />
       )}
 
       <section className="crud">

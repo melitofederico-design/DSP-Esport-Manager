@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: 20
       - name: Installa dipendenze
-        run: npm install
+        run: npm ci
       - name: Installa il browser di prova (Chromium)
         run: |
           npm install --no-save playwright@1.63.0

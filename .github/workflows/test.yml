@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 20
       - name: Installa dipendenze
-        run: npm install
+        run: npm ci
       - name: Controllo dei tipi
         run: npm run typecheck
       - name: Test

@@ -85,7 +85,7 @@ export default function Dashboard({ go }: { go: (page: string) => void }) {
     <>
       <header className="dash-head">
         <div>
-          <span className="dash-date">{new Date(now).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}</span>
+          <span className="dash-date">{new Date(now).toLocaleDateString("it-IT", { timeZone: "Europe/Rome", weekday: "long", day: "numeric", month: "long" })}</span>
           <h2>Ciao{profile?.display_name ? `, ${profile.display_name}` : ""}</h2>
         </div>
       </header>

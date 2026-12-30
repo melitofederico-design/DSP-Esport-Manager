@@ -27,6 +27,7 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
 
 ## Comandi
 
+- `npm ci` – installa le librerie nelle versioni bloccate in `package-lock.json` (se cambi una dipendenza, aggiorna e salva anche quel file)
 - `npm run typecheck` – controllo dei tipi
 - `npm test` – test della logica (Vitest, file `src/**/*.test.ts`)
 - `bash scripts/test-db.sh` – migrazioni + test SQL su un Postgres **vuoto di prova** (vedi README, "Test automatici")
@@ -130,5 +131,7 @@ Mai pubblicare con un test rosso, mai saltare o disattivare un test per far pass
   restano in italiano nel canale; il pulsante "English" ne manda una copia in inglese solo a chi lo preme. Testi fissi, senza IA: se cambi una frase
   italiana del bot, aggiorna anche `en.ts`. Risposte private in inglese a chi usa Discord in un'altra lingua. Testo inglese modificabile dallo staff:
   `msg_intro_en` (migrazione 0083). Dal 30/12/2026 il pulsante c'è anche nell'ingresso dei nuovi piloti (benvenuto, chiamata, promemoria, canale dell'ID EA).
+- **Salvataggio dei risultati** (30/12/2026, migrazione 0088): l'app usa solo `dsp.save_result`, una sola operazione (tutto o niente). Se una lettura non riesce si mostra
+  l'errore con "Riprova", mai una tabella vuota: salvandola si cancellerebbe il risultato. La ricarica patente si fa solo con `dsp.licence_recharge`, mai con un "+1 a tutti".
 - I controlli sportivi sono avvisi, mai blocchi; gli amministratori possono correggere tutto a mano.
 - L'IA di Race Control propone soltanto: la decisione la registra sempre un giudice.

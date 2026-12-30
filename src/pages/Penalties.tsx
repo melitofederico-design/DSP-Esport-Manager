@@ -1,3 +1,4 @@
+import { dateRome } from "../lib/romeDate";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Row } from "../components/CrudPage";
 import DecisionForm, { describeDecision } from "../components/DecisionForm";
@@ -169,7 +170,7 @@ export default function Penalties() {
             <tbody>
               {shown.map((d) => (
                 <tr key={d.id} style={d.status === "cancelled" ? { opacity: 0.55 } : undefined}>
-                  <td>{new Date(d.decided_at).toLocaleDateString("it-IT")}</td>
+                  <td>{dateRome(d.decided_at)}</td>
                   <td>{d.event_id ? `R${ev(d.event_id)?.round_number ?? "?"} ${ev(d.event_id)?.title ?? ""}` : "—"}</td>
                   <td>{reports.rows.find((r) => r.id === d.report_id)?.code ?? "—"}</td>
                   <td><strong>{nick(d.driver_id)}</strong></td>

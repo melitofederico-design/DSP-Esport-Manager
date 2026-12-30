@@ -1,3 +1,4 @@
+import { dayRome } from "../lib/romeDate";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import AnnouncementExport from "../components/AnnouncementExport";
@@ -61,10 +62,15 @@ export default function Exports() {
     let alive = true;
     const ctx = { seasonId: s.seasonId, categoryId: cat, catCode: (catRow?.code as string) ?? "", label, sessionId, eventId: kind === "penalties" ? roundId : undefined };
     (async () => {
+      try {
       const t = await buildTables(kind as TableKind, ctx);
       // versione per Discord: le decisioni escono senza motivazione
       const p = kind === "penalties" ? await buildTables(kind as TableKind, { ...ctx, publicView: true }) : t;
       if (alive) { setTables(t); setPublicTables(p); }
+      } catch (e) {
+        // mai una tabella a metà: niente da esportare finché i dati non si leggono
+        if (alive) { setTables([]); setPublicTables([]); setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+      }
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -203,7 +209,7 @@ export default function Exports() {
               <TableView t={t} print />
               <div className="print-foot">
                 <img className="print-mascot" src={mascot} alt="" />
-                <span>DSP eSport Community · generato il {itDate(new Date().toISOString().slice(0, 10))}</span>
+                <span>DSP eSport Community · generato il {itDate(dayRome())}</span>
                 <img className="print-sp" src={directDrive} alt="" />
                 <img className="print-sp" src={trackTitan} alt="" />
               </div>

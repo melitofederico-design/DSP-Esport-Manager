@@ -1365,3 +1365,26 @@ tr.audit-row.is-open td { background: var(--surface-2); }
 .bop-tips { margin-bottom: 14px; }
 .bop-tips ol { margin: 8px 0; padding-left: 22px; display: grid; gap: 8px; }
 .bop-tips li > strong { margin-right: 8px; }
+
+/* ---------- Rifiniture del 30/12/2026 ---------- */
+/* schede delle pagine: un solo stile e sempre su una riga propria (prima il filtro "Stagione" ci finiva accanto) */
+.tabs, .seg.stats-tabs { display: flex; width: fit-content; max-width: 100%; }
+.seg.stats-tabs { flex-wrap: wrap; background: var(--surface-0); border: 1px solid var(--border-subtle); border-radius: var(--r-md); padding: 3px; gap: 2px; margin-bottom: 18px; }
+.seg.stats-tabs button { min-height: 36px; padding: 0 16px; border-radius: var(--r-sm); color: var(--text-2); font-weight: var(--fw-medium); }
+.seg.stats-tabs button:hover:not(.on) { color: var(--text-1); background: var(--surface-2); }
+.seg.stats-tabs button.on { background: var(--surface-3); color: var(--text-strong); font-weight: var(--fw-semibold); box-shadow: inset 0 -2px 0 var(--brand); }
+/* titolo e bollini restano vicini anche nelle schede da telefono */
+.cell-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.cell-group .badge { margin-left: 0; }
+@media (min-width: 601px) { .cell-group { justify-content: flex-start; } }
+@media (max-width: 720px) {
+  .seg.stats-tabs button { min-height: var(--control-md); }
+  /* il nome della stagione si legge per intero (con due Season non si distinguevano) */
+  .filters:has(> label:only-child):has(+ .pills),
+  .filters:has(> label:only-child) + .pills { display: flex; width: 100%; margin-right: 0; }
+  .filters:has(> label:only-child):has(+ .pills) { margin-bottom: 10px; }
+  /* risultato: pulsanti allineati, "Salva" grande in fondo */
+  .session-bar > .row { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .session-bar > .row > .check, .session-bar > .row > [role="status"], .session-bar > .row > .btn.primary, .session-bar > .row > .btn:only-of-type { grid-column: 1 / -1; }
+  .session-bar > .row > .btn { min-height: 46px; width: 100%; }
+}
